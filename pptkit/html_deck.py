@@ -724,7 +724,8 @@ def run(args):
         data=_measure(source,out)
         notes=layout_notes(data)
         return (f'HTML 구조 검사 통과: {len(data["slides"])}장 → {out}\n'
-                + ''.join(f'겹침 {n}\n' for n in overlap_notes(data)+_template_notes(data,template))
+                + ''.join(f'겹침 {n}\n' for n in overlap_notes(data))
+                + ''.join(f'{n}\n' for n in _template_notes(data,template))
                 + ''.join(f'구도 점검 {n}\n' for n in notes)
                 + 'contact-sheet.png와 개별 장표를 열어 디자인을 검수하세요.')
     out=Path(args.out or source.with_suffix('.pptx'))
@@ -739,7 +740,7 @@ def run(args):
         kept=settle(out,draft,state,force)  # stops here if an edit made in PowerPoint is not in the HTML yet
         draft.replace(out)
         draft.with_suffix('.editable.json').replace(out.with_suffix('.editable.json'))
-    overlaps=''.join(f'겹침 {n}\n' for n in overlap_notes(data)+_template_notes(data,template))
+    overlaps=''.join(f'겹침 {n}\n' for n in overlap_notes(data))+''.join(f'{n}\n' for n in _template_notes(data,template))
     return (kept + overlaps + f'HTML → PPT 변환 완료: {report["slides"]}장, 텍스트 {report["native_text"]}, '
             f'도형 {report["native_shapes"]}, 표 {report["native_tables"]}, 차트 {report["native_charts"]}, '
             f'이미지 {report["images"]} → {out}\n편집형 텍스트 보존 검사 통과. PPT 시각 검수는 별도로 필요합니다.')

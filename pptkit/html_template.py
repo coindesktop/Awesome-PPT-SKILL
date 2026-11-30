@@ -134,13 +134,23 @@ def theme(prs):
     return colors, fonts
 
 
+def _luma(hex_color):
+    r, g, b = (int(hex_color.lstrip('#')[i:i + 2], 16) / 255 for i in (0, 2, 4))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
 def template_notes(data, template):
-    """HTML text, tables, charts and images that sit on the template's logo or band (as the browser laid them out)."""
+    """Lines for preview/build: HTML text, tables, charts and images on the template's logo or band ('겹침'), and dark
+    slide backgrounds that the template's layout background replaces ('템플릿')."""
     prs, _ = open_template(template)
     notes = []
     for n, record in enumerate(data['slides'], 1):
         layout = pick(prs, record.get('layout'))
         deco = decorations(layout)
+        bg = record.get('background') or {}
+        if bg.get('hex') and _luma(bg['hex']) < 0.5:  # dark designs lose their background on the template
+            notes.append(f"템플릿 S{n}: 배경색 #{bg['hex']}은 템플릿에서 쓰이지 않고 '{layout.name}' 레이아웃 배경이 보입니다. "
+                         '밝은 글자가 안 보일 수 있으니 어두운 레이아웃을 고르거나 전체 면 shape를 까세요.')
         for e in record['entries']:
             if e['kind'] not in ('text', 'table', 'chart', 'image'):
                 continue
@@ -151,7 +161,7 @@ def template_notes(data, template):
                 if ix > 4 and iy > 4:
                     what = ("'" + ''.join(x['text'] for x in e.get('runs', [])).strip()[:16] + "'" if e['kind'] == 'text'
                             else {'table': '표', 'chart': '차트', 'image': '이미지'}[e['kind']])
-                    notes.append(f"S{n}: {what}이 템플릿 '{layout.name}'의 {d['name']} 영역"
+                    notes.append(f"겹침 S{n}: {what}이 템플릿 '{layout.name}'의 {d['name']} 영역"
                                  f"({d['x']},{d['y']},{d['w']}×{d['h']}px)과 겹칩니다.")
     return notes
 

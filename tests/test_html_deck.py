@@ -315,7 +315,7 @@ def test_company_template_layouts_master_art_and_logo_overlap(tmp_path):
     data=html_deck._measure(source)
     assert [s['layout'] for s in data['slides']]==['표지','']
     notes=html_template.template_notes(data,template)
-    assert len(notes)==1 and notes[0].startswith("S2: '로고 위 문구") and 'Logo' in notes[0], notes
+    assert len(notes)==1 and notes[0].startswith("겹침 S2: '로고 위 문구") and 'Logo' in notes[0], notes
     out=tmp_path/'corp.pptx'
     report=html_deck._assemble(data,out,template)
     assert report['slides']==2 and report['template']=='corp_template.pptx'

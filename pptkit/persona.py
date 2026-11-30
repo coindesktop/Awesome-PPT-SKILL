@@ -53,9 +53,12 @@ def profile_report() -> str:
     defaults = {**PROFILE_DEFAULTS, **({"audiences": ["투자자"], "org_culture": "formal"}
                                         if prof.get("industry") == "startup" else {})}
     assumed = {k: v for k, v in defaults.items() if not prof.get(k)}
+    tpl = ([f"TEMPLATE {prof['template']}: 회사 양식이면 pptkit html template로 확인하고 html build --template로 만든다"]
+           if prof.get("template") else [])
     if not missing and not assumed:
-        return "PROFILE OK " + " | ".join(f"{k}={_fmt(prof[k])}" for k in [*PROFILE_ASK, *PROFILE_DEFAULTS])
-    lines = []
+        return "\n".join(["PROFILE OK " + " | ".join(f"{k}={_fmt(prof[k])}" for k in [*PROFILE_ASK, *PROFILE_DEFAULTS])]
+                         + tpl)
+    lines = list(tpl)
     if missing:
         lines.append("PROFILE MISSING (infer from the request; ask only if you cannot):")
         lines += [f"- {k}: {PROFILE_ASK[k]}" for k in missing]
