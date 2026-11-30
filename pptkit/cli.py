@@ -43,7 +43,7 @@ def main(argv=None):
     p.add_argument("file")
     p.add_argument("--rows", required=True)
     p.add_argument("--cols", help="optional: omit for one total per row")
-    p.add_argument("--val", required=True)
+    p.add_argument("--val", help="value column (may be left out when the file has only one number column)")
     p.add_argument("--where", action="append", default=[], help="keep rows: col=v1,v2 (repeatable)")
     p.add_argument("--group", action="append", default=[], help="merge row labels: 수도권=서울,경기 (repeatable)")
     p.add_argument("--percent", action="store_true", help="values are fractions (0.362): print them as %% (36.2); with --per: a rate in %% (actual/target)")
@@ -54,6 +54,9 @@ def main(argv=None):
     p.add_argument("--minus", help="difference: sum(val) - sum(minus) per cell, e.g. --val actual --minus target")
     p.add_argument("--per", help="ratio: sum(val) / sum(per) per cell, e.g. --val mrr --per customers")
     p.add_argument("--top", type=int)
+    p.add_argument("--unit", help="show values in this unit, e.g. 억 원 (the source unit is read from the file's "
+                                  "단위 line, or give --from)")
+    p.add_argument("--from", dest="from_unit", help="source unit when the file does not say, e.g. 원")
     p.add_argument("--bridge", metavar="START,END",
                    help="waterfall input: change per row between two --cols values, printed as a values: line")
     p.add_argument("-o", "--out", help="also save the pivot as csv (nothing is written without it)")
@@ -173,6 +176,20 @@ def main(argv=None):
         print("\n\n".join(data.summary(f) for f in a.files))
     elif a.cmd == "pivot":
         df = data.load(a.file)
+        if not a.val:
+            nums = [c for c in df.columns if data.is_measure(df[c])]
+            if len(nums) != 1:
+                raise SystemExit(f"--val 열을 고르세요: {', '.join(map(str, nums)) or '숫자 열 없음'}")
+            a.val = nums[0]
+        if a.unit:  # 백만 원 in the file -> 억 원 on the slide, computed here and not by the model
+            src = a.from_unit or df.attrs.get("unit")
+            if not src:
+                raise SystemExit("파일에 단위 줄이 없습니다. --from 원 처럼 원래 단위를 주세요")
+            k = data.unit_factor(src, a.unit)
+            for col in (a.val, a.minus):  # the --per denominator (customers, staff) keeps its own unit
+                if col and col in df.columns:
+                    df[col] = df[col] * k
+            print(f"단위: {src} -> {a.unit} (x{k:g})")
         bad = [c for c in (a.rows, a.cols, a.val, a.weight) if c and c not in df.columns]
         if bad:
             raise SystemExit(f"unknown column(s) {bad}; one --val per call. columns: {', '.join(map(str, df.columns))}")

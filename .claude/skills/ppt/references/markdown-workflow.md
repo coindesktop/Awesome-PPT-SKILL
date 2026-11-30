@@ -55,6 +55,11 @@ If `pptkit` is missing: `uv tool install git+https://github.com/coindesktop/Awes
    obey them in every sentence you write (`friendly` overrides the profile's report shorthand for this deck).
    A `BRIEF MISSING` block means ask first.
 5. **Data** - `pptkit data a.csv b.xlsx` summarizes every file in one call (KOSIS and World Bank web downloads are normalized automatically).
+   Company spreadsheets are tidied too: title and `(단위: 백만 원)` lines, merged and two-row headers, 소계·합계
+   rows, `※`/`자료:` footnotes, `△20`/`(20)` negatives, year columns -> a `year` column. The `정리:` lines say what
+   was dropped; check them, put `자료:` in `source:` and keep the printed 단위. Other sheets: `file.xlsx#시트명`.
+   Show a different unit with `pivot --unit "억 원"` (source unit read from the file, else `--from 원`); never
+   divide by hand. `--val` may be left out when there is one number column.
    Every number in a title or bullet comes from `pptkit pivot <file> --rows .. [--cols ..] --val ..`: totals and
    CAGR are printed; `--pct row|col` gives shares, `--pct growth` the change vs the previous period;
    `--where year=2025,2026` filters, `--group 수도권=서울,경기,인천` merges rows (combined shares);

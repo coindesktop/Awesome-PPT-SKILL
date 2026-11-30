@@ -536,6 +536,34 @@ def test_qa_measures_mixed_runs_and_unwrapped_lines():
     assert len(rules) == len(set(rules)) and "\nSTUDIO strategy: HTML" in "\n" + summary
 
 
+
+def test_messy_office_sheets_are_tidied():
+    """Title lines, unit line, merged and two-row headers, subtotals, footnotes and △ negatives."""
+    xl = ROOT / "evals/data/messy/q3_sales_report.xlsx"
+    df = data.load(xl)
+    assert list(df.columns) == ["권역", "지역", "year", "3분기", "누계"] and len(df) == 20
+    assert df.attrs["unit"] == "백만 원" and df.attrs["source"].startswith("영업관리시스템")
+    assert not df["지역"].isin(["소계", "합계"]).any() and df["권역"].notna().all()
+    items = data.load(f"{xl}#품목별")
+    assert items.loc[(items["품목"] == "교육") & (items["year"].astype(str) == "2025"), "value"].item() == -20
+    text = data.summary(xl)
+    assert "단위 백만 원" in text and "소계·합계 4행 제외" in text and "자료: 영업관리시스템" in text
+    assert data.unit_factor("백만 원", "억") == 0.01 and data.unit_factor("천원", "억 원") == 1e-5
+    for bad in (("명", "억 원"), ("백만 원", "달러")):
+        try:
+            data.unit_factor(*bad)
+            raise AssertionError(bad)
+        except SystemExit:
+            pass
+    d = Path(tempfile.mkdtemp())
+    (d / "m.csv").write_text("2026년 채널별 매출\n(단위: 천원)\n채널,2025년,2026년\n온라인,\"1,200,000\",\"1,450,000\"\n"
+                             "직영점,\"(30,000)\",820000\n합계,\"1,170,000\",\"2,270,000\"\n※ 자료: 재무팀\n", encoding="utf-8")
+    m = data.load(d / "m.csv")
+    assert len(m) == 4 and m["value"].min() == -30000 and m.attrs["source"] == "재무팀"
+    kosis = data.load(ROOT / "evals/data/kosis_style_population.csv")  # the plain path is unchanged
+    assert "notes" not in kosis.attrs or not kosis.attrs["notes"]
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
