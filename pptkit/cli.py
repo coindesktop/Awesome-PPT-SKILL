@@ -147,8 +147,9 @@ def main(argv=None):
     p.add_argument("what", nargs="?", help="nothing | a purpose (pitch) | a storyline id (pitch/vc-seed)")
     p.add_argument("-o", "--out", help="write the deck.md skeleton for a storyline id")
 
-    p = sub.add_parser("icons", help="line icons for pillars/process/kpi/points (`icon: rocket`)")
-    p.add_argument("query", nargs="?", help="filter, e.g. chart")
+    p = sub.add_parser("icons", help="find Lucide line icons (Korean or English): `pptkit icons 매출`")
+    p.add_argument("query", nargs="*", help="words, e.g. 매출 / chart up / 보안")
+    p.add_argument("-n", type=int, default=24, help="how many names to print")
 
     p = sub.add_parser("data", help="summarize csv/xlsx files (several at once)")
     p.add_argument("files", nargs="+")
@@ -288,8 +289,13 @@ def main(argv=None):
             out.write_text(plan.skeleton(a.what), encoding="utf-8")
             print(f"-> {out} (replace every TODO, delete slides you do not need)")
     elif a.cmd == "icons":
-        names = [n for n in render.icon_names() if not a.query or a.query in n]
-        print(f"{len(names)} icons: " + " ".join(names))
+        from . import icons
+        if not a.query:
+            print(f"{len(icons.load())} Lucide icons. Search: pptkit icons 매출 | 보안 | chart up. "
+                  "HTML: <i data-pptx=\"icon\" data-icon=\"name\"></i>; deck.md: icon: name")
+        else:
+            names = icons.search(" ".join(a.query), a.n)
+            print(" ".join(names) if names else "없음: 다른 말로 찾아보세요(영어 단어도 됩니다)")
     elif a.cmd == "data":
         print("\n\n".join(data.summary(f) for f in a.files))
     elif a.cmd == "pivot":

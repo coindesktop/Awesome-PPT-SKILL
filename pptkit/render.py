@@ -235,43 +235,19 @@ def hline(slide, x, y, w, color, pt=0.75):
     return ln
 
 
-_ICONS = None
-
-
 def icon_names():
-    global _ICONS
-    if _ICONS is None:
-        import json
-        _ICONS = json.loads((Path(__file__).parent / "icons.json").read_text(encoding="utf-8"))
-    return _ICONS
+    from . import icons
+    return icons.load()
 
 
 def icon(ctx, slide, name, x, y, size, color, weight=2.0):
-    """Lucide line icon as one freeform shape (vector, recolourable in PowerPoint; no image). size in inches."""
-    icons = icon_names()
-    if name not in icons:
-        import difflib
-        near = difflib.get_close_matches(str(name), icons, n=3)
-        ctx.warn(f"unknown icon '{name}'" + (f" (did you mean {', '.join(near)}?)" if near else "; `pptkit icons` lists them"))
+    """Lucide line icon as one vector shape with real curves (recolourable in PowerPoint; no image). size in inches."""
+    from . import icons
+    if icons.resolve(name) is None:
+        near = icons.suggest(name)
+        ctx.warn(f"unknown icon '{name}'" + (f" (did you mean {', '.join(near)}?)" if near else "; `pptkit icons <word>` finds them"))
         return None
-    unit = Inches(size / 24)
-    contours = icons[name]
-    fb = slide.shapes.build_freeform(contours[0]["p"][0][0], contours[0]["p"][0][1], scale=unit)
-    for k, c in enumerate(contours):
-        if k:
-            fb.move_to(*c["p"][0])
-        fb.add_line_segments([tuple(pt) for pt in c["p"][1:]], close=c["z"])
-    sh = fb.convert_to_shape(Inches(x), Inches(y))
-    st = sh._element.find(qn("p:style"))
-    if st is not None:
-        sh._element.remove(st)
-    sh.fill.background()
-    sh.line.color.rgb, sh.line.width = rgb(color), Pt(max(0.75, size * 72 * weight / 24))
-    ln = sh._element.spPr.find(qn("a:ln"))
-    ln.set("cap", "rnd")
-    etree.SubElement(ln, qn("a:round"))
-    sh.name = f"icon:{name}"
-    return sh
+    return icons.add(slide, name, Inches(x), Inches(y), Inches(size), color, weight)
 
 
 def icon_badge(ctx, slide, name, x, y, d, filled=False):

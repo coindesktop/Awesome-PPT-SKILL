@@ -412,7 +412,7 @@ def test_contrast_notes_use_what_is_painted_under_the_text(tmp_path):
     <tr><th style="background:#EEF1F6;color:#FFFFFF">지역</th><td style="color:#1B2430">서울</td></tr></table>''')
     notes=html_deck.contrast_notes(html_deck._measure(source))
     assert len(notes)==2, notes  # the white text on the dark card passes; the two grey lines share one pair
-    assert any("#AAAAAA / 배경 #FFFFFF" in n and "'흐린 출처" in n and "'두 번째" in n for n in notes)
+    assert any("색 #AAAAAA / 배경 #FFFFFF" in n and "'흐린 출처" in n and "'두 번째" in n for n in notes)
     assert any("#FFFFFF / 배경 #EEF1F6" in n and "표 '지역'" in n for n in notes)
 
 
@@ -454,3 +454,29 @@ def test_change_list_reports_format_and_fill_edits():
     found=html_guard.compare(old,new)
     assert [c['line'] for c in found]==["S1 t 서식 '17.4%': 색 #1B2430→#C00000","S1 card: 채우기 #EEF1F6 → #FFF4E5"]
     assert all(html_guard._carried(c,new,new) for c in found) and not any(html_guard._carried(c,old,new) for c in found)
+
+
+def test_icons_become_native_curves_with_checks(tmp_path):
+    from pptkit import icons
+    source=html(tmp_path,'<div data-pptx="shape" style="position:absolute;left:0;top:0;width:200px;height:200px;background:#1F3A68"></div>'
+                '<i data-pptx="icon" data-icon="users" style="position:absolute;left:20px;top:20px;width:64px;height:64px;color:#FFFFFF"></i>'
+                '<i data-pptx="icon" data-icon="triangle-alert" aria-label="주의" style="position:absolute;left:300px;top:20px;'
+                'width:48px;height:32px;color:#DDDDDD"></i>')
+    data=html_deck._measure(source,tmp_path/'pv')
+    found=[e for e in data['slides'][0]['entries'] if e['kind']=='icon']
+    assert [e['icon'] for e in found]==['users','triangle-alert'] and found[1]['alt']=='주의'
+    notes=html_deck.contrast_notes(data)
+    assert len(notes)==1 and '아이콘 triangle-alert' in notes[0]  # white on navy passes, pale grey on white does not
+    out=tmp_path/'i.pptx'
+    report=html_deck._assemble(data,out)
+    assert report['native_shapes']==3
+    shapes=list(Presentation(out).slides[0].shapes)
+    users,alert=shapes[1],shapes[2]
+    xml=etree_str(users._element)
+    assert 'custGeom' in xml and 'cubicBezTo' in xml and 'decorative' in xml and 'FFFFFF' in xml
+    assert round(alert.width/9525)==32 and round(alert.left/9525)==308  # centred square in a 48x32 box
+    assert alert._element.xpath('./*[1]/p:cNvPr')[0].get('descr')=='주의'
+    assert icons.search('보안')[0]=='shield' and icons.resolve('bar-chart') and len(icons.load())>2000
+    bad=html(tmp_path,'<i data-pptx="icon" data-icon="userz" style="position:absolute;width:20px;height:20px"></i>')
+    with pytest.raises(ValueError,match="아이콘 'userz'이 없습니다. 비슷한 이름: user"):
+        html_deck._measure(bad)

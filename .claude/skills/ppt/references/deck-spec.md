@@ -145,7 +145,7 @@ Category x (regions, products) keeps the file order; `top: N` keeps the N larges
 | `donut` | composition of one total (≤6 parts) | `values` or `data`/`x`/`y`; `highlight` one part, `center`, `center_label` |
 
 Icons: `icon: rocket` on `pillars` items, `process` steps, `kpi-tiles` tiles and `big-number` points draws a line icon
-as an editable vector shape (no image). `pptkit icons [word]` lists the 136 names (Lucide, ISC licence). Use one icon
+as an editable vector shape with real curves (no image). `pptkit icons 매출` / `pptkit icons chart up` finds names among 2,151 (Lucide, ISC licence; Korean words work). Use one icon
 per item only when it adds meaning; never invent names (build warns and suggests the closest).
 
 Callout boxes are headed `시사점` (report voices) or `핵심` (friendly); set `callout_title` per slide.

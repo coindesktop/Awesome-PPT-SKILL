@@ -53,6 +53,7 @@ def _measure(source, previews=None):
             page.route('https://**/*', lambda route: route.abort())
             page.goto(source.as_uri(), wait_until="load")
             page.evaluate("async () => { await document.fonts.ready; if(window.pptkitReady) await window.pptkitReady; await Promise.all([...document.images].map(i => i.decode().catch(() => {}))); }")
+            _draw_icons(page)  # decks that did not load icons.js still preview their icons
             result = page.evaluate((HERE / "extract.js").read_text(encoding="utf-8"))
             if previews:
                 previews = Path(previews)
@@ -69,6 +70,15 @@ def _measure(source, previews=None):
             return result
         finally:
             browser.close()
+
+
+def _draw_icons(page):
+    from . import icons
+    names = page.evaluate("() => [...new Set([...document.querySelectorAll('[data-pptx=\"icon\"]')].map(e => e.dataset.icon || ''))]")
+    markup = {n: icons.svg(icons.resolve(n)) for n in names if icons.resolve(n)}
+    if markup:
+        page.evaluate("""(m) => document.querySelectorAll('[data-pptx="icon"]').forEach(e => {
+            if (!e.querySelector('svg') && m[e.dataset.icon]) e.insertAdjacentHTML('beforeend', m[e.dataset.icon]); })""", markup)
 
 
 def overlap_notes(data):
@@ -160,14 +170,18 @@ def contrast_notes(data):
                 text = ''.join(r['text'] for r in e['runs']).strip().replace('\n', ' ')
                 if bg and text:
                     check(n, f"'{text[:16]}'", [r for r in e['runs'] if r['text'].strip()], bg)
+            elif e['kind'] == 'icon':
+                bg = under(entries, i, e['box'], slide_bg)
+                if bg:
+                    check(n, f"아이콘 {e['icon']}", [{'color': e['color'], 'size': 99, 'bold': True}], bg)
             elif e['kind'] == 'table':
                 base = under(entries, i, e['box'], slide_bg)
                 for cell in e['cells']:
                     bg = _blend(cell['fill'], base) if cell['fill'].get('alpha', 0) > 0 else base
                     if bg and cell['text'].strip():
                         check(n, f"표 '{cell['text'].strip()[:12]}'", [cell['style']], bg)
-    return [f"글자 #{fg} / 배경 #{bg} = {r:.1f}:1 (기준 {need:g}:1): " + ', '.join(places[:4])
-            + (f' 외 {len(places) - 4}곳' if len(places) > 4 else '') + '. 글자색이나 배경을 바꾸세요.'
+    return [f"색 #{fg} / 배경 #{bg} = {r:.1f}:1 (기준 {need:g}:1): " + ', '.join(places[:4])
+            + (f' 외 {len(places) - 4}곳' if len(places) > 4 else '') + '. 색이나 배경을 바꾸세요.'
             for (fg, bg, need, r), places in found.items()]
 
 
@@ -402,6 +416,17 @@ def _image(slide, entry):
             picture.crop_top=picture.crop_bottom=(1-1/ratio)/2
 
 
+def _icon(slide, entry):
+    from . import icons
+    box = entry['box']
+    size = min(box['w'], box['h'])
+    x, y = box['x'] + (box['w'] - size) / 2, box['y'] + (box['h'] - size) / 2
+    shape = icons.add(slide, entry['icon'], Inches(x / 96), Inches(y / 96), Inches(size / 96),
+                      entry['color']['hex'].upper(), entry.get('stroke', 2), label=entry['name'])
+    _describe(shape, entry.get('alt', ''))  # usually beside a label: decorative unless aria-label says otherwise
+    return shape
+
+
 def _cell_border(cell, side, border):
     """Only drawn edges are written. Neighbouring cells share an edge in PowerPoint, so a `noFill`
     top on the lower cell would erase the upper cell's bottom rule; the table has no style grid to hide."""
@@ -492,10 +517,14 @@ CHART_NAMES = {'column':'세로 막대','bar':'가로 막대','line':'꺾은선'
 
 
 def _chart_errors(result):
-    """Chart specs the PPT side cannot build, caught at preview time (the browser draws most of them anyway)."""
+    """Chart specs and icon names the PPT side cannot build, caught at preview time."""
+    from . import icons
     errors = []
     for n, slide in enumerate(result['slides'], 1):
         for e in slide['entries']:
+            if e['kind'] == 'icon' and e['icon'] and not icons.resolve(e['icon']):
+                near = icons.suggest(e['icon'])
+                errors.append(f"S{n} {e['name']}: 아이콘 '{e['icon']}'이 없습니다." + (f" 비슷한 이름: {', '.join(near)}" if near else ''))
             if e['kind'] != 'chart':
                 continue
             spec = e['data']
@@ -677,7 +706,7 @@ def _assemble(data, output, template=None):
             slide = prs.slides.add_slide(prs.slide_layouts[6])
             _fill(slide.background.fill,record['background'])
         for entry in record['entries']:
-            {'text':_text,'shape':_shape,'image':_image,'table':_table,'chart':_chart}[entry['kind']](slide,entry)
+            {'text':_text,'shape':_shape,'image':_image,'table':_table,'chart':_chart,'icon':_icon}[entry['kind']](slide,entry)
             if entry['kind']=='text': expected_texts.append(''.join(r['text'] for r in entry['runs']))
         slide.notes_slide.notes_text_frame.text = record['notes']
     output=Path(output).resolve()
@@ -693,7 +722,7 @@ def _assemble(data, output, template=None):
         if needed-texts:
             raise RuntimeError('저장된 PPT에서 일부 편집형 텍스트를 찾지 못했습니다.')
         counts=Counter(e['kind'] for sl in data['slides'] for e in sl['entries'])
-        report={'slides':len(saved.slides),'native_text':counts['text'],'native_shapes':counts['shape'],
+        report={'slides':len(saved.slides),'native_text':counts['text'],'native_shapes':counts['shape']+counts['icon'],
                 'native_tables':counts['table'],'native_charts':counts['chart'],'images':counts['image'],
                 'text_preservation':'passed','visual_review':'pending'}
         if template: report['template']=Path(template).name
