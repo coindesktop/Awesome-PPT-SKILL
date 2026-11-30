@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 from types import SimpleNamespace
+import shutil
 
 import pytest
 from PIL import Image
@@ -264,3 +265,38 @@ def test_layout_notes_flag_repeated_compositions():
     assert any(n.startswith('S3~S5: 3장 연속 표') for n in notes)
     varied={'slides':[slide(chart,metric),slide(table),slide(('image',0,0,640,720,0),('text',700,100,500,200,60))]}
     assert html_deck.layout_notes(varied)==[]
+
+
+def test_shapes_carry_no_theme_shadow_and_table_lines_follow_css(tmp_path):
+    source=html(tmp_path,'''<div data-pptx="shape" style="position:absolute;left:10px;top:10px;width:100px;height:60px;background:#eee;border-top:2px solid #111"></div>
+    <table data-pptx="table" style="position:absolute;left:10px;top:120px;width:400px;border-collapse:collapse">
+    <tr><td style="font-size:18px;line-height:30px">행 높이</td></tr></table>''')
+    out=tmp_path/'plain.pptx'
+    html_deck._assemble(html_deck._measure(source),out)
+    shapes=Presentation(out).slides[0].shapes
+    P='{http://schemas.openxmlformats.org/presentationml/2006/main}'
+    assert all(s._element.find(P+'style') is None for s in shapes if not s.has_table)  # LibreOffice drew theme shadows
+    cell=next(s.table for s in shapes if s.has_table).cell(0,0)
+    assert cell.text_frame.paragraphs[0].line_spacing.pt==22.5  # 30px
+
+
+def test_overlap_notes_use_glyph_extent(tmp_path):
+    source=html(tmp_path,'''<p data-pptx="text" style="position:absolute;left:40px;top:40px;width:700px;font-size:40px">짧은 제목</p>
+    <img data-pptx="image" src="pic.png" style="position:absolute;left:600px;top:20px;width:300px;height:200px">
+    <table data-pptx="table" style="position:absolute;left:40px;top:300px;width:500px"><tr><td style="height:120px">표</td></tr></table>
+    <p data-pptx="text" style="position:absolute;left:40px;top:400px;width:500px">표 아래 각주</p>''')
+    Image.new('RGB',(30,20),'#999').save(tmp_path/'pic.png')
+    notes=html_deck.overlap_notes(html_deck._measure(source))
+    assert len(notes)==1 and '표' in notes[0] and '각주' in notes[0]  # the wide title box over the photo is not flagged
+
+
+def test_render_finds_bundled_fonts_and_names_missing_ones(tmp_path):
+    (tmp_path/'deck.assets'/'fonts').mkdir(parents=True)
+    source=html(tmp_path,'<p data-pptx="text" style="font-family:\'NoSuchFace\'">글꼴 확인</p>')
+    out=tmp_path/'deck.pptx'
+    html_deck._assemble(html_deck._measure(source),out)
+    assert 'NoSuchFace' in html_deck._deck_fonts(out)
+    assert html_deck._font_dirs(out)==[(tmp_path/'deck.assets'/'fonts').resolve()]
+    import os
+    if shutil.which('fc-list'):
+        assert html_deck._missing_fonts(['NoSuchFace'],dict(os.environ))==['NoSuchFace']

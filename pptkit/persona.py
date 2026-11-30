@@ -165,12 +165,15 @@ def resolve_tone(brief: dict) -> tuple[dict, str]:
     tone["callout_title"] = CATALOG["callout_titles"].get(voice, "시사점")
     conv = CATALOG["conventions"].get(prof.get("industry", "default"), {})
     tone["unit"] = brief.get("unit") or conv.get("unit", "")
-    rules = CATALOG["conventions"]["default"]["rules"] + conv.get("rules", [])
+    rules = list(dict.fromkeys(CATALOG["conventions"]["default"]["rules"] + conv.get("rules", [])))
     rules += [f"싫어함: {d}" for d in prof.get("dislikes", [])]
     if mode == "present":
         rules.append("슬라이드마다 notes:에 발표 멘트 2~3문장")
     d = tone["density"]
+    studio = brief.get("studio_design")
     summary = [
+        f"STUDIO {studio}: HTML 경로의 디자인 (`pptkit html init deck.html --design {studio}`). "
+        f"아래 DESIGN은 Markdown 경로(deck.md)용이라 이 덱에는 쓰지 않음" if studio else None,
         f"DESIGN {tone['name']}: {tone['description']}",
         f"VOICE {voice}: {CATALOG['voices'][voice]} | bullets<={d['max_bullets']} x {d['max_chars']}자",
         "RULES: " + "; ".join(rules),
@@ -181,4 +184,4 @@ def resolve_tone(brief: dict) -> tuple[dict, str]:
                and not (k == "mode" and brief.get("storyline"))]
     if missing:
         summary.insert(0, "BRIEF MISSING (ask before building):\n" + "\n".join(missing))
-    return tone, "\n".join(summary)
+    return tone, "\n".join(line for line in summary if line)

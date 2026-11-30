@@ -94,9 +94,13 @@ pptkit html render deck.pptx
 pptkit qa deck.pptx --com
 ```
 
-- `preview`: 구조 검사 + HTML PNG + contact sheet. 연속된 두 장의 큰 요소가 같은 자리에 같은 종류로 놓였거나
-  같은 종류의 근거(표·차트·이미지)가 3장 이상 이어지면 `구도 점검` 줄로 알린다. 디자인은 직접 확인한다.
+- `preview`: 구조 검사 + HTML PNG + contact sheet. 표·차트·이미지가 글과 겹치거나 글끼리 일부 겹치면 `겹침` 줄로,
+  연속된 두 장의 큰 요소가 같은 자리에 같은 종류로 놓였거나 같은 종류의 근거(표·차트·이미지)가 3장 이상 이어지면
+  `구도 점검` 줄로 알린다. 글은 상자가 아니라 실제 글자 범위로 판단한다. 디자인은 직접 확인한다.
 - `build`: native 요소 생성 + 저장된 텍스트 대조. 실패하면 기존 PPT를 대체하지 않는다.
 - `deck.editable.json`: 요소 수와 텍스트 보존 결과. `visual_review: pending`은 의도적이다.
 - `render`: Windows PowerPoint 또는 다른 OS의 LibreOffice로 PNG 생성. 미적 통과를 뜻하지 않는다.
+  LibreOffice 렌더는 덱 옆의 `*.assets/fonts`(또는 `--fonts <폴더>`)를 이번 렌더에만 등록한다. 덱이 쓰는 서체가
+  없으면 `서체 없음` 줄로 알리고, 그 렌더의 줄바꿈·폭은 실제와 다를 수 있다. LibreOffice는 한글과 숫자·영문 사이에
+  자동 간격을 넣어 "24 시간"처럼 보일 수 있다. 이 간격은 파일에 없는 렌더러 동작이다.
 - HTML은 그대로 유지한다. HTML 수정 후 재변환하며 이전 감사용 사본을 몰래 재사용하지 않는다.

@@ -111,7 +111,13 @@
             errors.push(`${label}: 텍스트 안에는 인라인 요소와 <br>만 허용됩니다.`);
         }
         const padding = ['Top','Right','Bottom','Left'].map(side => parseFloat(s[`padding${side}`]));
-        entries.push({kind,name,box,style:textStyle(el),runs:runs(el),padding,
+        // Where the glyphs actually are: a text box is often wider than its lines.
+        const range = document.createRange(); range.selectNodeContents(el);
+        const lines = [...range.getClientRects()].filter(r => r.width && r.height);
+        const ink = lines.length ? {x:Math.min(...lines.map(r=>r.left))-base.left, y:Math.min(...lines.map(r=>r.top))-base.top,
+          w:Math.max(...lines.map(r=>r.right))-Math.min(...lines.map(r=>r.left)),
+          h:Math.max(...lines.map(r=>r.bottom))-Math.min(...lines.map(r=>r.top))} : box;
+        entries.push({kind,name,box,ink,style:textStyle(el),runs:runs(el),padding,
           singleLine:!el.querySelector('br') && rect.height-padding[0]-padding[2] <= textStyle(el).lineHeight+1});
       } else if (kind === 'shape') {
         const sides = ['Top','Right','Bottom','Left'].map(side => ({width:parseFloat(s[`border${side}Width`]),

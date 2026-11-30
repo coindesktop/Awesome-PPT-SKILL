@@ -506,6 +506,36 @@ def test_free_table_image_logo_footer_and_nested_bullets():
     assert slides[0]["bullets"] == ["가", "\t나", "다", "\t라"]
 
 
+def test_qa_measures_mixed_runs_and_unwrapped_lines():
+    from pptx.util import Inches, Pt
+    from lxml import etree
+    d = Path(tempfile.mkdtemp())
+    prs = Presentation()
+    sl = prs.slides.add_slide(prs.slide_layouts[6])
+    def box(top, h, parts, wrap=True):
+        tb = sl.shapes.add_textbox(Inches(0.5), Inches(top), Inches(2.2), Inches(h))
+        tf = tb.text_frame
+        tf.word_wrap = wrap
+        for k in ("margin_left", "margin_right", "margin_top", "margin_bottom"):
+            setattr(tf, k, 0)
+        p = tf.paragraphs[0]
+        p.line_spacing = Pt(max(sz for _, sz in parts) * 1.15)
+        for text, sz in parts:
+            r = p.add_run()
+            r.text, r.font.size = text, Pt(sz)
+            ea = etree.SubElement(r.font._rPr, "{http://schemas.openxmlformats.org/drawingml/2006/main}ea")
+            ea.set("typeface", "Pretendard")
+    box(0.5, 1.2, [("24", 72), ("시간", 21)])  # one line: big digits + small unit
+    box(2.0, 0.3, [("한 줄로 쓴 긴 문장이지만 줄바꿈 없음", 12)], wrap=False)
+    box(3.0, 0.4, [("이 문장은 좁은 상자에서 여러 줄로 접혀 넘칩니다 정말로 깁니다", 16)])  # a real overflow
+    prs.save(d / "q.pptx")
+    issues = qa.check(d / "q.pptx")
+    assert len(issues) == 1 and "이 문장은" in issues[0], issues
+    tone, summary = persona.resolve_tone({"studio_design": "strategy", "purpose": "proposal"})
+    rules = summary.split("RULES: ")[1].split("\n")[0].split("; ")
+    assert len(rules) == len(set(rules)) and "\nSTUDIO strategy: HTML" in "\n" + summary
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

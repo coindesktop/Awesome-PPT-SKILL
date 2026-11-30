@@ -1,14 +1,81 @@
 """Geometry + text-fit checks that print failures only. No rendering, no images.
 On Windows with PowerPoint, check_com() replaces the text-fit estimate with PowerPoint's own measurement."""
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
 from pptx import Presentation
 from pptx.util import Emu
 
-from .render import bulleted, extent, text_height
+from .render import bulleted, extent, text_height, text_width
+
+A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+
+
+_FONTS = {}
+
+
+def _font_file(family, bold):
+    """A font file for exact widths: the bundled Studio fonts first, then whatever fontconfig resolves."""
+    key = (family, bold)
+    if key not in _FONTS:
+        here = Path(__file__).parent / "html_runtime" / "system" / "fonts"
+        bundled = here / f"{family}-{'Bold' if bold else 'Regular'}.otf"
+        path = bundled if bundled.is_file() else None
+        if path is None and shutil.which("fc-match"):
+            out = subprocess.run(["fc-match", "-f", "%{family}\n%{file}", f"{family}:weight={200 if bold else 80}"],
+                                 capture_output=True, text=True).stdout.split("\n")
+            if len(out) == 2 and family.lower() in out[0].lower():  # only the font asked for, not a substitute
+                path = Path(out[1])
+        _FONTS[key] = path
+    return _FONTS[key]
+
+
+def _width(text, pt, family, bold):
+    path = _font_file(family, bold) if family else None
+    if path:
+        try:
+            from PIL import ImageFont
+            return ImageFont.truetype(str(path), 200).getlength(text) * pt / 200 / 72
+        except Exception:
+            pass
+    return text_width(text, pt)
+
+
+def _measured(s, w):
+    """Height (in) for text whose runs differ in size, whose lines have a fixed point spacing, or that does not
+    wrap (HTML-built decks). Each run is measured at its own size; explicit <a:br/> breaks are honoured."""
+    tf = s.text_frame
+    wrap = tf.word_wrap is not False
+    # no extra slack: these boxes were laid out by a browser already, so the estimate only has to catch real growth
+    usable = max(w - _in((tf.margin_left or 0) + (tf.margin_right or 0)) - (0.22 if bulleted(s) else 0), 0.1)
+    total = 0.0
+    for p in tf.paragraphs:
+        if not p.text.strip():
+            continue
+        sizes = [r.font.size.pt for r in p.runs if r.font.size] or [18]
+        ls = p.line_spacing
+        line_h = ls.pt / 72 if hasattr(ls, "pt") else max(sizes) * (ls or 1.2) / 72
+        widths, cur = [], 0.0
+        for el in p._p:
+            if el.tag == A + "br":
+                widths.append(cur)
+                cur = 0.0
+            elif el.tag == A + "r":
+                rpr = el.find(A + "rPr")
+                pt = int(rpr.get("sz")) / 100 if rpr is not None and rpr.get("sz") else max(sizes)
+                face = rpr.find(A + "ea") if rpr is not None else None
+                face = face if face is not None else (rpr.find(A + "latin") if rpr is not None else None)
+                cur += _width(el.findtext(A + "t") or "", pt, face.get("typeface") if face is not None else None,
+                              rpr is not None and rpr.get("b") == "1")
+        widths.append(cur)
+        lines = sum(max(1, -(-wd // usable)) if wrap else 1 for wd in widths)
+        sa = p.space_after
+        total += lines * line_h + (sa.pt / 72 if sa is not None else 0)
+    return total + _in((tf.margin_top or 0) + (tf.margin_bottom or 0))
 
 PLACEHOLDER = re.compile(r"lorem|ipsum|\bTODO\b|\[insert|x{3,}|클릭하여", re.I)
 
@@ -47,8 +114,11 @@ def check(path, slides=None) -> list[str]:
                     continue
                 tf = s.text_frame
                 sa = tf.paragraphs[0].space_after
-                need = text_height(paras, w - (0.22 if bulleted(s) else 0), max(sizes), gap_pt=sa.pt if sa is not None else 4,
-                                   pad=_in((tf.margin_top or 0) + (tf.margin_bottom or 0)))
+                exact = (len(set(sizes)) > 1 or tf.word_wrap is False
+                         or any(hasattr(p.line_spacing, "pt") for p in tf.paragraphs))
+                need = _measured(s, w) if exact else text_height(
+                    paras, w - (0.22 if bulleted(s) else 0), max(sizes), gap_pt=sa.pt if sa is not None else 4,
+                    pad=_in((tf.margin_top or 0) + (tf.margin_bottom or 0)))
                 if need > h + 0.05:
                     issues.append(f"S{n} overflow '{label}' needs {need:.2f}in > {h:.2f}in")
         sparse = _sparse(slide, sh)

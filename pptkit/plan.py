@@ -45,6 +45,7 @@ SKELETON = {
                     "  - {item: \"TODO\", owner: \"TODO\", due: \"TODO\", status: amber, note: \"TODO\"}",
     "gantt": "tasks:\n  - {name: \"TODO\", start: 2026-01-01, end: 2026-02-01, owner: \"TODO\"}\n"
              "  - {name: \"TODO\", start: 2026-02-01, end: 2026-03-01, owner: \"TODO\", baseline_end: 2026-02-15}",
+    "table": "table: |\n  | TODO 항목 | TODO 기준 | TODO 조치 |\n  |---|---|---|\n  | TODO | TODO | TODO |",
     "bullets-callout": "bullets: [TODO, TODO, TODO]\ncallout: [TODO]",
     "logic-tree": "root: \"TODO 문제\"\nbranches:\n  - {label: \"TODO\", leaves: [TODO]}\n  - {label: \"TODO\", leaves: [TODO]}",
     "swot": "swot: {S: [TODO], W: [TODO], O: [TODO], T: [TODO]}",

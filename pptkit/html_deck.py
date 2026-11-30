@@ -70,6 +70,38 @@ def _measure(source, previews=None):
             browser.close()
 
 
+def overlap_notes(data):
+    """Elements that collide on the slide as the browser laid it out: a table, chart or image over a text box,
+    or two text boxes partly over each other. Full containment (text on a card) is intended layering."""
+    notes = []
+    def inter(a, b):
+        return (min(a['x'] + a['w'], b['x'] + b['w']) - max(a['x'], b['x']),
+                min(a['y'] + a['h'], b['y'] + b['h']) - max(a['y'], b['y']))
+    def inside(a, b, tol=2):
+        return (a['x'] >= b['x'] - tol and a['y'] >= b['y'] - tol and a['x'] + a['w'] <= b['x'] + b['w'] + tol
+                and a['y'] + a['h'] <= b['y'] + b['h'] + tol)
+    def label(e):
+        if e['kind'] == 'text':
+            return "'" + ''.join(r['text'] for r in e.get('runs', [])).strip().replace('\n', ' ')[:16] + "'"
+        return {'table': '표', 'chart': '차트', 'image': '이미지'}[e['kind']]
+    for n, slide in enumerate(data['slides'], 1):
+        items = [e for e in slide['entries'] if e['kind'] in ('text', 'table', 'chart', 'image')]
+        for i, a in enumerate(items):
+            for b in items[i + 1:]:
+                if a['kind'] != 'text' and b['kind'] != 'text':
+                    continue
+                ra, rb = a.get('ink', a['box']), b.get('ink', b['box'])  # glyph extent for text, box otherwise
+                if a['kind'] == 'text' and b['kind'] == 'text' and (inside(ra, rb) or inside(rb, ra)):
+                    continue
+                if a['kind'] == 'image' or b['kind'] == 'image':  # a caption laid wholly on a photo is a choice
+                    if inside(ra if a['kind'] == 'text' else rb, rb if a['kind'] == 'text' else ra):
+                        continue
+                ix, iy = inter(ra, rb)
+                if ix > 4 and iy > 4:
+                    notes.append(f'S{n}: {label(a)}와 {label(b)}가 {round(iy)}px 겹칩니다. 위치를 옮기거나 영역을 줄이세요.')
+    return notes
+
+
 def layout_notes(data):
     """Composition repetition the eye catches on a contact sheet: two neighbouring slides with the same large
     blocks in the same places, or three slides in a row carried by the same kind of evidence (all tables)."""
@@ -192,10 +224,19 @@ def _shadow(shape, shadow):
     (line.addnext if line is not None else sp.append)(effects)
 
 
+def _unstyle(shape):
+    """Drop the p:style theme references python-pptx adds. Its effectRef idx=2 is the theme's outer shadow:
+    PowerPoint honours the empty effect list, LibreOffice draws the shadow anyway. Fill and line are explicit."""
+    style = shape._element.find('{http://schemas.openxmlformats.org/presentationml/2006/main}style')
+    if style is not None:
+        shape._element.remove(style)
+    return shape
+
+
 def _shape(slide, entry):
     box = entry['box']
     kind = MSO_SHAPE.OVAL if entry['ellipse'] else MSO_SHAPE.ROUNDED_RECTANGLE if entry['radius'] else MSO_SHAPE.RECTANGLE
-    shape = slide.shapes.add_shape(kind, *_geometry(box))
+    shape = _unstyle(slide.shapes.add_shape(kind, *_geometry(box)))
     shape.name = entry['name']
     shape.shadow.inherit = False
     _fill(shape.fill, entry['fill'])
@@ -212,7 +253,7 @@ def _shape(slide, entry):
         x,y,w,h = (box[k]/96 for k in ('x','y','w','h'))
         for border,coords in zip(sides, [(x,y,x+w,y),(x+w,y,x+w,y+h),(x,y+h,x+w,y+h),(x,y,x,y+h)]):
             if border['width']:
-                line = slide.shapes.add_connector(MSO_CONNECTOR.STRAIGHT,*[Inches(n) for n in coords])
+                line = _unstyle(slide.shapes.add_connector(MSO_CONNECTOR.STRAIGHT,*[Inches(n) for n in coords]))
                 line.shadow.inherit = False
                 _fill(line.line.fill,border['color'])
                 line.line.width = Pt(border['width']*0.75)
@@ -304,6 +345,8 @@ def _table(slide, entry):
         _fill(cell.fill,record['fill'])
         for p in cell.text_frame.paragraphs:
             p.space_after = Pt(0)
+            if record['style'].get('lineHeight'):  # the CSS line height, so rows keep the browser's height
+                p.line_spacing = Pt(record['style']['lineHeight']*0.75)
             p.alignment={'center':PP_ALIGN.CENTER,'right':PP_ALIGN.RIGHT,'end':PP_ALIGN.RIGHT}.get(record['style']['align'],PP_ALIGN.LEFT)
             for r in p.runs:
                 _font(r.font,record['style'])
@@ -528,10 +571,37 @@ try {
 '''
 
 
-def render_pptx(source,out):
+def _deck_fonts(source):
+    """Typefaces the deck asks for (latin and East Asian runs)."""
+    import re
+    from zipfile import ZipFile
+    names=set()
+    with ZipFile(source) as z:
+        for n in z.namelist():
+            if n.startswith(('ppt/slides/slide','ppt/charts/chart')) and n.endswith('.xml'):
+                names|=set(re.findall(r'<a:(?:latin|ea) typeface="([^"+][^"]*)"',z.read(n).decode('utf-8','ignore')))
+    return sorted(names)
+
+
+def _font_dirs(source, extra=None):
+    """Bundled font folders next to the deck: <name>.assets/fonts (from `pptkit html init`) and an explicit one."""
+    dirs=[Path(extra)] if extra else []
+    dirs+=sorted(source.parent.glob('*.assets/fonts'))
+    return [d.resolve() for d in dirs if d.is_dir()]
+
+
+def _missing_fonts(names, env):
+    if not shutil.which('fc-list'):
+        return []
+    found=subprocess.run(['fc-list',':','family'],capture_output=True,text=True,env=env).stdout.lower()
+    return [n for n in names if n.lower() not in found]
+
+
+def render_pptx(source,out,fonts=None):
     source,out=Path(source).resolve(),Path(out).resolve()
     if not source.is_file(): raise FileNotFoundError(source)
     out.mkdir(parents=True,exist_ok=True)
+    notes=[]
     with tempfile.TemporaryDirectory() as td:
         if sys.platform=='win32':
             script=Path(td)/'render.ps1'
@@ -541,7 +611,21 @@ def render_pptx(source,out):
         else:
             soffice=shutil.which('soffice')
             if not soffice: raise RuntimeError('PPT 시각 검수에는 Windows PowerPoint 또는 LibreOffice가 필요합니다. 시각 검수 미완료로 보고하세요.')
-            result=subprocess.run([soffice,f'-env:UserInstallation={Path(td).as_uri()}/profile','--headless','--convert-to','pdf','--outdir',td,str(source)],capture_output=True,timeout=180)
+            import os
+            env=dict(os.environ)
+            dirs=_font_dirs(source,fonts)
+            if dirs:  # the deck's bundled fonts, for this render only; the system is not changed
+                conf=Path(td)/'fonts.conf'
+                conf.write_text('<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig>'
+                                '<include ignore_missing="yes">/etc/fonts/fonts.conf</include>'
+                                + ''.join(f'<dir>{d}</dir>' for d in dirs)
+                                + f'<cachedir>{Path(td)/"fc-cache"}</cachedir></fontconfig>',encoding='utf-8')
+                env['FONTCONFIG_FILE']=str(conf)
+            missing=_missing_fonts(_deck_fonts(source),env)
+            if missing:
+                notes.append('서체 없음: '+', '.join(missing)+' → 이 렌더는 대체 서체로 그려져 줄바꿈·폭이 실제와 다를 수 있습니다. '
+                             '서체 파일 폴더를 --fonts로 주거나 설치하세요.')
+            result=subprocess.run([soffice,f'-env:UserInstallation={Path(td).as_uri()}/profile','--headless','--convert-to','pdf','--outdir',td,str(source)],capture_output=True,timeout=180,env=env)
             pdf=Path(td)/f'{source.stem}.pdf'
             if result.returncode or not pdf.exists(): raise RuntimeError('LibreOffice PDF 변환에 실패했습니다.')
             import pymupdf
@@ -550,7 +634,8 @@ def render_pptx(source,out):
                     page.get_pixmap(matrix=pymupdf.Matrix(WIDTH/page.rect.width,HEIGHT/page.rect.height)).save(out/f'slide-{i:02}.png')
     count=len(Presentation(source).slides)
     _contact_sheet([out/f'slide-{i:02}.png' for i in range(1,count+1)],out/'contact-sheet.png')
-    return f'PPT 렌더 완료 → {out}\n이미지를 열어 HTML과 비교하세요. 렌더 성공은 디자인 검수 통과를 의미하지 않습니다.'
+    return (f'PPT 렌더 완료 → {out}\n' + ''.join(f'{n}\n' for n in notes)
+            + '이미지를 열어 HTML과 비교하세요. 렌더 성공은 디자인 검수 통과를 의미하지 않습니다.')
 
 
 def run(args):
@@ -582,17 +667,19 @@ def run(args):
                 '견본의 문구·이미지·가상 데이터를 실제 자료에 맞게 바꾸세요. PPT PC에는 Pretendard 설치가 필요합니다.')
     source=Path(args.input)
     if action=='render':
-        return render_pptx(source,args.out or source.with_suffix('.ppt-preview'))
+        return render_pptx(source,args.out or source.with_suffix('.ppt-preview'),getattr(args,'fonts',None))
     if action=='preview':
         out=Path(args.out or source.with_suffix('.html-preview'))
         data=_measure(source,out)
         notes=layout_notes(data)
         return (f'HTML 구조 검사 통과: {len(data["slides"])}장 → {out}\n'
+                + ''.join(f'겹침 {n}\n' for n in overlap_notes(data))
                 + ''.join(f'구도 점검 {n}\n' for n in notes)
                 + 'contact-sheet.png와 개별 장표를 열어 디자인을 검수하세요.')
     out=Path(args.out or source.with_suffix('.pptx'))
     data=_measure(source)
     report=_assemble(data,out)
-    return (f'HTML → PPT 변환 완료: {report["slides"]}장, 텍스트 {report["native_text"]}, '
+    overlaps=''.join(f'겹침 {n}\n' for n in overlap_notes(data))
+    return (overlaps + f'HTML → PPT 변환 완료: {report["slides"]}장, 텍스트 {report["native_text"]}, '
             f'도형 {report["native_shapes"]}, 표 {report["native_tables"]}, 차트 {report["native_charts"]}, '
             f'이미지 {report["images"]} → {out}\n편집형 텍스트 보존 검사 통과. PPT 시각 검수는 별도로 필요합니다.')

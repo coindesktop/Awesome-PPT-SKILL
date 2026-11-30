@@ -85,6 +85,8 @@ def main(argv=None):
         hp = hs.add_parser(action)
         hp.add_argument("input")
         hp.add_argument("-o", "--out")
+        if action == "render":
+            hp.add_argument("--fonts", help="font folder for this render (default: *.assets/fonts next to the deck)")
 
     p = sub.add_parser("qa", help="failures only")
     p.add_argument("pptx")
