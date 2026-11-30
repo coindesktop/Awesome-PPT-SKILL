@@ -190,7 +190,7 @@ def p_image(ctx, spec):
     cap_h = 0.4 if spec.get("caption") else 0
     path = ctx.base / str(spec.get("image", ""))
     if spec.get("image") and path.is_file():
-        pic = picture(slide, path, ix, y, iw, h - cap_h)
+        pic = picture(slide, path, ix, y, iw, h - cap_h, alt=spec.get("alt") or spec.get("caption"))
         if spec.get("frame", True):
             pic.line.color.rgb, pic.line.width = rgb(c["line"]), Pt(0.75)
         bottom = (pic.top + pic.height) / 914400
@@ -214,7 +214,7 @@ def p_image(ctx, spec):
 
 NEW = {"table": (p_table, {"table", "data", "columns", "where", "max_rows", "align", "widths", "total", "highlight",
                            "signed", "note", "takeaways", "callout", "callout_title"}),
-       "image": (p_image, {"image", "caption", "bullets", "takeaways", "side", "frame"})}
+       "image": (p_image, {"image", "caption", "alt", "bullets", "takeaways", "side", "frame"})}
 for name, (fn, keys) in NEW.items():
     PATTERNS[name], KEYS[name] = fn, keys
 INFER[:0] = [("table", "table"), ("image", "image")]

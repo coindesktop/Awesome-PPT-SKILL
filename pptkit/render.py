@@ -391,15 +391,22 @@ def _apply_theme(prs, tone):
     part._blob = etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
 
 
-def picture(slide, path, x, y, w, h, align="center"):
-    """Image scaled to fit inside the box, aspect kept. Returns the picture shape."""
+def picture(slide, path, x, y, w, h, align="center", alt=None):
+    """Image scaled to fit inside the box, aspect kept. Returns the picture shape. `alt` is the alternative text;
+    python-pptx would otherwise store the file name there, which screen readers then read out."""
     from PIL import Image
     with Image.open(path) as im:
         iw, ih = im.size
     k = min(w / iw, h / ih)
     pw, ph = iw * k, ih * k
     px = x + {"left": 0, "right": w - pw}.get(align, (w - pw) / 2)
-    return slide.shapes.add_picture(str(path), Inches(px), Inches(y + (h - ph) / 2), Inches(pw), Inches(ph))
+    pic = slide.shapes.add_picture(str(path), Inches(px), Inches(y + (h - ph) / 2), Inches(pw), Inches(ph))
+    c_nv = pic._element.nvPicPr.cNvPr
+    if alt:
+        c_nv.set("descr", str(alt))
+    else:
+        c_nv.attrib.pop("descr", None)
+    return pic
 
 
 def place_logo(ctx, slide, x, y, height, right=False, dark=False):
@@ -414,7 +421,8 @@ def place_logo(ctx, slide, x, y, height, right=False, dark=False):
             ctx._logo_warned = True
             ctx.warnings.append(f"logo '{logo}' not found next to deck.md: slides built without it")
         return None
-    return picture(slide, path, x - 2.2 if right else x, y, 2.2, height, align="right" if right else "left")
+    return picture(slide, path, x - 2.2 if right else x, y, 2.2, height, align="right" if right else "left",
+                   alt=f"{ctx.meta.get('org') or ctx.meta.get('author') or ''} 로고".strip())
 
 
 def content_slide(ctx, spec):
