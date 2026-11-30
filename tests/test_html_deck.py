@@ -361,11 +361,43 @@ def test_rebuild_stops_on_powerpoint_edits(tmp_path):
     prs.save(out)
     report=changes()
     assert "비중은 65%입니다' → '…" in report and "'120' → '125'" in report and "'매출': [1174.0, 1321.0] → [1174.0, 1330.0]" in report, report
-    with pytest.raises(ValueError,match='3건 고쳐졌습니다'):
+    with pytest.raises(ValueError,match='3건 고쳐졌고, 그중 3건이 아직 HTML에 없습니다'):
         build()
     assert Presentation(out).slides[0].shapes[0].text_frame.text.endswith('63%입니다')  # nothing overwritten
+    page=source.read_text(encoding='utf-8')
+    source.write_text(page.replace('65%입니다','63%입니다').replace('<td>120</td>','<td>125</td>'),encoding='utf-8')
+    with pytest.raises(ValueError,match='그중 1건이') as stop:  # only the chart value is still missing
+        build()
+    assert "'매출'" in str(stop.value) and '63%' not in str(stop.value)
+    source.write_text(source.read_text(encoding='utf-8').replace('[1174,1321]','[1174,1330]'),encoding='utf-8')
+    assert '모두 들어 있어 덮어씁니다' in build()
+    assert changes().startswith('빌드 이후 바뀐 내용이 없습니다')
+    prs=Presentation(out)
+    next(s for s in prs.slides[0].shapes if s.has_table).table.cell(1,1).text='130'
+    prs.save(out)
     assert '버리고 덮어씁니다' in build(force=True)
     foreign=tmp_path/'theirs.pptx'
     Presentation().save(foreign)
     with pytest.raises(ValueError,match='pptkit이 만든 기록이 없습니다'):
         html_deck.run(SimpleNamespace(html_action='build',input=source,out=foreign,template=None,force=False))
+
+
+def test_change_list_aligns_inserted_slides_and_points_at_old_numbers():
+    from pptkit import html_guard
+    box=[0,0,100,40]
+    a=[{'name':'t','box':box,'text':'울산만 3.2% 줄었습니다'},{'name':'tb','box':box,'cells':[['울산','-3.2%']]}]
+    b=[{'name':'t','box':box,'text':'다음 단계'},{'name':'n','box':box,'text':'일정 확인'}]
+    edited=[a[0],{'name':'tb','box':box,'cells':[['울산','-3.3%']]}]
+    inserted=[{'name':'TextBox 1','box':box,'text':'참고 장표'}]
+    found=html_guard.compare([a,b],[edited,inserted,b+[{'name':'TextBox 9','box':[96,576,576,38],'text':'메모'}]])
+    html_guard._echoes(found,[edited,inserted,b])
+    lines=[c['line'] for c in found]
+    assert len(lines)==3 and lines[0].startswith("S1 tb 표 (1,2): '-3.2%' → '-3.3%'") and 'S1 t(3.2%)' in lines[0]
+    assert lines[1].startswith("S2: 새 장표 '참고 장표'") and lines[2].startswith("S3: 새 도형 TextBox 9 '메모'")
+
+
+def test_preview_rejects_chart_types_the_pptx_side_cannot_build(tmp_path):
+    source=html(tmp_path,'''<div data-pptx="chart" data-source="d" style="position:absolute;left:0;top:0;width:600px;height:300px"></div>
+    <script type="application/json" id="d">{"type":"stacked-percent","categories":["a"],"series":[{"name":"x","values":[1]}],"source":"가상"}</script>''')
+    with pytest.raises(ValueError,match="차트 type 'stacked-percent'"):
+        html_deck._measure(source)

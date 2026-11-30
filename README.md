@@ -43,7 +43,7 @@ pptkit html render deck.pptx
 마스터의 배경·로고·띠가 그대로 남고, 템플릿에 들어 있던 예시 장표는 빠집니다.
 
 빌드한 PPT를 PowerPoint에서 직접 고쳤다면 `pptkit html changes deck.pptx`가 바뀐 글·숫자·위치를 보여 줍니다.
-다시 빌드할 때도 이런 변경이 있으면 덮어쓰지 않고 멈추므로, HTML에 반영한 뒤 빌드합니다.
+다시 빌드할 때는 새 결과에 그 변경이 모두 들어 있는지 대조합니다. 빠진 항목이 있으면 덮어쓰지 않고 그 항목만 알려 줍니다.
 
 PPT 렌더는 Windows PowerPoint 또는 다른 OS의 LibreOffice가 필요합니다.
 `deck.assets/`에 토큰·CSS·구도 선택 기준·Pretendard·견본 에셋이 복사됩니다.

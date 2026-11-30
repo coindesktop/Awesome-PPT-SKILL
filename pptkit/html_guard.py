@@ -8,6 +8,7 @@ carried into the HTML first. `pptkit html changes deck.pptx` prints the same lis
 from difflib import SequenceMatcher
 import hashlib
 import json
+import re
 from pathlib import Path
 
 from pptx import Presentation
@@ -71,93 +72,199 @@ def _label(item):
     return f"{item['name']}" + (f" '{_clip(item['text'], 20)}'" if item.get('text') else '')
 
 
+def _norm(t):
+    return ' '.join(str(t or '').split())
+
+
 def _slide_changes(n, old, new):
+    """Changes on one slide as dicts: {'slide', 'kind', 'line', ...what a rebuild must reproduce}."""
     out = []
+    add = lambda kind, line, **kw: out.append({'slide': n, 'kind': kind, 'line': line, **kw})
     before, after = {s['name']: s for s in old}, {s['name']: s for s in new}
     for name, o in before.items():
         if name not in after:
-            out.append(f'S{n}: 삭제됨 {_label(o)}')
+            add('delete', f'S{n}: 삭제됨 {_label(o)}', shape=o)
             continue
         a = after[name]
         if o.get('text') != a.get('text'):
-            out.append(f"S{n} {name}: {_textdiff(o.get('text', ''), a.get('text', ''))}")
+            add('text', f"S{n} {name}: {_textdiff(o.get('text', ''), a.get('text', ''))}", text=a.get('text', ''),
+                old=o.get('text', ''), name=name)
         if o.get('cells') != a.get('cells') and o.get('cells') and a.get('cells'):
             cells = [(r, c, v, a['cells'][r][c]) for r, row in enumerate(o['cells']) for c, v in enumerate(row)
                      if r < len(a['cells']) and c < len(a['cells'][r]) and a['cells'][r][c] != v]
-            shape_change = len(o['cells']) != len(a['cells']) or len(o['cells'][0]) != len(a['cells'][0])
-            out += [f"S{n} {name} 표 ({r + 1},{c + 1}): '{_clip(v, 20)}' → '{_clip(w, 20)}'" for r, c, v, w in cells[:8]]
-            if len(cells) > 8:
-                out.append(f'S{n} {name} 표: 셀 {len(cells) - 8}개 더 바뀜')
-            if shape_change:
-                out.append(f"S{n} {name} 표 크기: {len(o['cells'])}×{len(o['cells'][0])} → "
-                           f"{len(a['cells'])}×{len(a['cells'][0])}")
+            for r, c, v, w in cells:
+                add('cell', f"S{n} {name} 표 ({r + 1},{c + 1}): '{_clip(v, 20)}' → '{_clip(w, 20)}'", cell=(r, c, w),
+                    old=v, text=w, name=name)
+            if len(o['cells']) != len(a['cells']) or len(o['cells'][0]) != len(a['cells'][0]):
+                add('table', f"S{n} {name} 표 크기: {len(o['cells'])}×{len(o['cells'][0])} → "
+                             f"{len(a['cells'])}×{len(a['cells'][0])}", cells=a['cells'])
         if o.get('chart') and a.get('chart') and o['chart'] != a['chart']:
             for ser, vals in a['chart']['series'].items():
                 if o['chart']['series'].get(ser) != vals:
-                    out.append(f"S{n} {name} 차트 '{ser}': {o['chart']['series'].get(ser)} → {vals}")
+                    add('chart', f"S{n} {name} 차트 '{ser}': {o['chart']['series'].get(ser)} → {vals}",
+                        series=ser, values=vals)
             if o['chart']['categories'] != a['chart']['categories']:
-                out.append(f"S{n} {name} 차트 항목: {o['chart']['categories']} → {a['chart']['categories']}")
+                add('categories', f"S{n} {name} 차트 항목: {o['chart']['categories']} → {a['chart']['categories']}",
+                    categories=a['chart']['categories'])
         if max(abs(x - y) for x, y in zip(o['box'], a['box'])) > 4:
-            out.append(f"S{n} {_label(o)}: 위치·크기 {tuple(o['box'])} → {tuple(a['box'])} px")
+            add('move', f"S{n} {_label(o)}: 위치·크기 {tuple(o['box'])} → {tuple(a['box'])} px", shape=a)
     for name, a in after.items():
         if name not in before:
-            out.append(f'S{n}: 새 도형 {_label(a)}')
+            x, y, w, h = a['box']
+            add('add', f'S{n}: 새 도형 {_label(a)} ({x},{y},{w}×{h}px)', shape=a)
     return out
 
 
 def compare(old, new):
-    """Readable changes between two snapshots. Slides are aligned by content, so an inserted slide is one change."""
+    """Changes between two snapshots, in slide order. Slides are aligned by content, so an inserted slide is one
+    change and an edited slide is still compared with itself."""
     key = lambda slide: tuple((s['name'], s.get('text')) for s in slide)
     out = []
+    first = lambda slide: next((s.get('text') for s in slide if s.get('text')), '')
     for op, i1, i2, j1, j2 in SequenceMatcher(None, [key(s) for s in old], [key(s) for s in new], autojunk=False).get_opcodes():
         if op == 'equal':
             out += [c for k in range(i2 - i1) for c in _slide_changes(j1 + k + 1, old[i1 + k], new[j1 + k])]
             continue
-        pairs = min(i2 - i1, j2 - j1) if op == 'replace' else 0
-        for k in range(pairs):
-            out += _slide_changes(j1 + k + 1, old[i1 + k], new[j1 + k])
-        for k in range(i1 + pairs, i2):
-            first = next((s.get('text') for s in old[k] if s.get('text')), '')
-            out.append(f"원래 S{k + 1} 삭제됨: '{_clip(first)}'")
-        for k in range(j1 + pairs, j2):
-            first = next((s.get('text') for s in new[k] if s.get('text')), '')
-            out.append(f"S{k + 1}: 새 장표 '{_clip(first)}'")
-    return out
+        pairs, j = [], j1  # edited slides pair with their most similar successor, in order
+        for i in range(i1, i2):
+            best = max(range(j, j2), key=lambda k: _similar(old[i], new[k]), default=None)
+            if best is not None and _similar(old[i], new[best]) >= 0.5:
+                pairs.append((i, best))
+                j = best + 1
+        for i, k in pairs:
+            out += _slide_changes(k + 1, old[i], new[k])
+        for i in sorted(set(range(i1, i2)) - {i for i, _ in pairs}):
+            out.append({'slide': i + 1, 'kind': 'slide-delete', 'text': first(old[i]), 'shapes': old[i],
+                        'line': f"원래 S{i + 1} 삭제됨: '{_clip(first(old[i]))}'"})
+        for k in sorted(set(range(j1, j2)) - {k for _, k in pairs}):
+            out.append({'slide': k + 1, 'kind': 'slide-add', 'text': first(new[k]), 'shapes': new[k],
+                        'line': f"S{k + 1}: 새 장표 '{_clip(first(new[k]))}' (HTML에 section으로 추가)"})
+    return sorted(out, key=lambda c: c['slide'])
+
+
+def _similar(a, b):
+    """Share of shapes (name and text) two slides have in common."""
+    sa = {(s['name'], s.get('text')) for s in a}
+    sb = {(s['name'], s.get('text')) for s in b}
+    return len(sa & sb) / max(len(sa), len(sb), 1)
+
+
+def _carried(change, draft, current):
+    """Whether the new build reproduces one PowerPoint edit. Shapes are found by content, not by name: names of
+    unnamed HTML elements shift when elements are added."""
+    shapes = [s for slide in draft for s in slide]
+    texts = [_norm(s.get('text')) for s in shapes]
+    near = lambda a, b: max(abs(x - y) for x, y in zip(a, b)) <= 6
+    kind = change['kind']
+    if kind == 'text':
+        return _norm(change['text']) in texts
+    if kind == 'cell':
+        r, c, v = change['cell']
+        return any(r < len(s['cells']) and c < len(s['cells'][r]) and _norm(s['cells'][r][c]) == _norm(v)
+                   for s in shapes if s.get('cells'))
+    if kind == 'table':
+        return any([[_norm(x) for x in row] for row in s['cells']] == [[_norm(x) for x in row] for row in change['cells']]
+                   for s in shapes if s.get('cells'))
+    if kind == 'chart':
+        return any(s['chart']['series'].get(change['series']) is not None
+                   and all(abs((a or 0) - (b or 0)) < 1e-6 for a, b in zip(s['chart']['series'][change['series']], change['values']))
+                   for s in shapes if s.get('chart'))
+    if kind == 'categories':
+        return any(s['chart']['categories'] == change['categories'] for s in shapes if s.get('chart'))
+    if kind == 'add' and change['shape'].get('text'):  # a note someone typed in: the words matter, not its exact box
+        return _norm(change['shape']['text']) in texts
+    if kind in ('move', 'add'):
+        shape = change['shape']
+        same = [s for s in shapes if (_norm(s.get('text')) == _norm(shape.get('text')) if shape.get('text')
+                                      else not s.get('text') and s['name'] == shape['name'])]
+        if not shape.get('text') and kind == 'add':
+            same = [s for s in shapes if not s.get('text')]
+        return any(near(s['box'], shape['box']) for s in same)
+    if kind == 'delete':
+        shape = change['shape']
+        if shape.get('text'):
+            now = sum(_norm(s.get('text')) == _norm(shape['text']) for slide in current for s in slide)
+            return texts.count(_norm(shape['text'])) <= now
+        return not any(near(s['box'], shape['box']) and not s.get('text') and not s.get('cells') for s in shapes)
+    if kind == 'slide-add':
+        return len(draft) >= len(current) and (not change['text'] or _norm(change['text']) in texts)
+    if kind == 'slide-delete':
+        return len(draft) <= len(current)
+    return False
 
 
 def changes(output):
-    """(lines, status) for the deck at `output`; status is 'none', 'saved' (re-saved, same content),
+    """(status, changes) for the deck at `output`; status is 'none', 'saved' (re-saved, same content),
     'changed', 'untracked' (no snapshot: older build or not made by pptkit) or 'missing'."""
     output = Path(output)
     meta = output.with_suffix('.editable.json')
     if not output.exists():
-        return [], 'missing'
+        return 'missing', []
     try:
         info = json.loads(meta.read_text(encoding='utf-8'))
     except (OSError, ValueError):
-        return [], 'untracked'
+        return 'untracked', []
     if 'sha256' not in info:
-        return [], 'untracked'
+        return 'untracked', []
     if digest(output) == info['sha256']:
-        return [], 'none'
-    lines = compare(info['snapshot'], snapshot(output))
-    return lines, 'changed' if lines else 'saved'
+        return 'none', []
+    current = snapshot(output)
+    found = compare(info['snapshot'], current)
+    _echoes(found, current)
+    return ('changed' if found else 'saved'), found
+
+
+NUM = re.compile(r'\d[\d,]*(?:\.\d+)?%?p?')
+
+
+def _echoes(found, current):
+    """A number changed in one place often appears elsewhere too (the table cell and the title). Point at the
+    places that still show the old number so the edit is not half-done."""
+    for c in found:
+        if c['kind'] not in ('text', 'cell'):
+            continue
+        gone = set(NUM.findall(str(c['old']))) - set(NUM.findall(str(c['text'])))
+        gone = {g for g in gone if any(ch.isdigit() for ch in g) and len(g.strip(',')) >= 2}
+        hits = []
+        for n, slide in enumerate(current, 1):
+            for s in slide:
+                if s['name'] == c['name'] and n == c['slide']:
+                    continue
+                body = ' '.join([s.get('text') or ''] + [x for row in s.get('cells') or [] for x in row])
+                found_here = [g for g in gone if g in NUM.findall(body)]
+                if found_here:
+                    hits.append(f"S{n} {s['name']}({', '.join(sorted(found_here))})")
+        if hits:
+            c['line'] += f"\n    ↳ 바뀌기 전 숫자가 그대로 있는 곳: {', '.join(hits[:4])}. 함께 고칠지 확인하세요."
+
+
+def _listing(items):
+    lines = [c['line'] for c in items]
+    return ''.join(f'  {line}\n' for line in lines[:30]) + (f'  … 외 {len(lines) - 30}건\n' if len(lines) > 30 else '')
 
 
 def guard(output, force=False):
-    """Stop a build that would overwrite PowerPoint edits. Returns a note line ('' when nothing to say)."""
-    lines, status = changes(output)
-    if status in ('none', 'missing'):
-        return ''
+    """Before measuring: refuse to overwrite a file pptkit did not write. Returns (status, changes)."""
+    status, found = changes(output)
+    if status == 'untracked' and not force and not Path(output).with_suffix('.editable.json').exists():
+        raise ValueError(f'{output}이 이미 있고 pptkit이 만든 기록이 없습니다. 다른 -o를 쓰거나, 덮어써도 되면 --force를 주세요.')
+    return status, found
+
+
+def settle(output, draft, state, force=False):
+    """After building `draft`: allow it to replace `output` only if every PowerPoint edit is reproduced
+    (or --force). Returns the note to print."""
+    status, found = state
     if status == 'saved':
         return 'PowerPoint에서 다시 저장된 파일이지만 글·숫자·위치 변경은 없어 덮어씁니다(서식만 바꿨다면 사라집니다).\n'
-    if status == 'untracked':
-        info = Path(output).with_suffix('.editable.json')
-        if info.exists() or force:  # an older pptkit build: no snapshot to compare
-            return ''
-        raise ValueError(f'{output}이 이미 있고 pptkit이 만든 기록이 없습니다. 다른 -o를 쓰거나, 덮어써도 되면 --force를 주세요.')
-    body = ''.join(f'  {line}\n' for line in lines[:30]) + (f'  … 외 {len(lines) - 30}건\n' if len(lines) > 30 else '')
+    if status != 'changed':
+        return ''
     if force:
-        return f'PowerPoint에서 고친 {len(lines)}건을 버리고 덮어씁니다(--force):\n' + body
-    raise ValueError(f'{Path(output).name}은 빌드 후 PowerPoint에서 {len(lines)}건 고쳐졌습니다:\n' + body
-                     + '이 내용을 HTML에 먼저 반영한 뒤 다시 빌드하세요. 버려도 되면 --force를 주세요.')
+        return f'PowerPoint에서 고친 {len(found)}건을 버리고 덮어씁니다(--force):\n' + _listing(found)
+    current, built = snapshot(output), snapshot(draft)
+    missing = [c for c in found if not _carried(c, built, current)]
+    if not missing:
+        return f'PowerPoint에서 고친 {len(found)}건이 새 결과에 모두 들어 있어 덮어씁니다.\n'
+    raise ValueError(f'{Path(output).name}은 빌드 후 PowerPoint에서 {len(found)}건 고쳐졌고, 그중 {len(missing)}건이 '
+                     f'아직 HTML에 없습니다:\n' + _listing(missing)
+                     + '이 내용을 HTML에 반영한 뒤 다시 빌드하세요. 버려도 되면 --force를 주세요.')

@@ -63,8 +63,9 @@ def _measure(source, previews=None):
                     locator.screenshot(path=str(target), animations="disabled")
                     paths.append(target)
                 _contact_sheet(paths, previews / "contact-sheet.png")
-            if result["errors"]:
-                raise ValueError("\n".join(result["errors"]))
+            errors = result["errors"] + _chart_errors(result)
+            if errors:
+                raise ValueError("\n".join(errors))
             return result
         finally:
             browser.close()
@@ -370,6 +371,23 @@ CHART_TYPES = {
     'percent-column':XL_CHART_TYPE.COLUMN_STACKED_100, 'percent-bar':XL_CHART_TYPE.BAR_STACKED_100,
     'doughnut':XL_CHART_TYPE.DOUGHNUT,
 }
+
+
+def _chart_errors(result):
+    """Chart specs the PPT side cannot build, caught at preview time (the browser draws most of them anyway)."""
+    errors = []
+    for n, slide in enumerate(result['slides'], 1):
+        for e in slide['entries']:
+            if e['kind'] != 'chart':
+                continue
+            spec = e['data']
+            if spec.get('type') not in CHART_TYPES:
+                errors.append(f"S{n} {e['name']}: 차트 type '{spec.get('type')}'은 지원하지 않습니다. "
+                              + ', '.join(CHART_TYPES) + ' 중 하나를 쓰세요.')
+            missing = [k for k in ('categories', 'series', 'source') if not spec.get(k)]
+            if missing:
+                errors.append(f"S{n} {e['name']}: 차트에 {', '.join(missing)}가 필요합니다.")
+    return errors
 
 
 def _hex(value, default):
@@ -686,7 +704,8 @@ def run(args):
                 '견본의 문구·이미지·가상 데이터를 실제 자료에 맞게 바꾸세요. PPT PC에는 Pretendard 설치가 필요합니다.')
     if action=='changes':
         from .html_guard import changes
-        lines,status=changes(args.input)
+        status,found=changes(args.input)
+        lines=[c['line'] for c in found]
         return {'none':'빌드 이후 바뀐 내용이 없습니다.',
                 'saved':'PowerPoint에서 다시 저장됐지만 글·숫자·위치 변경은 없습니다.',
                 'untracked':'비교할 빌드 기록이 없습니다(pptkit html build로 만든 파일이 아니거나 이전 버전).',
@@ -709,10 +728,17 @@ def run(args):
                 + ''.join(f'구도 점검 {n}\n' for n in notes)
                 + 'contact-sheet.png와 개별 장표를 열어 디자인을 검수하세요.')
     out=Path(args.out or source.with_suffix('.pptx'))
-    from .html_guard import guard
-    kept=guard(out,getattr(args,'force',False))  # before measuring: fail fast and never overwrite PowerPoint edits
+    from .html_guard import guard, settle
+    force=getattr(args,'force',False)
+    state=guard(out,force)  # PowerPoint edits since the last build, checked against the new result below
     data=_measure(source)
-    report=_assemble(data,out,template)
+    out.parent.mkdir(parents=True,exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=out.parent) as td:
+        draft=Path(td)/out.name
+        report=_assemble(data,draft,template)
+        kept=settle(out,draft,state,force)  # stops here if an edit made in PowerPoint is not in the HTML yet
+        draft.replace(out)
+        draft.with_suffix('.editable.json').replace(out.with_suffix('.editable.json'))
     overlaps=''.join(f'겹침 {n}\n' for n in overlap_notes(data)+_template_notes(data,template))
     return (kept + overlaps + f'HTML → PPT 변환 완료: {report["slides"]}장, 텍스트 {report["native_text"]}, '
             f'도형 {report["native_shapes"]}, 표 {report["native_tables"]}, 차트 {report["native_charts"]}, '
