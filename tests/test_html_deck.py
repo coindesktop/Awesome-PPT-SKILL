@@ -480,3 +480,30 @@ def test_icons_become_native_curves_with_checks(tmp_path):
     bad=html(tmp_path,'<i data-pptx="icon" data-icon="userz" style="position:absolute;width:20px;height:20px"></i>')
     with pytest.raises(ValueError,match="아이콘 'userz'이 없습니다. 비슷한 이름: user"):
         html_deck._measure(bad)
+
+
+def test_korea_map_from_pivot_values_and_groups(tmp_path):
+    from pptkit import html_bind, maps
+    assert maps.match('서울특별시')=='KR-11' and maps.match('강원도')=='KR-42' and maps.match('수도권')=='group'
+    assert maps.match('기타') is None and len(maps.load()['korea-sido']['regions'])==17
+    spec={'map':'korea-sido','values':{'서울':120,'부산':40,'영남권':10,'제주':5},'unit':'억 원','source':'가상'}
+    source=html(tmp_path,'<div data-pptx="map" data-source="m" style="position:absolute;left:600px;top:0;width:500px;height:700px"></div>'
+                '<script type="application/json" id="m">'+json.dumps(spec,ensure_ascii=False)+'</script>')
+    data=html_deck._measure(source,tmp_path/'pv')
+    entry=[e for e in data['slides'][0]['entries'] if e['kind']=='map'][0]
+    L=entry['layout']
+    fills={r['short']:r['fill'] for r in L['regions']}
+    assert fills['대구']==fills['울산']!=fills['부산'] and fills['서울']=='#1F3A68'  # 영남권 colours members; 부산's own value wins
+    assert fills['세종']=='#D9DCE1' and any(i.get('text')=='자료 없음' for i in L['legend'])
+    assert {l['lines'][0]['text'] for l in L['labels']}>={'서울','부산','강원'}
+    out=tmp_path/'map.pptx'
+    report=html_deck._assemble(data,out)
+    assert report['native_maps']==1
+    group=Presentation(out).slides[0].shapes[0]
+    names=[s.name for s in group.shapes]
+    assert sum(n.startswith('map:') for n in names)==17 and 'label:서울' in names
+    assert '서울 120' in group._element.nvGrpSpPr.cNvPr.get('descr')
+    bad=html(tmp_path,'<div data-pptx="map" data-source="m" style="position:absolute;width:300px;height:400px"></div>'
+             '<script type="application/json" id="m">{"map":"korea-sido","values":{"서울":1,"평양":2}}</script>')
+    with pytest.raises(ValueError,match='지도에 없는 지역 이름: 평양'):
+        html_deck._measure(bad)

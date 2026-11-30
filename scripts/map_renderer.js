@@ -1,0 +1,155 @@
+// pptkit map renderer: <div data-pptx="map" data-source="json-id"> -> SVG preview + el.pptkitMap layout.
+// The layout (colours, label boxes, legend, inset boxes, in element px) is what the PPT builder draws, so the
+// preview and the editable PowerPoint map match. Spec keys: map, values, unit, colors [low, high], steps (0 =
+// continuous), scale ('quantile' default | 'equal'), labels ('both' | 'name' | 'value' | 'none'), labelSize,
+// legend, empty, stroke, source. Group names (수도권, 영남권 ...) colour every member region.
+(function () {
+  const NS = 'http://www.w3.org/2000/svg';
+  const GROUPS = {
+    '수도권': ['서울', '인천', '경기'], '충청권': ['대전', '세종', '충북', '충남'], '충청': ['대전', '세종', '충북', '충남'],
+    '호남권': ['광주', '전북', '전남'], '호남': ['광주', '전북', '전남'], '영남권': ['부산', '대구', '울산', '경북', '경남'],
+    '영남': ['부산', '대구', '울산', '경북', '경남'], '동남권': ['부산', '울산', '경남'], '대경권': ['대구', '경북'],
+    '강원권': ['강원'], '제주권': ['제주'], '비수도권': ['부산', '대구', '광주', '대전', '울산', '세종', '강원', '충북', '충남', '전북', '전남', '경북', '경남', '제주'],
+  };
+  const rgb = c => [0, 2, 4].map(i => parseInt(c.replace('#', '').slice(i, i + 2), 16));
+  const mix = (a, b, t) => '#' + rgb(a).map((v, i) => Math.round(v + (rgb(b)[i] - v) * t).toString(16).padStart(2, '0')).join('').toUpperCase();
+  const lum = c => { const [r, g, b] = rgb(c).map(v => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const fmt = v => Number(v).toLocaleString('ko-KR', {maximumFractionDigits: Math.abs(v) >= 1 ? 1 : 3});
+  const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+  function layout(el, spec) {
+    const asset = window.PPTKIT_MAPS[spec.map || 'korea-sido'];
+    if (!asset) throw new Error('unknown map ' + spec.map);
+    const W = el.clientWidth, H = el.clientHeight, s = Math.min(W / asset.width, H / asset.height);
+    const ox = (W - asset.width * s) / 2, oy = (H - asset.height * s) / 2;
+    const font = getComputedStyle(el).fontFamily.split(',')[0].replace(/["']/g, '').trim();
+    const index = {};
+    asset.regions.forEach(r => r.aliases.concat([r.code]).forEach(a => { index[a] = r.code; }));
+    const values = {}, unknown = [];
+    for (const [k, v] of Object.entries(spec.values || {})) if (GROUPS[k]) GROUPS[k].forEach(m => { values[index[m]] = {v, group: k}; });
+    for (const [k, v] of Object.entries(spec.values || {})) {
+      if (GROUPS[k]) continue;
+      if (index[k]) values[index[k]] = {v}; else unknown.push(k);
+    }
+    const nums = Object.values(values).map(x => x.v).filter(v => v !== null && isFinite(v));
+    const lo = nums.length ? Math.min(...nums) : 0, hi = nums.length ? Math.max(...nums) : 1;
+    // classes: quantile (equal counts, shows the ranking even when one region dwarfs the rest) or equal intervals
+    const steps = Math.min(spec.steps ?? 5, new Set(nums).size), [c0, c1] = spec.colors || ['#DCE5F1', '#1F3A68'];
+    const sorted = [...nums].sort((a, b) => a - b);
+    const breaks = spec.scale === 'equal' ? Array.from({length: steps + 1}, (_, i) => lo + (hi - lo) * i / steps)
+      : Array.from({length: steps + 1}, (_, i) => sorted[Math.min(sorted.length - 1, Math.round(i * (sorted.length - 1) / steps))]);
+    const cls = v => { for (let i = steps - 1; i > 0; i--) if (v >= breaks[i]) return i; return 0; };
+    const empty = spec.empty || '#D9DCE1';
+    const missing = asset.regions.some(r => values[r.code] === undefined);
+    const colour = v => (v === undefined || v === null || !isFinite(v)) ? empty
+      : steps ? mix(c0, c1, steps > 1 ? cls(v) / (steps - 1) : 1) : mix(c0, c1, (v - lo) / ((hi - lo) || 1));
+    const regions = asset.regions.map(r => ({code: r.code, short: r.short, fill: colour(values[r.code]?.v),
+      value: values[r.code]?.v ?? null}));
+    const ink = spec.ink || '#1F2933', size = spec.labelSize || 13, mode = spec.labels || 'both';
+    const ctx = document.createElement('canvas').getContext('2d');
+    const width = (t, bold, px) => { ctx.font = `${bold ? 700 : 400} ${px}px "${font}"`; return ctx.measureText(t).width; };
+    const placed = [], labels = [];
+    const paths = asset.regions.map(r => new Path2D(r.d));
+    const under = (x, y) => {
+      for (let i = paths.length - 1; i >= 0; i--) if (ctx.isPointInPath(paths[i], (x - ox) / s, (y - oy) / s)) return regions[i].fill;
+      return null;
+    };
+    const samples = b => [0.15, 0.5, 0.85].flatMap(fx => [0.2, 0.5, 0.8].map(fy => under(b.x + b.w * fx, b.y + b.h * fy)));
+    const boxes = (asset.boxes || []).map(b => ({x: ox + b.x * s, y: oy + b.y * s, w: b.w * s, h: b.h * s,
+      label: b.label, size: Math.max(10, size - 2)}));
+    boxes.forEach(b => placed.push({x: b.x, y: b.y, w: b.w, h: b.h}));
+    const legend = [];
+    if (spec.legend !== false && steps && nums.length) {
+      const row = size + 8, lw = 150, lh = (spec.unit ? row : 0) + (steps + (missing ? 1 : 0)) * row;
+      const lx = ox + asset.width * s - lw, ly = oy + asset.height * s - lh;
+      let y = ly;
+      if (spec.unit) { legend.push({kind: 'text', x: lx, y, w: lw, h: row, text: `단위: ${spec.unit}`, size: size - 1, color: ink}); y += row; }
+      for (let i = steps - 1; i >= 0; i--) {  // high values on top
+        legend.push({kind: 'swatch', x: lx, y: y + 3, w: row - 8, h: row - 8, fill: mix(c0, c1, steps > 1 ? i / (steps - 1) : 1)});
+        legend.push({kind: 'text', x: lx + row, y, w: lw - row, h: row, size: size - 1, color: ink,
+          text: breaks[i] === breaks[i + 1] ? fmt(breaks[i]) : `${fmt(breaks[i])} – ${fmt(breaks[i + 1])}`});
+        y += row;
+      }
+      if (missing) {
+        legend.push({kind: 'swatch', x: lx, y: y + 3, w: row - 8, h: row - 8, fill: empty});
+        legend.push({kind: 'text', x: lx + row, y, w: lw - row, h: row, size: size - 1, color: ink, text: '자료 없음'});
+      }
+      placed.push({x: lx, y: ly, w: lw, h: lh});
+    }
+    for (let i = 0; i < asset.regions.length; i++) {  // provinces first: a city label that collides moves out with a leader
+      const r = asset.regions[i], reg = regions[i];
+      if (mode === 'none') break;
+      const lines = [];
+      if (mode !== 'value') lines.push({text: r.short, bold: true, size});
+      if (mode !== 'name' && reg.value !== null && !values[r.code]?.group) lines.push({text: fmt(reg.value), bold: false, size: size - 1});
+      if (!lines.length) continue;
+      const w = Math.max(...lines.map(l => width(l.text, l.bold, l.size))) + 4, h = lines.reduce((a, l) => a + l.size * 1.25, 0);
+      const ax = ox + r.label[0] * s, ay = oy + r.label[1] * s;
+      let best = null;
+      // a label wider or taller than its region (서울, 인천, 부산 ...) goes out to the side with a leader line
+      const fits = w <= r.box[2] * s * 0.85 && h <= r.box[3] * s * 0.85;
+      const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]];
+      const tries = [[0, 0, 0]].concat([1, 2, 3, 4].flatMap(k => dirs.map(([dx, dy]) => [dx * k, dy * k, k])));
+      for (const [dx, dy, k] of tries) {
+        if (!fits && !k) continue;
+        const bx = {x: ax - w / 2 + dx * (w / 2 + 12), y: ay - h / 2 + dy * (h / 2 + 8), w, h};
+        if (bx.x < 0 || bx.y < 0 || bx.x + w > W || bx.y + h > H) continue;
+        if (placed.some(p => hit(p, bx))) continue;
+        if (!k) { best = {bx, moved: false}; break; }
+        // moved labels prefer open sea or pale ground; among those, the nearest
+        const busy = samples(bx).filter(f => f && lum(f) < 0.6).length, cover = samples(bx).filter(f => f).length;
+        const score = busy * 100 + k * 10 + cover;  // avoid dark fills first, then stay close
+        if (!best || score < best.score) best = {bx, moved: true, score};
+      }
+      if (!best) best = {bx: {x: ax - w / 2, y: ay - h / 2, w, h}, moved: false};
+      placed.push(best.bx);
+      const dark = samples(best.bx).filter(f => f && lum(f) < 0.3).length;  // what is actually behind the label
+      const color = dark >= 6 ? '#FFFFFF' : ink;
+      let leader = null;
+      if (best.moved) {
+        const cx = best.bx.x + w / 2, cy = best.bx.y + h / 2;
+        const ex = Math.max(best.bx.x, Math.min(ax, best.bx.x + w)), ey = Math.max(best.bx.y, Math.min(ay, best.bx.y + h));
+        leader = [ax, ay, ex === ax && ey === ay ? cx : ex, ex === ax && ey === ay ? cy : ey];
+      }
+      labels.push({...best.bx, lines, color, leader, code: r.code});
+    }
+    return {s, ox, oy, font, regions, labels, legend, boxes, unknown, stroke: spec.stroke || '#FFFFFF',
+      strokeWidth: spec.strokeWidth ?? 1, map: spec.map || 'korea-sido', unit: spec.unit || '', source: spec.source || ''};
+  }
+
+  function draw(el) {
+    const node = document.getElementById(el.dataset.source);
+    if (!node) return;
+    const spec = JSON.parse(node.textContent), L = layout(el, spec), asset = window.PPTKIT_MAPS[L.map];
+    el.pptkitMap = L;
+    el.querySelectorAll('svg').forEach(n => n.remove());
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('width', '100%'); svg.setAttribute('height', '100%'); svg.style.display = 'block';
+    const add = (parent, tag, attrs) => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); parent.appendChild(n); return n; };
+    const g = add(svg, 'g', {transform: `translate(${L.ox},${L.oy}) scale(${L.s})`});
+    asset.regions.forEach((r, i) => add(g, 'path', {d: r.d, fill: L.regions[i].fill, stroke: L.stroke,
+      'stroke-width': L.strokeWidth, 'vector-effect': 'non-scaling-stroke', 'stroke-linejoin': 'round'}));
+    for (const b of L.boxes) {
+      add(svg, 'rect', {x: b.x, y: b.y, width: b.w, height: b.h, fill: 'none', stroke: '#9AA3AD', 'stroke-width': 1});
+      add(svg, 'text', {x: b.x + 6, y: b.y + b.size + 4, 'font-size': b.size, fill: '#5B6570', 'font-family': L.font}).textContent = b.label;
+    }
+    for (const l of L.labels) {
+      if (l.leader) add(svg, 'line', {x1: l.leader[0], y1: l.leader[1], x2: l.leader[2], y2: l.leader[3], stroke: '#7A848E', 'stroke-width': 1});
+      let y = l.y;
+      for (const line of l.lines) {
+        y += line.size * 1.25;
+        add(svg, 'text', {x: l.x + l.w / 2, y: y - line.size * 0.3, 'text-anchor': 'middle', 'font-size': line.size,
+          'font-weight': line.bold ? 700 : 400, fill: l.color, 'font-family': L.font}).textContent = line.text;
+      }
+    }
+    for (const item of L.legend) {
+      if (item.kind === 'swatch') add(svg, 'rect', {x: item.x, y: item.y, width: item.w, height: item.h, fill: item.fill});
+      else add(svg, 'text', {x: item.x, y: item.y + item.h * 0.7, 'font-size': item.size, fill: item.color, 'font-family': L.font}).textContent = item.text;
+    }
+    el.appendChild(svg);
+  }
+
+  window.pptkitDrawMaps = () => document.querySelectorAll('[data-pptx="map"]').forEach(draw);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', window.pptkitDrawMaps);
+  else window.pptkitDrawMaps();
+})();

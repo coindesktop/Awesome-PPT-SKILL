@@ -54,6 +54,7 @@ def _measure(source, previews=None):
             page.goto(source.as_uri(), wait_until="load")
             page.evaluate("async () => { await document.fonts.ready; if(window.pptkitReady) await window.pptkitReady; await Promise.all([...document.images].map(i => i.decode().catch(() => {}))); }")
             _draw_icons(page)  # decks that did not load icons.js still preview their icons
+            _draw_maps(page)
             result = page.evaluate((HERE / "extract.js").read_text(encoding="utf-8"))
             if previews:
                 previews = Path(previews)
@@ -79,6 +80,15 @@ def _draw_icons(page):
     if markup:
         page.evaluate("""(m) => document.querySelectorAll('[data-pptx="icon"]').forEach(e => {
             if (!e.querySelector('svg') && m[e.dataset.icon]) e.insertAdjacentHTML('beforeend', m[e.dataset.icon]); })""", markup)
+
+
+def _draw_maps(page):
+    """Maps need maps.js: load it for decks that did not, then (re)draw so every map carries its layout."""
+    if not page.evaluate("() => !!document.querySelector('[data-pptx=\"map\"]')"):
+        return
+    if not page.evaluate("() => !!window.pptkitDrawMaps"):
+        page.add_script_tag(path=str(HERE / 'system' / 'maps.js'))
+    page.evaluate("() => window.pptkitDrawMaps()")
 
 
 def overlap_notes(data):
@@ -427,6 +437,11 @@ def _icon(slide, entry):
     return shape
 
 
+def _map(slide, entry):
+    from . import maps
+    return maps.draw(slide, entry)
+
+
 def _cell_border(cell, side, border):
     """Only drawn edges are written. Neighbouring cells share an edge in PowerPoint, so a `noFill`
     top on the lower cell would erase the upper cell's bottom rule; the table has no style grid to hide."""
@@ -706,7 +721,7 @@ def _assemble(data, output, template=None):
             slide = prs.slides.add_slide(prs.slide_layouts[6])
             _fill(slide.background.fill,record['background'])
         for entry in record['entries']:
-            {'text':_text,'shape':_shape,'image':_image,'table':_table,'chart':_chart,'icon':_icon}[entry['kind']](slide,entry)
+            {'text':_text,'shape':_shape,'image':_image,'table':_table,'chart':_chart,'icon':_icon,'map':_map}[entry['kind']](slide,entry)
             if entry['kind']=='text': expected_texts.append(''.join(r['text'] for r in entry['runs']))
         slide.notes_slide.notes_text_frame.text = record['notes']
     output=Path(output).resolve()
@@ -724,6 +739,7 @@ def _assemble(data, output, template=None):
         counts=Counter(e['kind'] for sl in data['slides'] for e in sl['entries'])
         report={'slides':len(saved.slides),'native_text':counts['text'],'native_shapes':counts['shape']+counts['icon'],
                 'native_tables':counts['table'],'native_charts':counts['chart'],'images':counts['image'],
+                **({'native_maps':counts['map']} if counts['map'] else {}),
                 'text_preservation':'passed','visual_review':'pending'}
         if template: report['template']=Path(template).name
         draft.replace(output)
@@ -913,4 +929,5 @@ def run(args):
               +''.join(f'대비 {n}\n' for n in contrast_notes(data)))
     return (kept + overlaps + f'HTML → PPT 변환 완료: {report["slides"]}장, 텍스트 {report["native_text"]}, '
             f'도형 {report["native_shapes"]}, 표 {report["native_tables"]}, 차트 {report["native_charts"]}, '
+            + (f'지도 {report["native_maps"]}, ' if report.get("native_maps") else '') +
             f'이미지 {report["images"]} → {out}\n편집형 텍스트 보존 검사 통과. PPT 시각 검수는 별도로 필요합니다.')

@@ -88,8 +88,22 @@ def _format_changes(o, a):
     return [(text[x:y], after[x], _style_words(before[x], after[x])) for x, y in spans if text[x:y].strip()]
 
 
+def _flat(shapes, prefix=''):
+    """Shapes with group members listed too (a map's labels live in its group), named group/member."""
+    from pptx.enum.shapes import MSO_SHAPE_TYPE
+    out = []
+    for s in shapes:
+        if s.shape_type == MSO_SHAPE_TYPE.GROUP:
+            out += _flat(s.shapes, f'{prefix}{s.name}/')
+        else:
+            item = _shape(s)
+            item['name'] = prefix + item['name']
+            out.append(item)
+    return out
+
+
 def snapshot(path):
-    return [[_shape(s) for s in slide.shapes] for slide in Presentation(path).slides]
+    return [_flat(slide.shapes) for slide in Presentation(path).slides]
 
 
 def save(output, report):

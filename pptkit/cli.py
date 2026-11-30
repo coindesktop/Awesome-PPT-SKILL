@@ -155,7 +155,7 @@ def main(argv=None):
     p.add_argument("files", nargs="+")
 
     p = pivot_args(sub.add_parser("pivot", help="pivot a csv/xlsx"))
-    p.add_argument("--emit", choices=["chart", "table", "cell"],
+    p.add_argument("--emit", choices=["chart", "table", "cell", "map"],
                    help="print a ready HTML snippet bound to this pivot (html refresh re-runs it)")
     p.add_argument("--cell", help='with --emit cell: "row,column" of the number to bind, e.g. 영남,2026')
     p.add_argument("--type", default="column", help="chart type for --emit chart (column, line, bar, ...)")

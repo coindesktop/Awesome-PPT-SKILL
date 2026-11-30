@@ -588,21 +588,28 @@ def test_pivot_bindings_emit_and_refresh_from_new_data():
                      "--emit", "table", "--id", "tb")
         busan = emit("--rows", "지역", "--cols", "year", "--val", "3분기", "--pct", "growth", "--where", "권역=영남",
                      "--emit", "cell", "--cell", "부산,2026")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            cli.main(["pivot", str(d / "q3.xlsx"), "--rows", "지역", "--val", "3분기", "--unit", "억 원", "--where", "year=2026",
+                      "--emit", "map", "--id", "m"])
+        map_script = [l for l in out.getvalue().splitlines() if l.startswith("<script")][0]
     finally:
         os.chdir(old)
     assert chart.startswith("<!--")  # the chart call ends with the div to place; the script is the line before
     assert ">23.6</span>" in busan and "--unit '억 원'" in table and 'id="tb"' in table
     table = table.replace("<th>지역</th>", '<th style="background:#1F3A68;color:#fff">지역</th>')
     deck = d / "deck.html"
+    assert '"부산": 37.2' in map_script and '"map": "korea-sido"' in map_script and '"unit": "억 원"' in map_script
     deck.write_text('<section class="slide"><p data-pptx="text">부산은 ' + busan + '% 성장, 37.2억 원으로 1위</p>'
-                    + table + '</section>', encoding="utf-8")
+                    + table + map_script + '</section>', encoding="utf-8")
     report = html_bind.refresh(deck, [("q3.xlsx", "q4.xlsx")])
     page = deck.read_text(encoding="utf-8")
     assert ">-2.0</span>" in page and "q4.xlsx" in page and "q3.xlsx" not in page
+    assert '"부산": 29.5' in page and "지도: 값 갱신" in report
     assert '<th style="background:#1F3A68;color:#fff">지역</th>' in page and ">29.5</td>" in page
     assert "부호가 바뀌었습니다" in report and "이전 자료 값(37.2)" in report
-    assert (d / "deck.html.bak").read_text(encoding="utf-8").count("q3.xlsx") == 2
-    assert html_bind.refresh(deck).startswith("바인딩 2개 확인: 바뀐 값이 없습니다")
+    assert (d / "deck.html.bak").read_text(encoding="utf-8").count("q3.xlsx") == 3
+    assert html_bind.refresh(deck).startswith("바인딩 3개 확인: 바뀐 값이 없습니다")
     assert "q3.xlsx" in (d / "deck.html.bak").read_text(encoding="utf-8")  # the Q3 backup survives
     assert html_bind.pivot_command(["pivot", "a.xlsx#품목별", "--rows", "품목", "--unit", "억 원", "--emit", "cell",
                                     "--cell", "구독,2026"]) == "a.xlsx#품목별 --rows 품목 --unit '억 원'"

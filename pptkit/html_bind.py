@@ -90,6 +90,16 @@ def emit(a, argv, pv, pct, attrs):
             raise SystemExit(f'{exc.args[0]!r} 행/열이 없습니다. 행: {", ".join(map(str, pv.index))} · 열: {", ".join(map(str, pv.columns))}')
         return (f'<span data-pivot="{command}" data-cell="{_attr(a.cell)}">{_num(value, pct)}</span>')
     ident = a.id or ('pv-' + re.sub(r'[^0-9A-Za-z가-힣]+', '-', a.rows).strip('-'))
+    if a.emit == 'map':
+        from . import maps
+        spec, unknown = maps.spec_from_pivot(pv, attrs, Path(a.file.split('#')[0]).name)
+        if a.unit:
+            spec['unit'] = a.unit
+        note = (f"\n<!-- 지도에 없는 행(색칠하지 않음): {', '.join(unknown)} -->" if unknown else '')
+        return (f'<script type="application/json" id="{ident}" data-pivot="{command}">'
+                + json.dumps(spec, ensure_ascii=False) + '</script>\n'
+                f'<!-- <div data-pptx="map" data-source="{ident}" style="left:..px;top:..px;width:..px;height:..px"></div> -->'
+                + note)
     if a.emit == 'chart':
         cats, series = chart_data(pv, a.type)
         spec = {'type': a.type, 'categories': cats, 'series': series,
@@ -206,7 +216,17 @@ def refresh(path, swaps=(), dry_run=False):
         n = _slide_at(page, m.start())
         ident = re.search(r'\bid="([^"]*)"', attrs) or re.search(r'\bdata-cell="([^"]*)"', attrs)
         label = f"S{n} {html.unescape(ident.group(1)) if ident else tag}"
-        if tag == 'script':
+        if tag == 'script' and 'map' in json.loads(inner):
+            from . import maps
+            spec = json.loads(inner)
+            fresh, _ = maps.spec_from_pivot(pv, {}, '')
+            old_values |= {_num(v, pct).replace(',', '') for v in spec.get('values', {}).values() if v is not None}
+            new_values |= {_num(v, pct).replace(',', '') for v in fresh['values'].values() if v is not None}
+            changed = spec.get('values') != fresh['values']
+            spec['values'] = fresh['values']
+            new_inner = json.dumps(spec, ensure_ascii=False)
+            report.append(f"{label} 지도: {'값 갱신' if changed else '변화 없음'} ({len(fresh['values'])}개 지역)")
+        elif tag == 'script':
             spec = json.loads(inner)
             old_series = {s.get('name'): s for s in spec.get('series', [])}
             cats, series = chart_data(pv, spec.get('type', 'column'))

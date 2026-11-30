@@ -18,5 +18,6 @@
   "reuse": "이 에셋을 모든 덱의 기본 장식으로 쓰지 않는다. 실제 주제에 맞는 원본이나 같은 시각 규칙의 새 에셋으로 교체한다.",
   "font": "Pretendard Regular/Bold, OFL-Pretendard.txt와 함께 배포",
   "chart_preview": "Chart.js 4.6.1, LICENSE-ChartJS.md와 함께 배포",
-  "icons": "Lucide 1.84.0 아이콘 2,151개(ISC), icons.js·LICENSE-Lucide.md와 함께 배포. 찾기: pptkit icons 검색어"
+  "icons": "Lucide 1.84.0 아이콘 2,151개(ISC), icons.js·LICENSE-Lucide.md와 함께 배포. 찾기: pptkit icons 검색어",
+  "maps": "대한민국 시도 지도(maps.js): Natural Earth 1:10m 행정구역(퍼블릭 도메인), 2026 시도 명칭. 서해5도 등 먼 섬은 축척상 생략, 울릉도·독도는 상자, 제주는 위로 당겨 배치"
 }
