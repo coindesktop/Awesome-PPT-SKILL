@@ -116,7 +116,12 @@ pptkit qa deck.pptx --com
   연속된 두 장의 큰 요소가 같은 자리에 같은 종류로 놓였거나 같은 종류의 근거(표·차트·이미지)가 3장 이상 이어지면
   `구도 점검` 줄로 알린다. 글은 상자가 아니라 실제 글자 범위로 판단한다. 디자인은 직접 확인한다.
 - `build`: native 요소 생성 + 저장된 텍스트 대조. 실패하면 기존 PPT를 대체하지 않는다.
-- `deck.editable.json`: 요소 수와 텍스트 보존 결과. `visual_review: pending`은 의도적이다.
+- `deck.editable.json`: 요소 수와 텍스트 보존 결과. `visual_review: pending`은 의도적이다. 파일 해시와 장표별 글·위치·
+  표 셀·차트 값도 함께 기록한다.
+- `changes deck.pptx`: 빌드 이후 PowerPoint에서 바뀐 글(바뀐 부분과 앞뒤 문맥), 표 셀, 차트 값, 4px 넘는 이동,
+  추가·삭제된 도형과 장표를 보여 준다. 글꼴·색 같은 서식 변경은 잡지 않는다.
+- `build`는 기존 PPT가 빌드 후 고쳐졌으면 덮어쓰지 않고 멈춘 뒤 같은 목록을 보여 준다. 변경을 HTML에 반영하고 다시
+  빌드하거나, 버려도 되면 `--force`를 준다. pptkit 기록이 없는 같은 이름의 파일도 `--force` 없이는 덮어쓰지 않는다.
 - `render`: Windows PowerPoint 또는 다른 OS의 LibreOffice로 PNG 생성. 미적 통과를 뜻하지 않는다.
   LibreOffice 렌더는 덱 옆의 `*.assets/fonts`(또는 `--fonts <폴더>`)를 이번 렌더에만 등록한다. 덱이 쓰는 서체가
   없으면 `서체 없음` 줄로 알리고, 그 렌더의 줄바꿈·폭은 실제와 다를 수 있다. LibreOffice는 한글과 숫자·영문 사이에

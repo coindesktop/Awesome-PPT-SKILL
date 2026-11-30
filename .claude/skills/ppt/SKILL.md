@@ -18,6 +18,9 @@ description: >-
 - **새 자료·디자인 개선:** [Studio 디자인 시스템](references/studio-system.md)과 [디자인 방법](references/html-first-design.md)을 먼저 읽고 아래 흐름을 따른다.
 - **수치만 갱신하는 반복 보고·기존 deck.md 유지:** [Markdown 보고 흐름](references/markdown-workflow.md).
 - **기존 HTML 수정:** HTML을 수정하고 변환·검수를 반복한다. PPT만 고치고 원본을 방치하지 않는다.
+  사용자가 그사이 PowerPoint에서 직접 고쳤을 수 있으니 먼저 `pptkit html changes deck.pptx`를 실행한다.
+  나온 글·숫자·위치·장표 변경을 HTML에 옮긴 뒤 다시 빌드한다. `build`도 이런 변경을 발견하면 멈춘다.
+  사용자가 버려도 된다고 한 경우에만 `--force`를 쓴다.
 - **외부 PPT 일부 수정:** `pptkit map` → `pptkit read` → `pptkit patch`. [편집 문법](references/editing.md).
   기존 구도를 보존하고 수정한 장표를 렌더해 확인한다.
 

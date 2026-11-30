@@ -92,6 +92,11 @@ def main(argv=None):
             hp.add_argument("--fonts", help="font folder for this render (default: *.assets/fonts next to the deck)")
         else:
             hp.add_argument("--template", help="company .pptx: draw the slides on its layouts (see html template)")
+        if action == "build":
+            hp.add_argument("--force", action="store_true",
+                            help="overwrite even if the existing .pptx was edited in PowerPoint (see html changes)")
+    hp = hs.add_parser("changes", help="빌드 이후 PowerPoint에서 바뀐 글·숫자·위치·장표")
+    hp.add_argument("input")
     hp = hs.add_parser("template", help="회사 PPT 템플릿 요약: 레이아웃·색·서체·비워 둘 영역·레이아웃 그림")
     hp.add_argument("input")
     hp.add_argument("-o", "--out", help="folder for layout PNGs (default: <template>.template)")

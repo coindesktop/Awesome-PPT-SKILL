@@ -425,7 +425,9 @@ def _chart(slide, entry):
         data.add_series(s['name'],s['values'])
     if kind=='doughnut' and any(v<0 for v in series[0]['values']):
         raise ValueError('doughnut 값은 0 이상이어야 합니다.')
-    chart = slide.shapes.add_chart(CHART_TYPES[kind],*_geometry(entry['box']),data).chart
+    frame = slide.shapes.add_chart(CHART_TYPES[kind],*_geometry(entry['box']),data)
+    frame.name = entry.get('name','chart')
+    chart = frame.chart
     chart.has_title = False
     # PowerPoint otherwise invents a title from the single series name on open.
     auto_title = chart._chartSpace.chart.find('{http://schemas.openxmlformats.org/drawingml/2006/chart}autoTitleDeleted')
@@ -558,7 +560,8 @@ def _assemble(data, output, template=None):
                 'text_preservation':'passed','visual_review':'pending'}
         if template: report['template']=Path(template).name
         draft.replace(output)
-    output.with_suffix('.editable.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
+    from .html_guard import save
+    save(output,report)  # report + hash and snapshot, so later PowerPoint edits are noticed before a rebuild
     return report
 
 
@@ -681,6 +684,15 @@ def run(args):
         return (f'Studio {design} 시작 파일 → {out}\n토큰·서체·에셋 → {assets}\n'
                 f'편집형 안내지·검토지·조건표 예제 → {assets / "components" / "working-artifacts.html"}\n'
                 '견본의 문구·이미지·가상 데이터를 실제 자료에 맞게 바꾸세요. PPT PC에는 Pretendard 설치가 필요합니다.')
+    if action=='changes':
+        from .html_guard import changes
+        lines,status=changes(args.input)
+        return {'none':'빌드 이후 바뀐 내용이 없습니다.',
+                'saved':'PowerPoint에서 다시 저장됐지만 글·숫자·위치 변경은 없습니다.',
+                'untracked':'비교할 빌드 기록이 없습니다(pptkit html build로 만든 파일이 아니거나 이전 버전).',
+                'missing':f'{args.input}이 없습니다.'}.get(status) or (
+            f'빌드 이후 PowerPoint에서 바뀐 내용 {len(lines)}건:\n' + '\n'.join(lines)
+            + '\nHTML에 같은 내용을 반영한 뒤 다시 빌드하세요.')
     if action=='template':
         from .html_template import describe
         return describe(args.input,args.out,render=not args.no_render)
@@ -697,9 +709,11 @@ def run(args):
                 + ''.join(f'구도 점검 {n}\n' for n in notes)
                 + 'contact-sheet.png와 개별 장표를 열어 디자인을 검수하세요.')
     out=Path(args.out or source.with_suffix('.pptx'))
+    from .html_guard import guard
+    kept=guard(out,getattr(args,'force',False))  # before measuring: fail fast and never overwrite PowerPoint edits
     data=_measure(source)
     report=_assemble(data,out,template)
     overlaps=''.join(f'겹침 {n}\n' for n in overlap_notes(data)+_template_notes(data,template))
-    return (overlaps + f'HTML → PPT 변환 완료: {report["slides"]}장, 텍스트 {report["native_text"]}, '
+    return (kept + overlaps + f'HTML → PPT 변환 완료: {report["slides"]}장, 텍스트 {report["native_text"]}, '
             f'도형 {report["native_shapes"]}, 표 {report["native_tables"]}, 차트 {report["native_charts"]}, '
             f'이미지 {report["images"]} → {out}\n편집형 텍스트 보존 검사 통과. PPT 시각 검수는 별도로 필요합니다.')

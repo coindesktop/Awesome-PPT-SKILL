@@ -334,3 +334,38 @@ def test_company_template_layouts_master_art_and_logo_overlap(tmp_path):
         html_template.open_template(tmp_path/'four-three.pptx')
     with pytest.raises(ValueError,match="'없는' 레이아웃"):
         html_template.pick(html_template.open_template(template)[0],'없는')
+
+
+def test_rebuild_stops_on_powerpoint_edits(tmp_path):
+    source=html(tmp_path,'''<p id="title" data-pptx="text" style="position:absolute;left:60px;top:40px;width:900px">2026년 매출은 1,321억 원으로 전년 대비 12.5% 증가했고 수도권 비중은 65%입니다</p>
+    <table data-pptx="table" style="position:absolute;left:60px;top:200px;width:400px;border-collapse:collapse">
+    <tr><td>지역</td><td>매출</td></tr><tr><td>서울</td><td>120</td></tr></table>
+    <div id="trend" data-pptx="chart" data-source="d" style="position:absolute;left:600px;top:200px;width:600px;height:400px"></div>
+    <script type="application/json" id="d">{"type":"column","categories":["2025","2026"],
+    "series":[{"name":"매출","values":[1174,1321]}],"source":"가상 데이터"}</script>''')
+    out=tmp_path/'deck.pptx'
+    build=lambda force=False: html_deck.run(SimpleNamespace(html_action='build',input=source,out=out,template=None,force=force))
+    changes=lambda: html_deck.run(SimpleNamespace(html_action='changes',input=out))
+    build()
+    assert changes().startswith('빌드 이후 바뀐 내용이 없습니다')
+    build()  # an untouched deck is simply rebuilt
+    prs=Presentation(out)
+    slide=prs.slides[0]
+    title=next(s for s in slide.shapes if s.name=='title')
+    title.text_frame.paragraphs[0].runs[0].text='2026년 매출은 1,321억 원으로 전년 대비 12.5% 증가했고 수도권 비중은 63%입니다'
+    next(s for s in slide.shapes if s.has_table).table.cell(1,1).text='125'
+    chart=next(s for s in slide.shapes if s.name=='trend').chart
+    from pptx.chart.data import CategoryChartData
+    data=CategoryChartData(); data.categories=['2025','2026']; data.add_series('매출',[1174,1330])
+    chart.replace_data(data)
+    prs.save(out)
+    report=changes()
+    assert "비중은 65%입니다' → '…" in report and "'120' → '125'" in report and "'매출': [1174.0, 1321.0] → [1174.0, 1330.0]" in report, report
+    with pytest.raises(ValueError,match='3건 고쳐졌습니다'):
+        build()
+    assert Presentation(out).slides[0].shapes[0].text_frame.text.endswith('63%입니다')  # nothing overwritten
+    assert '버리고 덮어씁니다' in build(force=True)
+    foreign=tmp_path/'theirs.pptx'
+    Presentation().save(foreign)
+    with pytest.raises(ValueError,match='pptkit이 만든 기록이 없습니다'):
+        html_deck.run(SimpleNamespace(html_action='build',input=source,out=foreign,template=None,force=False))
