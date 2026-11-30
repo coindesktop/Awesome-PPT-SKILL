@@ -38,6 +38,10 @@ pptkit html render deck.pptx
 # HTML과 PPT 결과 비교 후 전달
 ```
 
+회사 템플릿을 써야 하면 `pptkit html template corp.pptx`로 레이아웃·테마 색·서체·로고 영역을 확인합니다.
+그다음 장표에 `data-layout="표지"`처럼 레이아웃을 지정하고 `pptkit html build deck.html --template corp.pptx`로 만듭니다.
+마스터의 배경·로고·띠가 그대로 남고, 템플릿에 들어 있던 예시 장표는 빠집니다.
+
 PPT 렌더는 Windows PowerPoint 또는 다른 OS의 LibreOffice가 필요합니다.
 `deck.assets/`에 토큰·CSS·구도 선택 기준·Pretendard·견본 에셋이 복사됩니다.
 `deck.assets/components/working-artifacts.html`에는 다른 주제에도 응용할 수 있는 편집형 사용물 예제가 있습니다.

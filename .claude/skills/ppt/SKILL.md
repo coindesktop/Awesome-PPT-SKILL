@@ -88,6 +88,9 @@ pptkit html init deck.html --design editorial
 `deck.assets/components/working-artifacts.html`에는 안내지·기록지, 교육 검토지, 실행 조건표의 편집형 예제 3장이 있다.
 필요한 장표의 구조를 가져오고 내용·색·서체는 현재 덱에 맞춘다. 모든 덱에 사용물을 억지로 만들지는 않는다.
 브라우저용 Pretendard 서체가 포함된다. PPT를 여는 PC에는 같은 서체를 설치해야 한다.
+회사 PPT 템플릿을 써야 하면 먼저 `pptkit html template corp.pptx`를 실행한다. 레이아웃 이름, 테마 색·서체,
+로고·띠처럼 비워 둘 영역, 레이아웃별 PNG가 나온다. 테마 색·서체를 CSS 변수로 옮기고, 각 장표에
+`data-layout="표지"`처럼 레이아웃을 지정한다. 레이아웃 PNG는 `section`의 배경 그림으로 넣어 미리보기에서만 쓴다.
 각 `section.slide`는 1280×720px 고정 크기다. 공통 색·서체는 CSS 변수로 관리하고,
 [HTML 변환 규칙](references/html-contract.md)에 맞춰 `data-pptx`를 표시한다.
 HTML/CSS와 로컬 에셋을 직접 작성할 수 있다.
@@ -114,9 +117,12 @@ pptkit html preview deck.html
 ### 5. 편집 가능한 PPT로 변환한다
 
 ```bash
-pptkit html build deck.html -o deck.pptx
+pptkit html build deck.html -o deck.pptx [--template corp.pptx]
 pptkit html render deck.pptx
 ```
+
+`--template`을 주면 템플릿의 마스터·레이아웃 위에 그리고, 템플릿에 있던 예시 장표는 뺀다. 배경은 레이아웃을 따른다.
+4:3 템플릿은 거절하고, 예전 16:9 크기(10×5.63in)는 13.33×7.5in로 맞춘다. 로고·띠와 겹치면 `겹침` 줄이 나온다.
 
 텍스트는 text box, 단색 면·선·원은 native shape, 표는 native table이다.
 지원되는 데이터 차트(막대·선·누적·100% 누적·도넛)는 embedded workbook을 가진 native chart다.

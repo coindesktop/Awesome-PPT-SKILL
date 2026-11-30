@@ -84,6 +84,24 @@ shape 이외 요소의 box-shadow, inset·spread·여러 겹 그림자,
 로컬 CSS·폰트를 사용한다. 원격 HTTP 리소스는 브라우저에서 차단하므로 필요한 파일을 먼저 저장한다.
 사용자가 제공한 HTML은 스크립트를 확인하고 신뢰할 수 있는 로컬 자료로 정리한다.
 
+## 회사 템플릿
+
+```bash
+pptkit html template corp.pptx          # 레이아웃·테마 색·서체·비워 둘 영역 + corp.template/layout-NN.png
+pptkit html preview deck.html --template corp.pptx
+pptkit html build deck.html --template corp.pptx
+```
+
+```html
+<section class="slide" data-layout="표지" style="background:#fff url(corp.template/layout-01.png) center/cover">
+```
+
+- `data-layout`: 레이아웃 이름 또는 `html template`이 보여 준 번호. 없으면 빈 화면 레이아웃(없으면 개체 틀이 가장 적은 것).
+- 레이아웃 그림 배경은 `data-layout`이 있는 `section`에만 허용되며 미리보기용이다. PPT에서는 레이아웃이 배경이 된다.
+  배경색은 계속 불투명 단색으로 지정한다(템플릿 없이 빌드할 때 쓰인다).
+- 장표의 개체 틀은 지운다. 모든 글은 HTML의 text box로 들어간다.
+- 비워 둘 영역은 레이아웃과 마스터가 그리는 로고·띠·바닥글이다. 그 위에 글·표·차트·이미지를 두면 `겹침` 줄이 나온다.
+
 ## 명령과 결과
 
 ```bash

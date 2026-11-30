@@ -90,6 +90,12 @@ def main(argv=None):
         hp.add_argument("-o", "--out")
         if action == "render":
             hp.add_argument("--fonts", help="font folder for this render (default: *.assets/fonts next to the deck)")
+        else:
+            hp.add_argument("--template", help="company .pptx: draw the slides on its layouts (see html template)")
+    hp = hs.add_parser("template", help="회사 PPT 템플릿 요약: 레이아웃·색·서체·비워 둘 영역·레이아웃 그림")
+    hp.add_argument("input")
+    hp.add_argument("-o", "--out", help="folder for layout PNGs (default: <template>.template)")
+    hp.add_argument("--no-render", action="store_true", help="skip the layout pictures")
 
     p = sub.add_parser("qa", help="failures only")
     p.add_argument("pptx")

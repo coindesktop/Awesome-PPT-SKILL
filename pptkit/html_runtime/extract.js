@@ -64,7 +64,8 @@
       const label = `${prefix} ${el.id || el.tagName.toLowerCase()}`;
       for (const [key, value] of Object.entries({transform:s.transform, filter:s.filter,
         backdropFilter:s.backdropFilter, boxShadow:el.dataset.pptx === 'shape' ? 'none' : s.boxShadow, textShadow:s.textShadow,
-        backgroundImage:s.backgroundImage, clipPath:s.clipPath, maskImage:s.maskImage})) {
+        backgroundImage:el === slide && slide.dataset.layout ? 'none' : s.backgroundImage,  // layout picture: preview only
+        clipPath:s.clipPath, maskImage:s.maskImage})) {
         if (value && value !== 'none') errors.push(`${label}: ${key}은 편집형 변환 v1에서 지원하지 않습니다.`);
       }
       if (s.opacity !== '1' || s.mixBlendMode !== 'normal' || s.zIndex !== 'auto')
@@ -180,7 +181,7 @@
         } catch { errors.push(`${label}: data-source가 올바른 JSON script를 가리켜야 합니다.`); }
       } else errors.push(`${label}: 알 수 없는 data-pptx 종류입니다.`);
     }
-    result.push({background:cssColor(getComputedStyle(slide).backgroundColor),
+    result.push({background:cssColor(getComputedStyle(slide).backgroundColor), layout:slide.dataset.layout || '',
       notes:slide.querySelector('[data-notes]')?.textContent.trim() || '', entries});
   }
   return {slides:result, errors:[...new Set(errors)]};

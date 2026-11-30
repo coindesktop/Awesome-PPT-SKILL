@@ -521,13 +521,21 @@ def _chart(slide, entry):
                                  '0%' if pct else label_format, pct)
 
 
-def _assemble(data, output):
-    prs = Presentation()
-    prs.slide_width,prs.slide_height = Inches(WIDTH/96),Inches(HEIGHT/96)
+def _assemble(data, output, template=None):
+    if template:  # the company's masters: their background, logo and bands stay as they are
+        from .html_template import clear, open_template, pick
+        prs, _ = open_template(template)
+    else:
+        prs = Presentation()
+        prs.slide_width,prs.slide_height = Inches(WIDTH/96),Inches(HEIGHT/96)
     expected_texts=[]
     for record in data['slides']:
-        slide = prs.slides.add_slide(prs.slide_layouts[6])
-        _fill(slide.background.fill,record['background'])
+        if template:
+            slide = prs.slides.add_slide(pick(prs, record.get('layout')))
+            clear(slide)
+        else:
+            slide = prs.slides.add_slide(prs.slide_layouts[6])
+            _fill(slide.background.fill,record['background'])
         for entry in record['entries']:
             {'text':_text,'shape':_shape,'image':_image,'table':_table,'chart':_chart}[entry['kind']](slide,entry)
             if entry['kind']=='text': expected_texts.append(''.join(r['text'] for r in entry['runs']))
@@ -548,6 +556,7 @@ def _assemble(data, output):
         report={'slides':len(saved.slides),'native_text':counts['text'],'native_shapes':counts['shape'],
                 'native_tables':counts['table'],'native_charts':counts['chart'],'images':counts['image'],
                 'text_preservation':'passed','visual_review':'pending'}
+        if template: report['template']=Path(template).name
         draft.replace(output)
     output.with_suffix('.editable.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
     return report
@@ -638,6 +647,13 @@ def render_pptx(source,out,fonts=None):
             + '이미지를 열어 HTML과 비교하세요. 렌더 성공은 디자인 검수 통과를 의미하지 않습니다.')
 
 
+def _template_notes(data, template):
+    if not template:
+        return []
+    from .html_template import template_notes
+    return template_notes(data, template)
+
+
 def run(args):
     action=args.html_action
     if action=='designs':
@@ -665,7 +681,11 @@ def run(args):
         return (f'Studio {design} 시작 파일 → {out}\n토큰·서체·에셋 → {assets}\n'
                 f'편집형 안내지·검토지·조건표 예제 → {assets / "components" / "working-artifacts.html"}\n'
                 '견본의 문구·이미지·가상 데이터를 실제 자료에 맞게 바꾸세요. PPT PC에는 Pretendard 설치가 필요합니다.')
+    if action=='template':
+        from .html_template import describe
+        return describe(args.input,args.out,render=not args.no_render)
     source=Path(args.input)
+    template=getattr(args,'template',None)
     if action=='render':
         return render_pptx(source,args.out or source.with_suffix('.ppt-preview'),getattr(args,'fonts',None))
     if action=='preview':
@@ -673,13 +693,13 @@ def run(args):
         data=_measure(source,out)
         notes=layout_notes(data)
         return (f'HTML 구조 검사 통과: {len(data["slides"])}장 → {out}\n'
-                + ''.join(f'겹침 {n}\n' for n in overlap_notes(data))
+                + ''.join(f'겹침 {n}\n' for n in overlap_notes(data)+_template_notes(data,template))
                 + ''.join(f'구도 점검 {n}\n' for n in notes)
                 + 'contact-sheet.png와 개별 장표를 열어 디자인을 검수하세요.')
     out=Path(args.out or source.with_suffix('.pptx'))
     data=_measure(source)
-    report=_assemble(data,out)
-    overlaps=''.join(f'겹침 {n}\n' for n in overlap_notes(data))
+    report=_assemble(data,out,template)
+    overlaps=''.join(f'겹침 {n}\n' for n in overlap_notes(data)+_template_notes(data,template))
     return (overlaps + f'HTML → PPT 변환 완료: {report["slides"]}장, 텍스트 {report["native_text"]}, '
             f'도형 {report["native_shapes"]}, 표 {report["native_tables"]}, 차트 {report["native_charts"]}, '
             f'이미지 {report["images"]} → {out}\n편집형 텍스트 보존 검사 통과. PPT 시각 검수는 별도로 필요합니다.')

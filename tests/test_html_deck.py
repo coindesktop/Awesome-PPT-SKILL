@@ -300,3 +300,37 @@ def test_render_finds_bundled_fonts_and_names_missing_ones(tmp_path):
     import os
     if shutil.which('fc-list'):
         assert html_deck._missing_fonts(['NoSuchFace'],dict(os.environ))==['NoSuchFace']
+
+
+def test_company_template_layouts_master_art_and_logo_overlap(tmp_path):
+    from pptkit import html_template
+    template=Path(__file__).resolve().parents[1]/'evals'/'data'/'corp_template.pptx'
+    source=html(tmp_path,'<p data-pptx="text" style="position:absolute;left:60px;top:200px">본문</p>'
+                '<p data-pptx="text" style="position:absolute;left:1000px;top:40px;width:260px">로고 위 문구입니다</p>')
+    page=source.read_text(encoding='utf-8')
+    page=page.replace('<section class="slide">','<section class="slide" data-layout="표지" '
+                      'style="background-image:url(layout-01.png)"><p data-pptx="text" '
+                      'style="position:absolute;left:520px;top:300px">표지 제목</p></section><section class="slide">')
+    source.write_text(page,encoding='utf-8')
+    data=html_deck._measure(source)
+    assert [s['layout'] for s in data['slides']]==['표지','']
+    notes=html_template.template_notes(data,template)
+    assert len(notes)==1 and notes[0].startswith("S2: '로고 위 문구") and 'Logo' in notes[0], notes
+    out=tmp_path/'corp.pptx'
+    report=html_deck._assemble(data,out,template)
+    assert report['slides']==2 and report['template']=='corp_template.pptx'
+    prs=Presentation(out)
+    assert prs.slide_width==12192000 and len(prs.slides)==2  # sample slide dropped, old 16:9 size widened
+    assert [s.slide_layout.name for s in prs.slides]==['표지','빈 화면']
+    assert all(len(s.placeholders)==0 for s in prs.slides)
+    logo=next(s for s in prs.slides[1].slide_layout.slide_master.shapes if s.name=='Logo')
+    assert round(logo.left/9525)==1094  # master art scaled with the slide
+    text=html_template.describe(template,render=False)
+    assert 'accent1 #1F3A68' in text and '2-11: Brand band' in text and '7 빈 화면(기본)' in text
+    narrow=Presentation(template)
+    narrow.slide_width,narrow.slide_height=9144000,6858000
+    narrow.save(tmp_path/'four-three.pptx')
+    with pytest.raises(ValueError,match='16:9'):
+        html_template.open_template(tmp_path/'four-three.pptx')
+    with pytest.raises(ValueError,match="'없는' 레이아웃"):
+        html_template.pick(html_template.open_template(template)[0],'없는')
