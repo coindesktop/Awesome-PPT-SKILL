@@ -17,6 +17,7 @@ description: >-
 
 - **새 자료·디자인 개선:** [Studio 디자인 시스템](references/studio-system.md)과 [디자인 방법](references/html-first-design.md)을 먼저 읽고 아래 흐름을 따른다.
 - **수치만 갱신하는 반복 보고·기존 deck.md 유지:** [Markdown 보고 흐름](references/markdown-workflow.md).
+  HTML로 만든 덱이면 `pptkit html refresh`로 바인딩된 숫자를 갱신한다([HTML 변환 규칙](references/html-contract.md)의 자료 바인딩).
 - **기존 HTML 수정:** HTML을 수정하고 변환·검수를 반복한다. PPT만 고치고 원본을 방치하지 않는다.
   사용자가 그사이 PowerPoint에서 직접 고쳤을 수 있으니 먼저 `pptkit html changes deck.pptx`를 실행한다.
   나온 글·숫자·위치·장표 변경을 HTML에 옮긴 뒤 다시 빌드한다. `build`는 새 결과에 그 변경이 모두 들어 있을 때만
@@ -105,6 +106,9 @@ HTML/CSS와 로컬 에셋을 직접 작성할 수 있다.
 수치는 사용자 자료 또는 `pptkit data/pivot/fetch` 결과에서 가져온다. 빈 공간을 채우려고 수치를 만들지 않는다.
 회사 엑셀(제목 줄, 병합 머리글, 소계, 각주, △ 음수)도 `pptkit data`가 정리하고 `정리:` 줄로 무엇을 뺐는지 알려 준다.
 다른 시트는 `파일.xlsx#시트명`, 단위 변환은 `pivot --unit "억 원"`으로 한다. 직접 나누지 않는다.
+차트·표·문장 속 핵심 숫자는 옮겨 적지 말고 `pivot ... --emit chart|table|cell`이 출력한 조각을 붙인다.
+조각에는 만든 명령이 `data-pivot`으로 남는다. 다음 달·분기 자료가 오면 `pptkit html refresh deck.html
+--data 이전.xlsx=새.xlsx`로 값을 갱신하고, `문장 확인` 줄(부호가 바뀐 숫자, 이전 값이 남은 문장)을 고쳐 쓴 뒤 다시 빌드한다.
 출처·단위·기간을 표시한다. 목업과 검증용 가상 자료는 명확히 구분한다.
 
 ### 4. HTML을 눈으로 검수한다

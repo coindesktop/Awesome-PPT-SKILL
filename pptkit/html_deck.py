@@ -833,6 +833,11 @@ def run(args):
         return (f'Studio {design} 시작 파일 → {out}\n토큰·서체·에셋 → {assets}\n'
                 f'편집형 안내지·검토지·조건표 예제 → {assets / "components" / "working-artifacts.html"}\n'
                 '견본의 문구·이미지·가상 데이터를 실제 자료에 맞게 바꾸세요. PPT PC에는 Pretendard 설치가 필요합니다.')
+    if action=='refresh':
+        from .html_bind import refresh
+        swaps=[tuple(x.split('=',1)) for x in args.data]
+        if any(len(x)!=2 for x in swaps): raise ValueError('--data는 OLD=NEW 형식입니다.')
+        return refresh(args.input,swaps,args.dry_run)
     if action=='changes':
         from .html_guard import changes
         status,found=changes(args.input)

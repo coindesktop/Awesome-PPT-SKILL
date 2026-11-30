@@ -75,6 +75,7 @@ Claude Code에서 "이 CSV로 본부장 보고용 PPT 8장 만들어줘"처럼 �
 | 목적 → 구성안 선택 | `pptkit plan` → `pptkit plan pitch` → `pptkit plan pitch/vc-seed -o deck.md` | 구성안 목록, 뼈대와 내용 질문 |
 | 이번 덱 파악 | `brief.yaml` 작성 → `pptkit tone --brief brief.yaml` | 디자인·문체·규칙 3줄 |
 | 데이터 | `pptkit data a.csv b.xlsx#시트` / `pptkit pivot ... [--unit "억 원"] [--bridge 2025,2026]` / `pptkit fetch wb ...` | 파일당 요약 약 100토큰, 회사 엑셀의 제목·병합 머리글·소계·각주 자동 정리 |
+| 숫자 바인딩 | `pptkit pivot ... --emit chart\|table\|cell` / `pptkit html refresh deck.html --data q3.xlsx=q4.xlsx` | 숫자를 옮겨 적지 않음, 다음 분기 자료로 차트·표·문장 숫자 갱신 |
 | 덱 문법 | `pptkit spec progress waterfall` | 쓰는 패턴의 키만 |
 | 톤 시안 | `pptkit build deck.md --sample` | 한 줄 |
 | 생성·점검 | `pptkit build deck.md` (qa 포함, Windows는 `pptkit qa --com`) | 한 줄, 문제만 |

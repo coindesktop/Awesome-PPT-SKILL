@@ -564,6 +564,50 @@ def test_messy_office_sheets_are_tidied():
     assert "notes" not in kosis.attrs or not kosis.attrs["notes"]
 
 
+
+def test_pivot_bindings_emit_and_refresh_from_new_data():
+    """Numbers flow from pivot into the HTML without retyping, and a new quarter's file refreshes them."""
+    import contextlib, io, shutil
+    import openpyxl
+    from pptkit import cli, html_bind
+    d = Path(tempfile.mkdtemp())
+    shutil.copy(ROOT / "evals/data/messy/q3_sales_report.xlsx", d / "q3.xlsx")
+    wb = openpyxl.load_workbook(d / "q3.xlsx")
+    wb["지역별"]["E10"] = 2950  # 부산 2026 Q3 falls: 영남 growth shrinks, 부산 growth turns negative
+    wb.save(d / "q4.xlsx")
+    def emit(*args):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            cli.main(["pivot", str(d / "q3.xlsx"), *args])
+        return out.getvalue().strip().splitlines()[-1]
+    old = os.getcwd()
+    os.chdir(d)
+    try:
+        chart = emit("--rows", "권역", "--cols", "year", "--val", "3분기", "--unit", "억 원", "--emit", "chart", "--id", "region")
+        table = emit("--rows", "지역", "--cols", "year", "--val", "3분기", "--unit", "억 원", "--where", "권역=영남",
+                     "--emit", "table", "--id", "tb")
+        busan = emit("--rows", "지역", "--cols", "year", "--val", "3분기", "--pct", "growth", "--where", "권역=영남",
+                     "--emit", "cell", "--cell", "부산,2026")
+    finally:
+        os.chdir(old)
+    assert chart.startswith("<!--")  # the chart call ends with the div to place; the script is the line before
+    assert ">23.6</span>" in busan and "--unit '억 원'" in table and 'id="tb"' in table
+    table = table.replace("<th>지역</th>", '<th style="background:#1F3A68;color:#fff">지역</th>')
+    deck = d / "deck.html"
+    deck.write_text('<section class="slide"><p data-pptx="text">부산은 ' + busan + '% 성장, 37.2억 원으로 1위</p>'
+                    + table + '</section>', encoding="utf-8")
+    report = html_bind.refresh(deck, [("q3.xlsx", "q4.xlsx")])
+    page = deck.read_text(encoding="utf-8")
+    assert ">-2.0</span>" in page and "q4.xlsx" in page and "q3.xlsx" not in page
+    assert '<th style="background:#1F3A68;color:#fff">지역</th>' in page and ">29.5</td>" in page
+    assert "부호가 바뀌었습니다" in report and "이전 자료 값(37.2)" in report
+    assert (d / "deck.html.bak").read_text(encoding="utf-8").count("q3.xlsx") == 2
+    assert html_bind.refresh(deck).startswith("바인딩 2개 확인: 바뀐 값이 없습니다")
+    assert "q3.xlsx" in (d / "deck.html.bak").read_text(encoding="utf-8")  # the Q3 backup survives
+    assert html_bind.pivot_command(["pivot", "a.xlsx#품목별", "--rows", "품목", "--unit", "억 원", "--emit", "cell",
+                                    "--cell", "구독,2026"]) == "a.xlsx#품목별 --rows 품목 --unit '억 원'"
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

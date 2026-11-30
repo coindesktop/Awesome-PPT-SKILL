@@ -13,6 +13,120 @@ def fmt_s(s, f):
     return "  ".join(f"{k}={'n/a' if pd.isna(v) else format(v, f)}" for k, v in s.items())
 
 
+def pivot_args(p):
+    """Arguments shared by `pptkit pivot` and the bindings `html refresh` re-runs."""
+    p.add_argument("file")
+    p.add_argument("--rows", required=True)
+    p.add_argument("--cols", help="optional: omit for one total per row")
+    p.add_argument("--val", help="value column (may be left out when the file has only one number column)")
+    p.add_argument("--where", action="append", default=[], help="keep rows: col=v1,v2 (repeatable)")
+    p.add_argument("--group", action="append", default=[], help="merge row labels: 수도권=서울,경기 (repeatable)")
+    p.add_argument("--percent", action="store_true", help="values are fractions (0.362): print them as %% (36.2); with --per: a rate in %% (actual/target)")
+    p.add_argument("--change", action="store_true", help="with --pct row|col: change of the share vs previous period (%%p)")
+    p.add_argument("--pct", choices=["row", "col", "growth", "diff"], help="shares within row/col, or %% change vs previous period")
+    p.add_argument("--agg", default="sum", help="sum | mean | count | wmean (needs --weight)")
+    p.add_argument("--weight", help="weight column for --agg wmean")
+    p.add_argument("--minus", help="difference: sum(val) - sum(minus) per cell, e.g. --val actual --minus target")
+    p.add_argument("--per", help="ratio: sum(val) / sum(per) per cell, e.g. --val mrr --per customers")
+    p.add_argument("--top", type=int)
+    p.add_argument("--unit", help="show values in this unit, e.g. 억 원 (the source unit is read from the file's "
+                                  "단위 line, or give --from)")
+    p.add_argument("--from", dest="from_unit", help="source unit when the file does not say, e.g. 원")
+    p.add_argument("--bridge", metavar="START,END",
+                   help="waterfall input: change per row between two --cols values, printed as a values: line")
+    return p
+
+
+def run_pivot(a, say=print):
+    """The pivot behind `pptkit pivot`: returns (table, values_are_percent, file attrs); prints its notes through
+    `say`. (None, ...) for --bridge, which prints a values: line instead of a table."""
+    from . import data
+    df = data.load(a.file)
+    if not a.val:
+        nums = [c for c in df.columns if data.is_measure(df[c])]
+        if len(nums) != 1:
+            raise SystemExit(f"--val 열을 고르세요: {', '.join(map(str, nums)) or '숫자 열 없음'}")
+        a.val = nums[0]
+    if a.unit:  # 백만 원 in the file -> 억 원 on the slide, computed here and not by the model
+        src = a.from_unit or df.attrs.get("unit")
+        if not src:
+            raise SystemExit("파일에 단위 줄이 없습니다. --from 원 처럼 원래 단위를 주세요")
+        k = data.unit_factor(src, a.unit)
+        for col in (a.val, a.minus):  # the --per denominator (customers, staff) keeps its own unit
+            if col and col in df.columns:
+                df[col] = df[col] * k
+        say(f"단위: {src} -> {a.unit} (x{k:g})")
+    bad = [c for c in (a.rows, a.cols, a.val, a.weight) if c and c not in df.columns]
+    if bad:
+        raise SystemExit(f"unknown column(s) {bad}; one --val per call. columns: {', '.join(map(str, df.columns))}")
+    where = {k: [data.coerce(df[k], v) for v in vs.split(",")] for k, _, vs in (w.partition("=") for w in a.where)}
+    for g in a.group:
+        name, _, members = g.partition("=")
+        df[a.rows] = df[a.rows].where(~df[a.rows].astype(str).isin(members.split(",")), name)
+    if a.bridge:
+        if not a.cols or a.pct or a.per:
+            raise SystemExit("--bridge needs --cols (the period column) and no --pct/--per")
+        pv = data.pivot(df, a.rows, a.cols, a.val, a.agg, None, where=where, weight=a.weight)
+        try:
+            ends = [data.period(df[a.cols], e) if data.PERIOD.fullmatch(e.strip()) else e for e in a.bridge.split(",")]
+            items, chg = data.bridge(pv, *ends, top=a.top or 6)
+        except KeyError as e:
+            raise SystemExit(e.args[0])
+        except TypeError:
+            raise SystemExit("--bridge takes START,END")
+        n = lambda v, d=1: f"{round(v, d):g}"
+        say("values: {" + ", ".join(f'{k}: {chr(34) + "=" + chr(34) if v == "=" else n(v)}' for k, v in items) + "}")
+        start = items[0][1]
+        say(f"change {n(chg)} ({n(chg / start * 100) if start else 'n/a'}%)")
+        cum = 0.0
+        for k, v in items[1:-1]:
+            cum += v
+            say(f"  {k}: {n(v)} = {n(v / chg * 100, 0) if chg else 'n/a'}% of change"
+                  + (f" (cumulative {n(cum / chg * 100, 0)}%)" if chg and k != items[-2][0] else ""))
+        return None, False, df.attrs
+    if a.minus:  # shortfall / surplus against a plan column, same unit
+        num = data.pivot(df, a.rows, a.cols, a.val, "sum", a.top, where=where)
+        sub = data.pivot(df, a.rows, a.cols, a.minus, "sum", a.top, where=where)
+        num.columns = sub.columns = [f"{a.val}-{a.minus}"] if not a.cols else num.columns
+        pv = data.smart_round(num - sub)
+        say(pv.to_string(max_rows=15, na_rep="-"))
+        return pv, False, df.attrs
+    if a.per:  # revenue per customer and similar ratios, computed per cell (not an average of ratios)
+        num = data.pivot(df, a.rows, a.cols, a.val, "sum", a.top, where=where)
+        den = data.pivot(df, a.rows, a.cols, a.per, "sum", a.top, where=where)
+        num.columns = den.columns = [f"{a.val}/{a.per}"] if not a.cols else num.columns
+        pv = num / den
+        if a.pct:
+            body = pv.drop(index="합계", errors="ignore").drop(columns="합계", errors="ignore")
+            pv = data.apply_pct(body, a.pct, data.is_time(body.index), data.is_time(body.columns))
+    else:
+        pv = data.pivot(df, a.rows, a.cols, a.val, a.agg, a.top, where=where, weight=a.weight, pct=a.pct)
+    if a.percent:
+        pv = pv * 100
+    if a.change and a.pct in ("row", "col"):
+        body = pv.drop(index="합계", errors="ignore")
+        pv = data.apply_pct(body, "diff", data.is_time(body.index), data.is_time(body.columns))
+        say("%p change of the share vs previous row")
+    elif a.pct:
+        along = "column" if a.cols and data.is_time(list(pv.columns)) and not data.is_time(list(pv.index)) else "row"
+        say({"growth": f"% change vs previous {along}", "diff": f"change vs previous {along} (same unit)"}.get(
+            a.pct, f"% {a.pct} shares"))
+    say(data.smart_round(pv, a.pct in ("growth", "row", "col") or a.percent).to_string(max_rows=15, na_rep="-"))
+    if a.pct in ("growth", "diff") and not a.per:  # the summary of the underlying values helps the title
+        base = data.pivot(df, a.rows, a.cols, a.val, a.agg, a.top, where=where, weight=a.weight)
+        gs = data.growth_summary(base.drop(index="합계", errors="ignore").drop(columns="합계", errors="ignore"))
+        if gs is not None and a.agg == "sum":
+            say(f"first→last x {fmt_s(gs[2], '.2f')}\n{gs[0]} % {fmt_s(gs[1], '.1f')}")
+    rows_t = data.is_time([i for i in pv.index if i != "합계"])  # keep the total row when years run across
+    g = data.growth_summary((pv.drop(index="합계", errors="ignore") if rows_t else pv).drop(columns="합계", errors="ignore")) \
+        if a.agg == "sum" and not a.pct else None
+    if g is not None:
+        label, rate, mult = g
+        say(f"first→last x {fmt_s(mult, '.2f')}")
+        say(f"{label} % {fmt_s(rate, '.1f')}")
+    return pv, bool(a.pct in ("growth", "row", "col") or a.percent), df.attrs
+
+
 def main(argv=None):
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")  # Windows consoles default to cp949
@@ -39,26 +153,12 @@ def main(argv=None):
     p = sub.add_parser("data", help="summarize csv/xlsx files (several at once)")
     p.add_argument("files", nargs="+")
 
-    p = sub.add_parser("pivot", help="pivot a csv/xlsx")
-    p.add_argument("file")
-    p.add_argument("--rows", required=True)
-    p.add_argument("--cols", help="optional: omit for one total per row")
-    p.add_argument("--val", help="value column (may be left out when the file has only one number column)")
-    p.add_argument("--where", action="append", default=[], help="keep rows: col=v1,v2 (repeatable)")
-    p.add_argument("--group", action="append", default=[], help="merge row labels: 수도권=서울,경기 (repeatable)")
-    p.add_argument("--percent", action="store_true", help="values are fractions (0.362): print them as %% (36.2); with --per: a rate in %% (actual/target)")
-    p.add_argument("--change", action="store_true", help="with --pct row|col: change of the share vs previous period (%%p)")
-    p.add_argument("--pct", choices=["row", "col", "growth", "diff"], help="shares within row/col, or %% change vs previous period")
-    p.add_argument("--agg", default="sum", help="sum | mean | count | wmean (needs --weight)")
-    p.add_argument("--weight", help="weight column for --agg wmean")
-    p.add_argument("--minus", help="difference: sum(val) - sum(minus) per cell, e.g. --val actual --minus target")
-    p.add_argument("--per", help="ratio: sum(val) / sum(per) per cell, e.g. --val mrr --per customers")
-    p.add_argument("--top", type=int)
-    p.add_argument("--unit", help="show values in this unit, e.g. 억 원 (the source unit is read from the file's "
-                                  "단위 line, or give --from)")
-    p.add_argument("--from", dest="from_unit", help="source unit when the file does not say, e.g. 원")
-    p.add_argument("--bridge", metavar="START,END",
-                   help="waterfall input: change per row between two --cols values, printed as a values: line")
+    p = pivot_args(sub.add_parser("pivot", help="pivot a csv/xlsx"))
+    p.add_argument("--emit", choices=["chart", "table", "cell"],
+                   help="print a ready HTML snippet bound to this pivot (html refresh re-runs it)")
+    p.add_argument("--cell", help='with --emit cell: "row,column" of the number to bind, e.g. 영남,2026')
+    p.add_argument("--type", default="column", help="chart type for --emit chart (column, line, bar, ...)")
+    p.add_argument("--id", help="id for the emitted element")
     p.add_argument("-o", "--out", help="also save the pivot as csv (nothing is written without it)")
 
     p = sub.add_parser("design", help="list designs, or `design show <name>`: a specimen deck (tokens + components)")
@@ -97,6 +197,11 @@ def main(argv=None):
         if action == "build":
             hp.add_argument("--force", action="store_true",
                             help="overwrite even if the existing .pptx was edited in PowerPoint (see html changes)")
+    hp = hs.add_parser("refresh", help="data-pivot 바인딩을 새 자료로 다시 계산해 HTML의 차트·표·숫자를 갱신")
+    hp.add_argument("input")
+    hp.add_argument("--data", action="append", default=[], metavar="OLD=NEW",
+                    help="use a new file for bindings made from OLD, e.g. q3.xlsx=q4.xlsx (repeatable)")
+    hp.add_argument("--dry-run", action="store_true", help="show what would change without writing")
     hp = hs.add_parser("changes", help="빌드 이후 PowerPoint에서 바뀐 글·숫자·위치·장표")
     hp.add_argument("input")
     hp = hs.add_parser("template", help="회사 PPT 템플릿 요약: 레이아웃·색·서체·비워 둘 영역·레이아웃 그림")
@@ -188,88 +293,12 @@ def main(argv=None):
     elif a.cmd == "data":
         print("\n\n".join(data.summary(f) for f in a.files))
     elif a.cmd == "pivot":
-        df = data.load(a.file)
-        if not a.val:
-            nums = [c for c in df.columns if data.is_measure(df[c])]
-            if len(nums) != 1:
-                raise SystemExit(f"--val 열을 고르세요: {', '.join(map(str, nums)) or '숫자 열 없음'}")
-            a.val = nums[0]
-        if a.unit:  # 백만 원 in the file -> 억 원 on the slide, computed here and not by the model
-            src = a.from_unit or df.attrs.get("unit")
-            if not src:
-                raise SystemExit("파일에 단위 줄이 없습니다. --from 원 처럼 원래 단위를 주세요")
-            k = data.unit_factor(src, a.unit)
-            for col in (a.val, a.minus):  # the --per denominator (customers, staff) keeps its own unit
-                if col and col in df.columns:
-                    df[col] = df[col] * k
-            print(f"단위: {src} -> {a.unit} (x{k:g})")
-        bad = [c for c in (a.rows, a.cols, a.val, a.weight) if c and c not in df.columns]
-        if bad:
-            raise SystemExit(f"unknown column(s) {bad}; one --val per call. columns: {', '.join(map(str, df.columns))}")
-        where = {k: [data.coerce(df[k], v) for v in vs.split(",")] for k, _, vs in (w.partition("=") for w in a.where)}
-        for g in a.group:
-            name, _, members = g.partition("=")
-            df[a.rows] = df[a.rows].where(~df[a.rows].astype(str).isin(members.split(",")), name)
-        if a.bridge:
-            if not a.cols or a.pct or a.per:
-                raise SystemExit("--bridge needs --cols (the period column) and no --pct/--per")
-            pv = data.pivot(df, a.rows, a.cols, a.val, a.agg, None, where=where, weight=a.weight)
-            try:
-                ends = [data.period(df[a.cols], e) if data.PERIOD.fullmatch(e.strip()) else e for e in a.bridge.split(",")]
-                items, chg = data.bridge(pv, *ends, top=a.top or 6)
-            except KeyError as e:
-                raise SystemExit(e.args[0])
-            except TypeError:
-                raise SystemExit("--bridge takes START,END")
-            n = lambda v, d=1: f"{round(v, d):g}"
-            print("values: {" + ", ".join(f'{k}: {chr(34) + "=" + chr(34) if v == "=" else n(v)}' for k, v in items) + "}")
-            start = items[0][1]
-            print(f"change {n(chg)} ({n(chg / start * 100) if start else 'n/a'}%)")
-            cum = 0.0
-            for k, v in items[1:-1]:
-                cum += v
-                print(f"  {k}: {n(v)} = {n(v / chg * 100, 0) if chg else 'n/a'}% of change"
-                      + (f" (cumulative {n(cum / chg * 100, 0)}%)" if chg and k != items[-2][0] else ""))
+        pv, pct, attrs = run_pivot(a)
+        if pv is None:
             return 0
-        if a.minus:  # shortfall / surplus against a plan column, same unit
-            num = data.pivot(df, a.rows, a.cols, a.val, "sum", a.top, where=where)
-            sub = data.pivot(df, a.rows, a.cols, a.minus, "sum", a.top, where=where)
-            num.columns = sub.columns = [f"{a.val}-{a.minus}"] if not a.cols else num.columns
-            print(data.smart_round(num - sub).to_string(max_rows=15, na_rep="-"))
-            return 0
-        if a.per:  # revenue per customer and similar ratios, computed per cell (not an average of ratios)
-            num = data.pivot(df, a.rows, a.cols, a.val, "sum", a.top, where=where)
-            den = data.pivot(df, a.rows, a.cols, a.per, "sum", a.top, where=where)
-            num.columns = den.columns = [f"{a.val}/{a.per}"] if not a.cols else num.columns
-            pv = num / den
-            if a.pct:
-                body = pv.drop(index="합계", errors="ignore").drop(columns="합계", errors="ignore")
-                pv = data.apply_pct(body, a.pct, data.is_time(body.index), data.is_time(body.columns))
-        else:
-            pv = data.pivot(df, a.rows, a.cols, a.val, a.agg, a.top, where=where, weight=a.weight, pct=a.pct)
-        if a.percent:
-            pv = pv * 100
-        if a.change and a.pct in ("row", "col"):
-            body = pv.drop(index="합계", errors="ignore")
-            pv = data.apply_pct(body, "diff", data.is_time(body.index), data.is_time(body.columns))
-            print("%p change of the share vs previous row")
-        elif a.pct:
-            along = "column" if a.cols and data.is_time(list(pv.columns)) and not data.is_time(list(pv.index)) else "row"
-            print({"growth": f"% change vs previous {along}", "diff": f"change vs previous {along} (same unit)"}.get(
-                a.pct, f"% {a.pct} shares"))
-        print(data.smart_round(pv, a.pct in ("growth", "row", "col") or a.percent).to_string(max_rows=15, na_rep="-"))
-        if a.pct in ("growth", "diff") and not a.per:  # the summary of the underlying values helps the title
-            base = data.pivot(df, a.rows, a.cols, a.val, a.agg, a.top, where=where, weight=a.weight)
-            gs = data.growth_summary(base.drop(index="합계", errors="ignore").drop(columns="합계", errors="ignore"))
-            if gs is not None and a.agg == "sum":
-                print(f"first→last x {fmt_s(gs[2], '.2f')}\n{gs[0]} % {fmt_s(gs[1], '.1f')}")
-        rows_t = data.is_time([i for i in pv.index if i != "합계"])  # keep the total row when years run across
-        g = data.growth_summary((pv.drop(index="합계", errors="ignore") if rows_t else pv).drop(columns="합계", errors="ignore")) \
-            if a.agg == "sum" and not a.pct else None
-        if g is not None:
-            label, rate, mult = g
-            print(f"first→last x {fmt_s(mult, '.2f')}")
-            print(f"{label} % {fmt_s(rate, '.1f')}")
+        if a.emit:
+            from . import html_bind
+            print(html_bind.emit(a, argv if argv is not None else sys.argv[1:], pv, pct, attrs))
         if a.out:
             pv.to_csv(a.out, encoding="utf-8-sig")
             print(f"-> {a.out}")

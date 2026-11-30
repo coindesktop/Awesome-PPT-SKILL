@@ -87,6 +87,25 @@ shape 이외 요소의 box-shadow, inset·spread·여러 겹 그림자,
 로컬 CSS·폰트를 사용한다. 원격 HTTP 리소스는 브라우저에서 차단하므로 필요한 파일을 먼저 저장한다.
 사용자가 제공한 HTML은 스크립트를 확인하고 신뢰할 수 있는 로컬 자료로 정리한다.
 
+## 자료 바인딩
+
+숫자를 옮겨 적지 않는다. `pptkit pivot`이 HTML 조각을 바로 출력한다.
+
+```bash
+pptkit pivot sales.xlsx --rows 권역 --cols year --val 3분기 --unit "억 원" --emit chart --id region [--type line]
+pptkit pivot sales.xlsx --rows 지역 --cols year --val 3분기 --where 권역=영남 --emit table --id tb-region
+pptkit pivot sales.xlsx --rows 권역 --cols year --val 3분기 --pct growth --emit cell --cell 영남,2026
+```
+
+- `chart`: `<script type="application/json" data-pivot="…">` 한 줄과 배치할 `div` 예시. 행이 항목, 열이 계열이다
+  (`--type line`이면 시간이 항목 축). 색·글자 크기 같은 키는 JSON에 더해도 갱신 때 남는다.
+- `table`: 머리글·합계 행이 있는 `data-pptx="table"`. 셀에 준 색·폭·정렬은 갱신 때 같은 위치의 셀이 이어받는다.
+- `cell`: 문장 속 숫자 `<span data-pivot="…" data-cell="영남,2026">17.4</span>`. 단위·%는 span 밖에 쓴다.
+- `pptkit html refresh deck.html --data q3.xlsx=q4.xlsx [--dry-run]`: 모든 `data-pivot`을 다시 계산해 값만 바꾼다.
+  기록된 파일 경로도 새 파일로 바뀌어 다음 갱신에는 `--data`가 필요 없다. 이전 HTML은 `deck.html.bak`에 남는다.
+  `문장 확인`에는 부호가 바뀐 숫자(늘었다/줄었다 문장을 다시 쓸 것)와, 바인딩 밖 문장에 남은 이전 자료 값이 나온다.
+  경로는 HTML 폴더 기준으로도 찾는다.
+
 ## 회사 템플릿
 
 ```bash

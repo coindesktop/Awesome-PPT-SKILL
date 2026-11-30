@@ -1,0 +1,314 @@
+"""Numbers in an HTML deck that come straight from `pptkit pivot`, and can be refreshed from new data.
+
+`pptkit pivot ... --emit chart|table` prints a chart JSON script or a table that remembers the pivot that made it
+(`data-pivot`). A number inside a sentence can be bound too: `<span data-pivot="<args>" data-cell="영남,2026">`.
+`pptkit html refresh deck.html [--data old.xlsx=new.xlsx]` re-runs every binding, rewrites the numbers in place
+(the rest of the HTML is untouched) and lists sentences that still quote an old number or whose direction flipped.
+"""
+import argparse
+import html
+import json
+import math
+import re
+import shlex
+from pathlib import Path
+
+SKIP = {'--emit', '--type', '--id', '--cell', '-o', '--out'}  # options of the emitting call, not of the pivot itself
+TAG = re.compile(r'<(script|table|span)\b([^>]*?\bdata-pivot="([^"]*)"[^>]*)>', re.S)
+
+
+def pivot_command(argv):
+    """The pivot arguments of this call, without the emit options, as one shell-quoted string."""
+    argv = list(argv)
+    if argv and argv[0] == 'pivot':
+        argv = argv[1:]
+    out, skip = [], False
+    for tok in argv:
+        if skip:
+            skip = False
+            continue
+        name = tok.split('=', 1)[0]
+        if name in SKIP:
+            skip = '=' not in tok
+            continue
+        out.append(tok)
+    return ' '.join(t if SAFE.fullmatch(t) else shlex.quote(t) for t in out)
+
+
+SAFE = re.compile(r"[^\s'\"\\$`;&|<>()*?#!~]+|[^\s'\"\\$`;&|<>()*?!~]+#[^\s'\"\\$`;&|<>()*?!~]+")
+
+
+def _attr(text):
+    """Value for a double-quoted attribute: single quotes stay readable."""
+    return html.escape(text, quote=False).replace('"', '&quot;')
+
+
+def _num(v, pct=False):
+    if v is None or (isinstance(v, float) and math.isnan(v)):
+        return '-'
+    v = float(v)
+    if pct:  # shares and growth always read with one decimal: 4.0%, -2.0%
+        return f'{v:,.1f}'
+    if abs(v - round(v)) < 1e-9 and abs(v) >= 1:
+        return f'{round(v):,}'
+    digits = 1 if pct or abs(v) >= 100 else (2 if abs(v) >= 1 else 4)
+    text = f'{v:,.{digits}f}'.rstrip('0').rstrip('.') if '.' in f'{v:,.{digits}f}' else f'{v:,.{digits}f}'
+    return text
+
+
+def _plain(v):
+    return None if v is None or (isinstance(v, float) and math.isnan(v)) else round(float(v), 4)
+
+
+def _body(pv):
+    return pv.drop(index='합계', errors='ignore').drop(columns='합계', errors='ignore')
+
+
+def chart_data(pv, kind):
+    """categories / series from a pivot: rows are categories, columns are series; a line chart puts time on the
+    category axis."""
+    from . import data
+    body = _body(pv)
+    if kind == 'line' and data.is_time(list(body.columns)) and not data.is_time(list(body.index)):
+        body = body.T
+    if len(body.columns) == 1 and str(body.columns[0]) in ('합계', 'value', '0'):
+        body.columns = [str(pv.columns[0])]
+    return ([str(i) for i in body.index],
+            [{'name': str(c), 'values': [_plain(v) for v in body[c]]} for c in body.columns])
+
+
+def emit(a, argv, pv, pct, attrs):
+    from . import data
+    pv = data.smart_round(pv, pct)
+    command = _attr(pivot_command(argv))
+    if a.emit == 'cell':
+        if not a.cell:
+            raise SystemExit('--emit cell에는 --cell "행,열"이 필요합니다(예: --cell 영남,2026).')
+        try:
+            value = _cell(pv, a.cell)
+        except KeyError as exc:
+            raise SystemExit(f'{exc.args[0]!r} 행/열이 없습니다. 행: {", ".join(map(str, pv.index))} · 열: {", ".join(map(str, pv.columns))}')
+        return (f'<span data-pivot="{command}" data-cell="{_attr(a.cell)}">{_num(value, pct)}</span>')
+    ident = a.id or ('pv-' + re.sub(r'[^0-9A-Za-z가-힣]+', '-', a.rows).strip('-'))
+    if a.emit == 'chart':
+        cats, series = chart_data(pv, a.type)
+        spec = {'type': a.type, 'categories': cats, 'series': series,
+                'source': attrs.get('source') or Path(a.file.split('#')[0]).name}
+        return (f'<script type="application/json" id="{ident}" data-pivot="{command}">'
+                + json.dumps(spec, ensure_ascii=False) + '</script>\n'
+                f'<!-- <div data-pptx="chart" data-source="{ident}" style="left:..px;top:..px;width:..px;height:..px"></div> -->')
+    return (f'<table data-pptx="table" id="{ident}" data-pivot="{command}">'
+            + table_rows(pv, pct, a.rows) + '</table>')
+
+
+def table_rows(pv, pct, corner):
+    head = f'<tr><th>{html.escape(str(corner))}</th>' + ''.join(
+        f'<th style="text-align:right">{html.escape(str(c))}</th>' for c in pv.columns) + '</tr>'
+    rows = []
+    for idx, row in pv.iterrows():
+        total = str(idx) == '합계'
+        weight = ';font-weight:700' if total else ''
+        first = ' style="font-weight:700"' if total else ''
+        rows.append(f'<tr><td{first}>{html.escape(str(idx))}</td>' + ''.join(
+            f'<td style="text-align:right{weight}">{_num(v, pct)}</td>' for v in row) + '</tr>')
+    return head + ''.join(rows)
+
+
+# ---------- refresh ----------
+
+def _swapped(command, swaps):
+    """The stored command with the data file replaced (old.xlsx=new.xlsx), so the deck now follows the new file."""
+    args = shlex.split(html.unescape(command))
+    if not args:
+        return command
+    path, sep, sheet = args[0].partition('#')
+    for old, new in swaps:
+        if path == old or Path(path).name == Path(old).name:
+            args[0] = new + sep + sheet
+            return _attr(' '.join(t if SAFE.fullmatch(t) else shlex.quote(t) for t in args))
+    return command
+
+
+def _parse(command, base, swaps):
+    from .cli import pivot_args
+    args = shlex.split(html.unescape(command))
+    ns = pivot_args(argparse.ArgumentParser(prog='pivot', add_help=False, exit_on_error=False))
+    ns.add_argument('-o', '--out')
+    a = ns.parse_args(args)
+    path, _, sheet = a.file.partition('#')
+    for old, new in swaps:
+        if path == old or Path(path).name == Path(old).name:
+            path = new
+    if not Path(path).is_absolute() and not Path(path).exists() and (base / path).exists():
+        path = str(base / path)
+    a.file = path + (f'#{sheet}' if sheet else '')
+    return a
+
+
+def _cell(pv, ref):
+    row, _, col = ref.partition(',')
+    row, col = row.strip(), col.strip()
+    def find(labels, key):
+        for lab in labels:
+            if str(lab) == key:
+                return lab
+        raise KeyError(key)
+    r = find(pv.index, row)
+    c = find(pv.columns, col) if col else pv.columns[-1]
+    return pv.loc[r, c]
+
+
+def _slide_at(page, pos):
+    return page.count('<section', 0, pos)
+
+
+NUMBER = re.compile(r'[-+]?\d[\d,]*(?:\.\d+)?')
+
+
+def _numbers(text):
+    return {m.group().lstrip('+').replace(',', '') for m in NUMBER.finditer(text)}
+
+
+def _visible_text(page):
+    """(slide, text) of data-pptx text elements outside bound spans, charts and tables."""
+    out = []
+    bound = r'<span\b[^>]*data-pivot="[^"]*"[^>]*>(.*?)</span>'
+    clean = lambda t: ' '.join(html.unescape(re.sub(r'<[^>]+>', '', t)).split())
+    for m in re.finditer(r'<(\w+)\b[^>]*data-pptx="text"[^>]*>(.*?)</\1>', page, re.S):
+        free = clean(re.sub(bound, ' ', m.group(2), flags=re.S))  # numbers outside the bindings
+        shown = clean(re.sub(bound, r'\1', m.group(2), flags=re.S))
+        out.append((_slide_at(page, m.start()), free, shown))
+    return out
+
+
+def refresh(path, swaps=(), dry_run=False):
+    from .cli import run_pivot
+    path = Path(path)
+    page = original = path.read_text(encoding='utf-8')
+    base = path.parent
+    cache, edits, report, old_values, new_values, flips = {}, [], [], set(), set(), []
+    for m in TAG.finditer(page):
+        tag, attrs, command = m.group(1), m.group(2), m.group(3)
+        key = (command, tuple(swaps))
+        if key not in cache:
+            a = _parse(command, base, swaps)
+            pv, pct, _ = run_pivot(a, say=lambda *x: None)
+            if pv is None:
+                raise ValueError(f'--bridge는 바인딩할 수 없습니다: {html.unescape(command)}')
+            from . import data
+            pv = data.smart_round(pv, pct)
+            cache[key] = (a, pv, pct)
+        a, pv, pct = cache[key]
+        close = page.find(f'</{tag}>', m.end())
+        if close < 0:
+            raise ValueError(f'닫는 </{tag}>가 없습니다: {m.group(0)[:60]}')
+        inner = page[m.end():close]
+        n = _slide_at(page, m.start())
+        ident = re.search(r'\bid="([^"]*)"', attrs) or re.search(r'\bdata-cell="([^"]*)"', attrs)
+        label = f"S{n} {html.unescape(ident.group(1)) if ident else tag}"
+        if tag == 'script':
+            spec = json.loads(inner)
+            old_series = {s.get('name'): s for s in spec.get('series', [])}
+            cats, series = chart_data(pv, spec.get('type', 'column'))
+            merged = []
+            for i, s in enumerate(series):
+                keep = dict(old_series.get(s['name']) or (spec['series'][i] if i < len(spec.get('series', [])) else {}))
+                keep.update(name=s['name'], values=s['values'])
+                merged.append(keep)
+            for s in spec.get('series', []):
+                old_values |= {_num(v, pct).replace(',', '') for v in s.get('values', []) if v is not None}
+            new_values |= {_num(v, pct).replace(',', '') for s in merged for v in s['values'] if v is not None}
+            changed = spec.get('categories') != cats or [s.get('values') for s in spec.get('series', [])] != [s['values'] for s in merged]
+            spec.update(categories=cats, series=merged)
+            new_inner = json.dumps(spec, ensure_ascii=False)
+            report.append(f"{label} 차트: {'값 갱신' if changed else '변화 없음'} ({len(cats)}개 항목 × {len(merged)}개 계열)")
+        elif tag == 'table':
+            old_cells = [html.unescape(re.sub(r'<[^>]+>', '', c)).strip()
+                         for c in re.findall(r'<t[hd]\b[^>]*>(.*?)</t[hd]>', inner, re.S)]
+            new_inner = _restyle(inner, table_rows(pv, pct, a.rows))
+            new_cells = [html.unescape(re.sub(r'<[^>]+>', '', c)).strip()
+                         for c in re.findall(r'<t[hd]\b[^>]*>(.*?)</t[hd]>', new_inner, re.S)]
+            old_values |= {c.replace(',', '') for c in old_cells if NUMBER.fullmatch(c or 'x')}
+            new_values |= {c.replace(',', '') for c in new_cells if NUMBER.fullmatch(c or 'x')}
+            diff = sum(x != y for x, y in zip(old_cells, new_cells)) + abs(len(old_cells) - len(new_cells))
+            report.append(f'{label} 표: ' + (f'셀 {diff}개 갱신' if diff else '변화 없음'))
+        else:
+            ref = re.search(r'\bdata-cell="([^"]*)"', attrs)
+            if not ref:
+                raise ValueError(f'{label}: span 바인딩에는 data-cell="행,열"이 필요합니다.')
+            try:
+                value = _cell(pv, html.unescape(ref.group(1)))
+            except KeyError as exc:
+                raise ValueError(f'{label}: 새 자료에 {exc.args[0]!r} 행/열이 없습니다. data-cell을 고치세요.')
+            old_text = html.unescape(re.sub(r'<[^>]+>', '', inner)).strip()
+            new_text = _num(value, pct)
+            new_inner = html.escape(new_text)
+            if old_text != new_text:
+                report.append(f"{label} 본문 숫자: {old_text} → {new_text}")
+                try:
+                    before = float(old_text.replace(',', ''))
+                    if (before < 0) != (float(value) < 0) and before != 0:
+                        flips.append(f'{label}: {old_text} → {new_text} 부호가 바뀌었습니다. 늘었다/줄었다 같은 문장을 다시 쓰세요.')
+                except ValueError:
+                    pass
+        opening = m.group(0)
+        moved = _swapped(command, swaps)
+        if moved != command:
+            opening = opening.replace(f'data-pivot="{command}"', f'data-pivot="{moved}"')
+            if tag == 'script':  # a source line naming the old file follows the new one
+                for old, new in swaps:
+                    new_inner = new_inner.replace(Path(old).name, Path(new).name)
+        edits.append((m.start(), close, opening + new_inner))
+    for start, end, text in sorted(edits, reverse=True):
+        page = page[:start] + text + page[end:]
+    stale = []
+    gone = {v for v in old_values - new_values if len(v.replace('.', '').replace('-', '')) >= 2}
+    for n, free, shown in _visible_text(page):
+        hits = sorted(_numbers(free) & gone)
+        if hits:
+            stale.append(f"S{n} '{shown[:34]}': 이전 자료 값({', '.join(hits[:3])})이 문장에 그대로 있습니다. "
+                         '바인딩하거나 고쳐 쓰세요.')
+    changed = page != original
+    if not dry_run and changed:  # an unchanged deck keeps the previous backup
+        path.with_suffix(path.suffix + '.bak').write_text(original, encoding='utf-8')
+        path.write_text(page, encoding='utf-8')
+    if not changed:
+        lines = [f'바인딩 {len(edits)}개 확인: 바뀐 값이 없습니다.']
+    else:
+        lines = [f'바인딩 {len(edits)}개 갱신' + (' (미리보기, 파일은 그대로)' if dry_run
+                                               else f' → {path.name} (이전 파일: {path.name}.bak)')]
+    lines += [f'  {r}' for r in report]
+    if flips or stale:
+        lines.append('문장 확인:')
+        lines += [f'  {x}' for x in flips + stale]
+    if not edits:
+        lines = ['data-pivot 바인딩이 없습니다. pptkit pivot ... --emit chart|table로 만든 요소만 갱신됩니다.']
+    return '\n'.join(lines)
+
+
+def _restyle(old_inner, new_rows):
+    """New rows in the old table's clothes: each cell keeps the attributes of the old cell at the same place
+    (the header row, body rows by position, the 합계 row), so colours and widths survive a refresh."""
+    row_re = re.compile(r'<tr\b([^>]*)>(.*?)</tr>', re.S)
+    cell_re = re.compile(r'<(t[hd])\b([^>]*)>(.*?)</\1>', re.S)
+    old_rows = [(attrs, cell_re.findall(body)) for attrs, body in row_re.findall(old_inner)]
+    if not old_rows:
+        return new_rows
+    head, rest = old_rows[0], old_rows[1:]
+    total = next((r for r in rest if r[1] and re.sub(r'<[^>]+>', '', r[1][0][2]).strip() == '합계'), None)
+    body = [r for r in rest if r is not total] or rest or [head]
+    out = []
+    for i, (_, cells) in enumerate(row_re.findall(new_rows)):
+        new_cells = cell_re.findall(cells)
+        is_total = new_cells and re.sub(r'<[^>]+>', '', new_cells[0][2]).strip() == '합계'
+        model = head if i == 0 else (total if is_total and total else body[min(i - 1, len(body) - 1)])
+        tr_attrs, old_cells = model
+        parts = []
+        for j, (tag, attrs, text) in enumerate(new_cells):
+            if old_cells:
+                otag, oattrs, _ = old_cells[min(j, len(old_cells) - 1)]
+                tag, attrs = otag, oattrs
+            parts.append(f'<{tag}{attrs}>{text}</{tag}>')
+        out.append(f'<tr{tr_attrs}>' + ''.join(parts) + '</tr>')
+    prefix = old_inner[:old_inner.find('<tr')] if '<tr' in old_inner else ''
+    return prefix + ''.join(out)
