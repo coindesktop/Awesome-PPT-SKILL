@@ -101,6 +101,7 @@ pptkit pivot sales.xlsx --rows 권역 --cols year --val 3분기 --pct growth --e
   (`--type line`이면 시간이 항목 축). 색·글자 크기 같은 키는 JSON에 더해도 갱신 때 남는다.
 - `table`: 머리글·합계 행이 있는 `data-pptx="table"`. 셀에 준 색·폭·정렬은 갱신 때 같은 위치의 셀이 이어받는다.
 - `cell`: 문장 속 숫자 `<span data-pivot="…" data-cell="영남,2026">17.4</span>`. 단위·%는 span 밖에 쓴다.
+  열이 하나인 결과(`--per`, `--minus`, `--cols` 없음)는 `--cell 서울`처럼 행만 쓴다. 열을 빼면 마지막 열을 쓴다.
 - `pptkit html refresh deck.html --data q3.xlsx=q4.xlsx [--dry-run]`: 모든 `data-pivot`을 다시 계산해 값만 바꾼다.
   기록된 파일 경로도 새 파일로 바뀌어 다음 갱신에는 `--data`가 필요 없다. 이전 HTML은 `deck.html.bak`에 남는다.
   `문장 확인`에는 부호가 바뀐 숫자(늘었다/줄었다 문장을 다시 쓸 것)와, 바인딩 밖 문장에 남은 이전 자료 값이 나온다.
