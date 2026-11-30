@@ -401,3 +401,56 @@ def test_preview_rejects_chart_types_the_pptx_side_cannot_build(tmp_path):
     <script type="application/json" id="d">{"type":"stacked-percent","categories":["a"],"series":[{"name":"x","values":[1]}],"source":"가상"}</script>''')
     with pytest.raises(ValueError,match="차트 type 'stacked-percent'"):
         html_deck._measure(source)
+
+
+def test_contrast_notes_use_what_is_painted_under_the_text(tmp_path):
+    source=html(tmp_path,'''<div data-pptx="shape" style="position:absolute;left:0;top:0;width:600px;height:300px;background:#1F3A68"></div>
+    <p data-pptx="text" style="position:absolute;left:20px;top:20px;color:#FFFFFF">진한 카드 위 흰 글자</p>
+    <p data-pptx="text" style="position:absolute;left:20px;top:400px;font-size:16px;color:#AAAAAA">흐린 출처 문구</p>
+    <p data-pptx="text" style="position:absolute;left:20px;top:500px;font-size:16px;color:#AAAAAA">두 번째 흐린 문구</p>
+    <table data-pptx="table" style="position:absolute;left:700px;top:20px;width:400px;font-size:16px">
+    <tr><th style="background:#EEF1F6;color:#FFFFFF">지역</th><td style="color:#1B2430">서울</td></tr></table>''')
+    notes=html_deck.contrast_notes(html_deck._measure(source))
+    assert len(notes)==2, notes  # the white text on the dark card passes; the two grey lines share one pair
+    assert any("#AAAAAA / 배경 #FFFFFF" in n and "'흐린 출처" in n and "'두 번째" in n for n in notes)
+    assert any("#FFFFFF / 배경 #EEF1F6" in n and "표 '지역'" in n for n in notes)
+
+
+def test_slide_titles_alt_text_and_accessibility_notes(tmp_path):
+    Image.new('RGB',(40,40),'#315ef5').save(tmp_path/'a.png')
+    source=html(tmp_path,'''<h2 data-pptx="text" style="position:absolute;left:40px;top:20px;margin:0">분기 매출 요약</h2>
+    <img data-pptx="image" src="a.png" alt="지역별 매장 사진" style="position:absolute;left:40px;top:200px;width:40px;height:40px">
+    <img data-pptx="image" src="a.png" alt="" style="position:absolute;left:100px;top:200px;width:40px;height:40px">
+    <img data-pptx="image" src="a.png" style="position:absolute;left:160px;top:200px;width:40px;height:40px">''')
+    page=source.read_text(encoding='utf-8').replace('</section>','</section><section class="slide">'
+        '<p data-pptx="text" data-title style="position:absolute;left:40px;top:20px">표시한 제목</p></section>'
+        '<section class="slide"><p data-pptx="text" style="position:absolute;left:40px;top:20px">제목 없음</p></section>')
+    source.write_text(page,encoding='utf-8')
+    data=html_deck._measure(source)
+    notes=html_deck.access_notes(data)
+    assert notes[0].startswith('제목 없는 장표 S3:') and 'S1 image-4' in notes[1] and 'image-3' not in notes[1], notes
+    out=tmp_path/'a.pptx'
+    html_deck._assemble(data,out)
+    prs=Presentation(out)
+    assert [s.shapes.title.text if s.shapes.title else None for s in prs.slides]==['분기 매출 요약','표시한 제목',None]
+    pics=[s for s in prs.slides[0].shapes if s.shape_type==MSO_SHAPE_TYPE.PICTURE]
+    cnv=[p._element.nvPicPr.cNvPr for p in pics]
+    assert cnv[0].get('descr')=='지역별 매장 사진' and 'decorative' in etree_str(cnv[1]) and cnv[2].get('descr') is None
+
+
+def etree_str(el):
+    from lxml import etree
+    return etree.tostring(el).decode()
+
+
+def test_change_list_reports_format_and_fill_edits():
+    from pptkit import html_guard
+    box=[0,0,100,40]
+    old=[[{'name':'t','box':box,'text':'영남 17.4% 성장','runs':[['영남 17.4% 성장',40.0,True,'1B2430']]},
+          {'name':'card','box':box,'fill':'EEF1F6'}]]
+    new=[[{'name':'t','box':box,'text':'영남 17.4% 성장','runs':[['영남 ',40.0,True,'1B2430'],['17.4%',40.0,True,'C00000'],
+                                                            [' 성장',40.0,True,'1B2430']]},
+          {'name':'card','box':box,'fill':'FFF4E5'}]]
+    found=html_guard.compare(old,new)
+    assert [c['line'] for c in found]==["S1 t 서식 '17.4%': 색 #1B2430→#C00000","S1 card: 채우기 #EEF1F6 → #FFF4E5"]
+    assert all(html_guard._carried(c,new,new) for c in found) and not any(html_guard._carried(c,old,new) for c in found)

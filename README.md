@@ -34,7 +34,7 @@ pptkit html init deck.html --design editorial  # product / strategy도 선택 �
 pptkit html preview deck.html
 # 실제 미리보기를 열어 검수
 pptkit html build deck.html -o deck.pptx
-pptkit html render deck.pptx
+pptkit html render deck.pptx --pdf   # PNG 검수 + 배포용 PDF
 # HTML과 PPT 결과 비교 후 전달
 ```
 
@@ -53,6 +53,8 @@ PPT 렌더는 Windows PowerPoint 또는 다른 OS의 LibreOffice가 필요합니
 PPT를 여는 PC에도 Pretendard를 설치해야 합니다. 글꼴 자동 임베딩은 지원하지 않습니다.
 견본의 가상 수치·서비스·생성 비주얼은 실제 내용으로 교체합니다.
 HTML 구조 검사는 시각적 품질을 평가하지 않습니다. 실제 렌더 이미지를 확인해야 합니다.
+미리보기는 겹침 외에 글자·배경 대비(WCAG AA), 제목 없는 장표, 대체 텍스트 없는 이미지도 알려 줍니다.
+장표의 `h1`/`h2`는 PowerPoint 슬라이드 제목이 되어 개요 보기·접근성 검사·PDF 책갈피에 쓰입니다.
 텍스트 보존 결과와 편집형 요소 수는 `deck.editable.json`에 기록됩니다.
 
 배포 스킬에 [Studio 사용법](.claude/skills/ppt/references/studio-system.md), [디자인 방법](.claude/skills/ppt/references/html-first-design.md)과

@@ -103,6 +103,88 @@ def overlap_notes(data):
     return notes
 
 
+def _luminance(hex_color):
+    def channel(v):
+        v = v / 255
+        return v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+    r, g, b = (int(hex_color[i:i + 2], 16) for i in (0, 2, 4))
+    return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
+
+
+def _blend(top, under):
+    """Colour of `top` (hex + alpha) laid over the opaque hex `under`."""
+    a = top.get('alpha', 1)
+    if a >= 1:
+        return top['hex']
+    mix = [round(int(top['hex'][i:i + 2], 16) * a + int(under[i:i + 2], 16) * (1 - a)) for i in (0, 2, 4)]
+    return ''.join(f'{v:02x}' for v in mix)
+
+
+def _ratio(fg, bg):
+    la, lb = sorted((_luminance(fg), _luminance(bg)), reverse=True)
+    return (la + 0.05) / (lb + 0.05)
+
+
+def contrast_notes(data):
+    """Text whose colour is too close to what is painted under it (WCAG AA: 4.5:1, large text 3:1). The background
+    is the last filled shape drawn before the text that covers its centre, else the slide; text over a photo is
+    not judged. Table cells use their own fill."""
+    found = {}  # (text colour, background, required ratio) -> places: one line per colour pair
+    def under(entries, upto, box, slide_bg):
+        cx, cy = box['x'] + box['w'] / 2, box['y'] + box['h'] / 2
+        for e in reversed(entries[:upto]):
+            b = e['box']
+            if not (b['x'] <= cx <= b['x'] + b['w'] and b['y'] <= cy <= b['y'] + b['h']):
+                continue
+            if e['kind'] == 'image':
+                return None
+            if e['kind'] == 'shape' and e['fill'].get('alpha', 0) > 0:
+                return _blend(e['fill'], slide_bg)
+        return slide_bg
+    def check(n, label, styles, bg):
+        worst = None
+        for st in styles:
+            fg = _blend(st['color'], bg)
+            need = 3.0 if st['size'] >= 24 or (st['bold'] and st['size'] >= 18.66) else 4.5
+            r = _ratio(fg, bg)
+            if r < need and (worst is None or r / need < worst[0] / worst[1]):
+                worst = (r, need, fg)
+        if worst:
+            found.setdefault((worst[2].upper(), bg.upper(), worst[1], round(worst[0], 1)), []).append(f'S{n} {label}')
+    for n, slide in enumerate(data['slides'], 1):
+        slide_bg = slide['background']['hex']
+        entries = slide['entries']
+        for i, e in enumerate(entries):
+            if e['kind'] == 'text':
+                bg = under(entries, i, e.get('ink', e['box']), slide_bg)
+                text = ''.join(r['text'] for r in e['runs']).strip().replace('\n', ' ')
+                if bg and text:
+                    check(n, f"'{text[:16]}'", [r for r in e['runs'] if r['text'].strip()], bg)
+            elif e['kind'] == 'table':
+                base = under(entries, i, e['box'], slide_bg)
+                for cell in e['cells']:
+                    bg = _blend(cell['fill'], base) if cell['fill'].get('alpha', 0) > 0 else base
+                    if bg and cell['text'].strip():
+                        check(n, f"표 '{cell['text'].strip()[:12]}'", [cell['style']], bg)
+    return [f"글자 #{fg} / 배경 #{bg} = {r:.1f}:1 (기준 {need:g}:1): " + ', '.join(places[:4])
+            + (f' 외 {len(places) - 4}곳' if len(places) > 4 else '') + '. 글자색이나 배경을 바꾸세요.'
+            for (fg, bg, need, r), places in found.items()]
+
+
+def access_notes(data):
+    """What PowerPoint's accessibility checker would flag: slides without a title, images without alt text."""
+    untitled = [f'S{n}' for n, sl in enumerate(data['slides'], 1) if not any(e.get('title') for e in sl['entries'])]
+    no_alt = [f"S{n} {e['name']}" for n, sl in enumerate(data['slides'], 1) for e in sl['entries']
+              if e['kind'] == 'image' and e.get('alt') is None]
+    notes = []
+    if untitled:
+        notes.append('제목 없는 장표 ' + ', '.join(untitled) + ': 장표 제목에 h1/h2를 쓰거나 data-title을 붙이세요.')
+    if no_alt:
+        notes.append('대체 텍스트 없는 이미지 ' + ', '.join(no_alt[:6]) + (f' 외 {len(no_alt) - 6}개' if len(no_alt) > 6 else '')
+                     + ': alt="무엇을 보여 주는지"를 쓰고, 꾸밈용이면 alt=""로 두세요.')
+    return notes
+
+
 def layout_notes(data):
     """Composition repetition the eye catches on a contact sheet: two neighbouring slides with the same large
     blocks in the same places, or three slides in a row carried by the same kind of evidence (all tables)."""
@@ -202,7 +284,35 @@ def _text(slide, entry):
                 r = p.add_run()
                 r.text = text
                 _font(r.font, record)
+    if entry.get('title'):
+        _as_title(shape)
     return shape
+
+
+def _as_title(shape):
+    """Make the text box the slide's title placeholder, so PowerPoint's outline, accessibility checker and PDF
+    bookmarks see a title. Every text property is already explicit, so the master title style changes nothing."""
+    nv = shape._element.nvSpPr
+    nv.cNvSpPr.attrib.pop('txBox', None)
+    ph = OxmlElement('p:ph')
+    ph.set('type', 'title')
+    nv.nvPr.insert(0, ph)
+
+
+def _describe(shape, text):
+    """Alternative text (cNvPr descr); an empty alt marks the picture as decorative."""
+    c_nv = shape._element.xpath('./*[1]/p:cNvPr')[0]
+    if text:
+        c_nv.set('descr', text)
+    else:
+        ext_lst = OxmlElement('a:extLst')
+        ext = OxmlElement('a:ext')
+        ext.set('uri', '{C183D7F6-B498-43B3-948B-1728B52AA6E4}')
+        from lxml import etree
+        ns = 'http://schemas.microsoft.com/office/drawing/2017/decorative'
+        etree.SubElement(ext, f'{{{ns}}}decorative', {'val': '1'}, nsmap={'adec': ns})
+        ext_lst.append(ext)
+        c_nv.append(ext_lst)
 
 
 def _shadow(shape, shadow):
@@ -280,6 +390,9 @@ def _image(slide, entry):
         box['w'],box['h'] = iw*scale,ih*scale
     picture=slide.shapes.add_picture(image,*_geometry(box))
     picture.name = entry['name']
+    picture._element.nvPicPr.cNvPr.attrib.pop('descr', None)  # python-pptx puts the file name there
+    if entry.get('alt') is not None:
+        _describe(picture, entry['alt'].strip())
     if entry['fit']=='cover':
         iw,ih=entry['natural']
         ratio=(box['w']/box['h'])/(iw/ih)
@@ -373,6 +486,11 @@ CHART_TYPES = {
 }
 
 
+CHART_NAMES = {'column':'세로 막대','bar':'가로 막대','line':'꺾은선','stacked-column':'누적 세로 막대',
+               'stacked-bar':'누적 가로 막대','percent-column':'100% 누적 세로 막대','percent-bar':'100% 누적 가로 막대',
+               'doughnut':'도넛'}
+
+
 def _chart_errors(result):
     """Chart specs the PPT side cannot build, caught at preview time (the browser draws most of them anyway)."""
     errors = []
@@ -445,6 +563,8 @@ def _chart(slide, entry):
         raise ValueError('doughnut 값은 0 이상이어야 합니다.')
     frame = slide.shapes.add_chart(CHART_TYPES[kind],*_geometry(entry['box']),data)
     frame.name = entry.get('name','chart')
+    _describe(frame, spec.get('alt') or f"{CHART_NAMES[kind]} 차트: {', '.join(map(str, cats))} / "
+              + ', '.join(str(s.get('name','')) for s in series) + f" · 자료 {spec['source']}")
     chart = frame.chart
     chart.has_title = False
     # PowerPoint otherwise invents a title from the single series name on open.
@@ -584,7 +704,7 @@ def _assemble(data, output, template=None):
 
 
 _RENDER_PS = r'''
-param([string]$inputFile,[string]$outputDir)
+param([string]$inputFile,[string]$outputDir,[string]$pdfFile='')
 $ErrorActionPreference='Stop'
 $app=New-Object -ComObject PowerPoint.Application
 $deck=$null
@@ -594,6 +714,7 @@ try {
     $name='slide-{0:D2}.png' -f [int]$slide.SlideIndex
     $slide.Export((Join-Path $outputDir $name),'PNG',1280,720)
   }
+  if ($pdfFile) { $deck.SaveAs($pdfFile,32) }  # ppSaveAsPDF
 } finally {
   if ($null -ne $deck) { $deck.Close() }
   if ($app.Presentations.Count -eq 0) { $app.Quit() }
@@ -627,8 +748,10 @@ def _missing_fonts(names, env):
     return [n for n in names if n.lower() not in found]
 
 
-def render_pptx(source,out,fonts=None):
+def render_pptx(source,out,fonts=None,pdf=None):
+    """PNG per slide + contact sheet; with `pdf`, also the deck as a PDF for handing out (same renderer)."""
     source,out=Path(source).resolve(),Path(out).resolve()
+    pdf=Path(pdf).resolve() if pdf else None
     if not source.is_file(): raise FileNotFoundError(source)
     out.mkdir(parents=True,exist_ok=True)
     notes=[]
@@ -636,7 +759,8 @@ def render_pptx(source,out,fonts=None):
         if sys.platform=='win32':
             script=Path(td)/'render.ps1'
             script.write_text(_RENDER_PS,encoding='utf-8-sig')
-            result=subprocess.run(['powershell','-NoProfile','-File',str(script),str(source),str(out)],capture_output=True,timeout=180)
+            result=subprocess.run(['powershell','-NoProfile','-File',str(script),str(source),str(out)]+([str(pdf)] if pdf else []),
+                                  capture_output=True,timeout=180)
             if result.returncode: raise RuntimeError('PowerPoint 렌더 실패: '+result.stderr.decode(errors='replace')[-500:])
         else:
             soffice=shutil.which('soffice')
@@ -656,14 +780,21 @@ def render_pptx(source,out,fonts=None):
                 notes.append('서체 없음: '+', '.join(missing)+' → 이 렌더는 대체 서체로 그려져 줄바꿈·폭이 실제와 다를 수 있습니다. '
                              '서체 파일 폴더를 --fonts로 주거나 설치하세요.')
             result=subprocess.run([soffice,f'-env:UserInstallation={Path(td).as_uri()}/profile','--headless','--convert-to','pdf','--outdir',td,str(source)],capture_output=True,timeout=180,env=env)
-            pdf=Path(td)/f'{source.stem}.pdf'
-            if result.returncode or not pdf.exists(): raise RuntimeError('LibreOffice PDF 변환에 실패했습니다.')
+            made=Path(td)/f'{source.stem}.pdf'
+            if result.returncode or not made.exists(): raise RuntimeError('LibreOffice PDF 변환에 실패했습니다.')
             import pymupdf
-            with pymupdf.open(pdf) as doc:
+            with pymupdf.open(made) as doc:
                 for i,page in enumerate(doc,1):
                     page.get_pixmap(matrix=pymupdf.Matrix(WIDTH/page.rect.width,HEIGHT/page.rect.height)).save(out/f'slide-{i:02}.png')
+            if pdf:
+                pdf.parent.mkdir(parents=True,exist_ok=True)
+                shutil.copy(made,pdf)
     count=len(Presentation(source).slides)
     _contact_sheet([out/f'slide-{i:02}.png' for i in range(1,count+1)],out/'contact-sheet.png')
+    if pdf and sys.platform!='win32':
+        notes.append(f'PDF → {pdf} (LibreOffice로 만든 PDF입니다. 받는 사람에게는 PowerPoint에서 내보낸 PDF가 더 정확합니다)')
+    elif pdf:
+        notes.append(f'PDF → {pdf}')
     return (f'PPT 렌더 완료 → {out}\n' + ''.join(f'{n}\n' for n in notes)
             + '이미지를 열어 HTML과 비교하세요. 렌더 성공은 디자인 검수 통과를 의미하지 않습니다.')
 
@@ -707,7 +838,7 @@ def run(args):
         status,found=changes(args.input)
         lines=[c['line'] for c in found]
         return {'none':'빌드 이후 바뀐 내용이 없습니다.',
-                'saved':'PowerPoint에서 다시 저장됐지만 글·숫자·위치 변경은 없습니다.',
+                'saved':'PowerPoint에서 다시 저장됐지만 글·숫자·위치·글자 서식·채우기 변경은 없습니다.',
                 'untracked':'비교할 빌드 기록이 없습니다(pptkit html build로 만든 파일이 아니거나 이전 버전).',
                 'missing':f'{args.input}이 없습니다.'}.get(status) or (
             f'빌드 이후 PowerPoint에서 바뀐 내용 {len(lines)}건:\n' + '\n'.join(lines)
@@ -718,7 +849,9 @@ def run(args):
     source=Path(args.input)
     template=getattr(args,'template',None)
     if action=='render':
-        return render_pptx(source,args.out or source.with_suffix('.ppt-preview'),getattr(args,'fonts',None))
+        pdf=getattr(args,'pdf',None)
+        pdf=source.with_suffix('.pdf') if pdf is True else pdf
+        return render_pptx(source,args.out or source.with_suffix('.ppt-preview'),getattr(args,'fonts',None),pdf)
     if action=='preview':
         out=Path(args.out or source.with_suffix('.html-preview'))
         data=_measure(source,out)
@@ -726,6 +859,8 @@ def run(args):
         return (f'HTML 구조 검사 통과: {len(data["slides"])}장 → {out}\n'
                 + ''.join(f'겹침 {n}\n' for n in overlap_notes(data))
                 + ''.join(f'{n}\n' for n in _template_notes(data,template))
+                + ''.join(f'대비 {n}\n' for n in contrast_notes(data))
+                + ''.join(f'접근성 {n}\n' for n in access_notes(data))
                 + ''.join(f'구도 점검 {n}\n' for n in notes)
                 + 'contact-sheet.png와 개별 장표를 열어 디자인을 검수하세요.')
     out=Path(args.out or source.with_suffix('.pptx'))
@@ -740,7 +875,8 @@ def run(args):
         kept=settle(out,draft,state,force)  # stops here if an edit made in PowerPoint is not in the HTML yet
         draft.replace(out)
         draft.with_suffix('.editable.json').replace(out.with_suffix('.editable.json'))
-    overlaps=''.join(f'겹침 {n}\n' for n in overlap_notes(data))+''.join(f'{n}\n' for n in _template_notes(data,template))
+    overlaps=(''.join(f'겹침 {n}\n' for n in overlap_notes(data))+''.join(f'{n}\n' for n in _template_notes(data,template))
+              +''.join(f'대비 {n}\n' for n in contrast_notes(data)))
     return (kept + overlaps + f'HTML → PPT 변환 완료: {report["slides"]}장, 텍스트 {report["native_text"]}, '
             f'도형 {report["native_shapes"]}, 표 {report["native_tables"]}, 차트 {report["native_charts"]}, '
             f'이미지 {report["images"]} → {out}\n편집형 텍스트 보존 검사 통과. PPT 시각 검수는 별도로 필요합니다.')

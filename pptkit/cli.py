@@ -90,6 +90,8 @@ def main(argv=None):
         hp.add_argument("-o", "--out")
         if action == "render":
             hp.add_argument("--fonts", help="font folder for this render (default: *.assets/fonts next to the deck)")
+            hp.add_argument("--pdf", nargs="?", const=True, metavar="PATH",
+                            help="also save the deck as PDF (default: next to the .pptx)")
         else:
             hp.add_argument("--template", help="company .pptx: draw the slides on its layouts (see html template)")
         if action == "build":

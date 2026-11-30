@@ -19,11 +19,16 @@ p,h1,h2,h3{margin:0;font-weight:var(--weight-regular)}
 .metric{font-size:var(--metric-size)!important;line-height:1.15!important;letter-spacing:var(--metric-tracking)!important;font-weight:700}
 .jumbo{font-size:var(--size-jumbo)!important;line-height:1.15!important;letter-spacing:-6px!important;font-weight:700}
 .accent{color:var(--accent)}.muted{color:var(--muted)}.white{color:var(--color-white)}
+/* Small accent text uses the darker accent-ink: vivid accents fall under 4.5:1 on light paper (projectors make it worse). */
+.label.accent,.caption.accent,.detail.accent,.body.accent{color:var(--accent-ink,var(--accent))}
 .rule{height:1px;background:var(--rule-color)}
 .ink-panel{background:var(--ink)}.soft-panel{background:var(--panel)}.accent-panel{background:var(--accent)}
-.inverse{--surface:var(--color-ink);--ink:var(--color-white);--muted:var(--color-silver);--line:#4B504B;--panel:#30352F}
-.paper{--surface:var(--color-paper);--ink:var(--color-ink);--muted:var(--color-muted);--line:var(--color-line);--panel:var(--color-soft)}
-.bright{--surface:var(--accent);--ink:var(--color-white);--muted:#F6D5C9;--line:#F5AF9B;--panel:#CD3F20}
+.inverse{--surface:var(--color-ink);--ink:var(--color-white);--muted:var(--color-silver);--accent-ink:var(--accent);--line:#4B504B;--panel:#30352F}
+.paper{--surface:var(--color-paper);--ink:var(--color-ink);--muted:var(--color-muted);--accent-ink:var(--color-rust);--line:var(--color-line);--panel:var(--color-soft)}
+/* bright: a deeper accent so white and muted text keep 4.5:1 */
+.bright{--surface:var(--bright,var(--accent));--ink:var(--color-white);--muted:#FFF3EF;--line:#F5AF9B;--panel:#B23417}
+/* product on light paper: mandarin is too pale for numbers there */
+.product.paper{--accent:var(--color-orange)}
 table{table-layout:fixed;border-collapse:collapse;color:var(--ink)}
 td,th{padding:var(--table-cell-pad);font-size:var(--size-detail);line-height:1.3;text-align:left;border-bottom:1px solid var(--line);background:var(--surface)}
 th{font-weight:700;background:var(--panel);font-size:var(--label-size)}

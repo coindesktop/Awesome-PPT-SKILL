@@ -12,6 +12,7 @@ import re
 from pathlib import Path
 
 from pptx import Presentation
+from pptx.enum.dml import MSO_COLOR_TYPE, MSO_FILL
 
 PX = 9525
 
@@ -24,6 +25,13 @@ def _shape(s):
     item = {'name': s.name, 'box': [round((v or 0) / PX) for v in (s.left, s.top, s.width, s.height)]}
     if s.has_text_frame and s.text_frame.text.strip():
         item['text'] = s.text_frame.text
+        item['runs'] = [[r.text, r.font.size.pt if r.font.size else None, r.font.bold, _color(r.font.color)]
+                        for para in s.text_frame.paragraphs for r in para.runs]
+    try:
+        if s.fill.type == MSO_FILL.SOLID:
+            item['fill'] = _color(s.fill.fore_color)
+    except (AttributeError, TypeError, NotImplementedError):  # pictures, charts, connectors have no fill
+        pass
     if getattr(s, 'has_table', False) and s.has_table:
         item['cells'] = [[c.text for c in row.cells] for row in s.table.rows]
     if getattr(s, 'has_chart', False) and s.has_chart:
@@ -34,6 +42,50 @@ def _shape(s):
         except Exception:  # a chart PowerPoint rebuilt in a form python-pptx cannot read: compare the rest
             pass
     return item
+
+
+def _color(color):
+    try:
+        if color.type == MSO_COLOR_TYPE.RGB:
+            return str(color.rgb)
+        if color.type == MSO_COLOR_TYPE.SCHEME:
+            return str(color.theme_color).split()[0].lower()
+    except (AttributeError, TypeError):
+        pass
+    return None
+
+
+def _chars(runs):
+    """Per-character (size, bold, colour) along the runs' text."""
+    return [tuple(r[1:]) for r in runs for _ in r[0]]
+
+
+def _style_words(old, new):
+    words = []
+    if old[0] != new[0]:
+        words.append(f'크기 {old[0] or "기본"}→{new[0] or "기본"}pt')
+    if bool(old[1]) != bool(new[1]):
+        words.append('굵게' if new[1] else '굵게 해제')
+    if old[2] != new[2]:
+        words.append(f'색 #{old[2] or "기본"}→#{new[2] or "기본"}')
+    return ', '.join(words)
+
+
+def _format_changes(o, a):
+    """Spans of the same text whose size, weight or colour changed: '17.4%' 색 #1B2430→#C00000."""
+    text = ''.join(r[0] for r in a['runs'])
+    before, after = _chars(o['runs']), _chars(a['runs'])
+    if text != ''.join(r[0] for r in o['runs']) or before == after:
+        return []
+    spans, start = [], None
+    for i in range(len(text) + 1):
+        differs = i < len(text) and before[i] != after[i]
+        if differs and start is None:
+            start = i
+        elif start is not None and (not differs or before[i] != before[start] or after[i] != after[start]):
+            spans.append((start, i))
+            start = i if differs else None
+    return [(text[x:y], after[x], _style_words(before[x], after[x])) for x, y in spans if text[x:y].strip()]
 
 
 def snapshot(path):
@@ -89,6 +141,11 @@ def _slide_changes(n, old, new):
         if o.get('text') != a.get('text'):
             add('text', f"S{n} {name}: {_textdiff(o.get('text', ''), a.get('text', ''))}", text=a.get('text', ''),
                 old=o.get('text', ''), name=name)
+        elif o.get('runs') and a.get('runs'):  # same words, maybe a number made red or bold in PowerPoint
+            for span, style, words in _format_changes(o, a)[:4]:
+                add('format', f"S{n} {name} 서식 '{_clip(span, 20)}': {words}", span=span, style=list(style), text=a['text'])
+        if o.get('fill') != a.get('fill') and o.get('fill') and a.get('fill'):
+            add('fill', f"S{n} {_label(o)}: 채우기 #{o['fill']} → #{a['fill']}", fill=a['fill'], shape=a)
         if o.get('cells') != a.get('cells') and o.get('cells') and a.get('cells'):
             cells = [(r, c, v, a['cells'][r][c]) for r, row in enumerate(o['cells']) for c, v in enumerate(row)
                      if r < len(a['cells']) and c < len(a['cells'][r]) and a['cells'][r][c] != v]
@@ -171,6 +228,17 @@ def _carried(change, draft, current):
                    for s in shapes if s.get('chart'))
     if kind == 'categories':
         return any(s['chart']['categories'] == change['categories'] for s in shapes if s.get('chart'))
+    if kind == 'format':
+        for sh in shapes:
+            if _norm(sh.get('text')) == _norm(change['text']) and sh.get('runs'):
+                text = ''.join(r[0] for r in sh['runs'])
+                at = text.find(change['span'])
+                if at >= 0 and all(list(c) == change['style'] for c in _chars(sh['runs'])[at:at + len(change['span'])]):
+                    return True
+        return False
+    if kind == 'fill':
+        near6 = lambda a, b: max(abs(x - y) for x, y in zip(a, b)) <= 6
+        return any(sh.get('fill') == change['fill'] and near6(sh['box'], change['shape']['box']) for sh in shapes)
     if kind == 'add' and change['shape'].get('text'):  # a note someone typed in: the words matter, not its exact box
         return _norm(change['shape']['text']) in texts
     if kind in ('move', 'add'):
@@ -256,7 +324,7 @@ def settle(output, draft, state, force=False):
     (or --force). Returns the note to print."""
     status, found = state
     if status == 'saved':
-        return 'PowerPoint에서 다시 저장된 파일이지만 글·숫자·위치 변경은 없어 덮어씁니다(서식만 바꿨다면 사라집니다).\n'
+        return 'PowerPoint에서 다시 저장된 파일이지만 글·숫자·위치·글자 서식·채우기 변경은 없어 덮어씁니다.\n'
     if status != 'changed':
         return ''
     if force:

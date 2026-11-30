@@ -119,6 +119,7 @@
           w:Math.max(...lines.map(r=>r.right))-Math.min(...lines.map(r=>r.left)),
           h:Math.max(...lines.map(r=>r.bottom))-Math.min(...lines.map(r=>r.top))} : box;
         entries.push({kind,name,box,ink,style:textStyle(el),runs:runs(el),padding,
+          heading:/^H[12]$/.test(el.tagName), titleMark:el.hasAttribute('data-title'),
           singleLine:!el.querySelector('br') && rect.height-padding[0]-padding[2] <= textStyle(el).lineHeight+1});
       } else if (kind === 'shape') {
         const sides = ['Top','Right','Bottom','Left'].map(side => ({width:parseFloat(s[`border${side}Width`]),
@@ -144,7 +145,8 @@
         if (!['fill','contain','cover'].includes(s.objectFit)) errors.push(`${label}: object-fit은 fill, contain 또는 cover를 사용하세요.`);
         if (s.objectPosition !== '50% 50%' || parseFloat(s.borderRadius))
           errors.push(`${label}: 이미지 위치 조정·둥근 크롭은 원본 이미지에 반영하세요.`);
-        entries.push({kind,name,box,src:el.currentSrc,fit:s.objectFit,natural:[el.naturalWidth,el.naturalHeight]});
+        entries.push({kind,name,box,src:el.currentSrc,fit:s.objectFit,natural:[el.naturalWidth,el.naturalHeight],
+          alt:el.getAttribute('alt')});
       } else if (kind === 'table') {
         if (el.tagName !== 'TABLE') errors.push(`${label}: table 태그를 사용하세요.`);
         // colspan/rowspan: place every cell on the grid it occupies, then merge natively.
@@ -181,6 +183,9 @@
         } catch { errors.push(`${label}: data-source가 올바른 JSON script를 가리켜야 합니다.`); }
       } else errors.push(`${label}: 알 수 없는 data-pptx 종류입니다.`);
     }
+    // The slide title PowerPoint knows (outline, accessibility checker, PDF bookmarks): data-title, else the first h1/h2.
+    const title = entries.find(e => e.titleMark) || entries.find(e => e.heading);
+    if (title) title.title = true;
     result.push({background:cssColor(getComputedStyle(slide).backgroundColor), layout:slide.dataset.layout || '',
       notes:slide.querySelector('[data-notes]')?.textContent.trim() || '', entries});
   }

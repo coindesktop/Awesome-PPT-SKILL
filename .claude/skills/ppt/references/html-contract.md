@@ -14,6 +14,9 @@
 
 공통 CSS는 `*{box-sizing:border-box}`, `.slide{width:1280px;height:720px;position:relative;overflow:hidden}`,
 `[data-notes]{display:none}`를 포함한다. 여러 `section.slide`를 순서대로 둔다.
+장표마다 처음 나오는 `h1`/`h2` text 요소(또는 `data-title`을 붙인 요소)가 PowerPoint의 슬라이드 제목이 된다.
+개요 보기·접근성 검사·PDF 책갈피·`pptkit map`이 이 제목을 쓴다. 모양은 HTML 그대로다. 차트에는 종류·항목·계열·자료로
+대체 텍스트를 만들고, JSON에 `"alt"`를 주면 그 문장을 쓴다.
 컨테이너·flex·grid를 사용할 수 있지만 슬라이드를 transform으로 축소하지 않는다.
 요소는 독립적으로 표시하고 DOM 순서대로 그린다.
 
@@ -21,7 +24,7 @@
 |---|---|---|
 | `data-pptx="text"` | text box. 서체·크기·굵기·색·정렬·줄간격·자간·padding | 내부는 span/b/strong/i/em/u/br만. 블록 단락은 별도 요소 |
 | `data-pptx="shape"` | 단색 면, 실선 테두리, 같은 반경의 둥근 사각형, 원·타원, 바깥 그림자 하나 | 색면·테두리·`box-shadow`는 이 요소에. 자식 글자는 별도 text |
-| `data-pptx="image"` | 로컬 img 또는 base64 이미지, object-fit:contain/cover/fill | 중앙 크롭을 native crop으로 반영. 다른 object-position은 미지원. 이미지 속 글자는 편집 불가 |
+| `data-pptx="image"` | 로컬 img 또는 base64 이미지, object-fit:contain/cover/fill | 중앙 크롭을 native crop으로 반영. 다른 object-position은 미지원. 이미지 속 글자는 편집 불가. `alt`는 대체 텍스트, `alt=""`는 장식 표시 |
 | `data-pptx="table"` | table → native table | `colspan`·`rowspan` 병합 셀 지원. 글자·색·폭·높이·padding·정렬·세로 정렬·테두리 반영 |
 | `data-pptx="chart"` | JSON → native chart (종류는 아래 표) | data-source로 JSON script id 지정. 같은 데이터로 HTML 시안 작성 |
 
@@ -116,18 +119,24 @@ pptkit qa deck.pptx --com
 - `preview`: 구조 검사 + HTML PNG + contact sheet. 표·차트·이미지가 글과 겹치거나 글끼리 일부 겹치면 `겹침` 줄로,
   연속된 두 장의 큰 요소가 같은 자리에 같은 종류로 놓였거나 같은 종류의 근거(표·차트·이미지)가 3장 이상 이어지면
   `구도 점검` 줄로 알린다. 글은 상자가 아니라 실제 글자 범위로 판단한다. 디자인은 직접 확인한다.
+  글자와 그 아래 색(먼저 그려진 색면, 표 셀, 장표 배경)의 대비가 WCAG AA(본문 4.5:1, 24px 이상 또는 굵은 18.66px 이상
+  3:1)에 못 미치면 `대비` 줄로 알린다. 빔프로젝터에서는 더 흐려지므로 고친다. 사진 위 글자는 판단하지 않는다.
+  제목 없는 장표와 `alt`가 없는 이미지는 `접근성` 줄로 알린다.
 - `build`: native 요소 생성 + 저장된 텍스트 대조. 실패하면 기존 PPT를 대체하지 않는다.
 - `deck.editable.json`: 요소 수와 텍스트 보존 결과. `visual_review: pending`은 의도적이다. 파일 해시와 장표별 글·위치·
   표 셀·차트 값도 함께 기록한다.
 - `changes deck.pptx`: 빌드 이후 PowerPoint에서 바뀐 글(바뀐 부분과 앞뒤 문맥), 표 셀, 차트 값, 4px 넘는 이동,
   추가·삭제된 도형과 장표를 보여 준다. 중간에 넣은 장표는 새 장표 하나로 잡는다. 숫자를 바꿨는데 바뀌기 전 숫자가
-  다른 글·표에 남아 있으면 `↳` 줄로 위치를 알려 준다. 글꼴·색 같은 서식 변경은 잡지 않는다.
+  다른 글·표에 남아 있으면 `↳` 줄로 위치를 알려 준다. 글자 조각의 크기·굵기·색 변경(`서식` 줄)과 도형 채우기 색
+  변경(`채우기` 줄)도 잡는다. HTML에는 `<span style="color:#C00000">17.4%</span>`처럼 옮긴다. 서체 종류·기울임·
+  밑줄·표 셀 서식은 잡지 않는다.
 - `build`는 기존 PPT가 빌드 후 고쳐졌으면 새 결과를 먼저 만들어 대조한다. PowerPoint 변경이 모두 들어 있으면
   덮어쓰고, 빠진 항목이 있으면 그 항목만 보여 주고 기존 파일을 그대로 둔다. 새 글 상자는 글이 들어 있으면 반영된
   것으로 보고, 이동은 6px 안의 위치까지 맞아야 한다. 버려도 되면 `--force`를 준다.
   pptkit 기록이 없는 같은 이름의 파일도 `--force` 없이는 덮어쓰지 않는다.
 - `preview`는 PPT 쪽에서 만들 수 없는 차트 종류나 빠진 키(categories·series·source)를 바로 오류로 알린다.
 - `render`: Windows PowerPoint 또는 다른 OS의 LibreOffice로 PNG 생성. 미적 통과를 뜻하지 않는다.
+  `--pdf [경로]`를 주면 같은 렌더러로 배포용 PDF도 만든다. 슬라이드 제목이 PDF 책갈피가 된다.
   LibreOffice 렌더는 덱 옆의 `*.assets/fonts`(또는 `--fonts <폴더>`)를 이번 렌더에만 등록한다. 덱이 쓰는 서체가
   없으면 `서체 없음` 줄로 알리고, 그 렌더의 줄바꿈·폭은 실제와 다를 수 있다. LibreOffice는 한글과 숫자·영문 사이에
   자동 간격을 넣어 "24 시간"처럼 보일 수 있다. 이 간격은 파일에 없는 렌더러 동작이다.
