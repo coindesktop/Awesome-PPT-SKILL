@@ -70,6 +70,39 @@ def _measure(source, previews=None):
             browser.close()
 
 
+def layout_notes(data):
+    """Composition repetition the eye catches on a contact sheet: two neighbouring slides with the same large
+    blocks in the same places, or three slides in a row carried by the same kind of evidence (all tables)."""
+    area_total = WIDTH * HEIGHT
+    def blocks(slide):
+        out = set()
+        for e in slide['entries']:
+            b = e['box']; area = b['w'] * b['h']
+            big_text = e['kind'] == 'text' and max((r['size'] for r in e.get('runs', [])), default=0) >= 44
+            if e['kind'] in ('table', 'chart', 'image') or big_text or (e['kind'] == 'shape' and area >= 0.04 * area_total):
+                label = 'big-text' if big_text else e['kind']
+                out.add((label, round(b['x'] / 160), round(b['y'] / 120), round(b['w'] / 160), round(b['h'] / 120)))
+        return out
+    def lead(slide):
+        best = max(((e['kind'], e['box']['w'] * e['box']['h']) for e in slide['entries']
+                    if e['kind'] in ('table', 'chart', 'image')), key=lambda t: t[1], default=(None, 0))
+        return best[0] if best[1] >= 0.2 * area_total else None
+    notes, sets = [], [blocks(sl) for sl in data['slides']]
+    for i in range(1, len(sets)):
+        a, b = sets[i - 1], sets[i]
+        if len(a) >= 2 and len(b) >= 2 and len(a & b) / len(a | b) >= 0.6:
+            notes.append(f'S{i}·S{i + 1}: 큰 요소의 종류와 위치가 거의 같습니다. 한 장은 구도를 바꾸거나 두 장을 합치세요.')
+    names = {'table': '표', 'chart': '차트', 'image': '이미지'}
+    leads, start = [lead(sl) for sl in data['slides']], 0
+    for i in range(1, len(leads) + 1):
+        if i == len(leads) or leads[i] != leads[start]:
+            if leads[start] and i - start >= 3:
+                notes.append(f'S{start + 1}~S{i}: {i - start}장 연속 {names[leads[start]]} 중심입니다. '
+                             '사이에 다른 근거(수치 강조, 사용물, 문장)를 넣으면 읽는 리듬이 생깁니다.')
+            start = i
+    return notes
+
+
 def _contact_sheet(paths, out):
     from PIL import Image, ImageOps, ImageDraw
     if not paths:
@@ -139,6 +172,26 @@ def _text(slide, entry):
     return shape
 
 
+def _shadow(shape, shadow):
+    """CSS `box-shadow: x y blur color` -> a:outerShdw (blur, distance, direction, colour with alpha)."""
+    sp = shape._element.spPr
+    for old in sp.findall('{http://schemas.openxmlformats.org/drawingml/2006/main}effectLst'):
+        sp.remove(old)
+    effects = OxmlElement('a:effectLst')
+    outer = OxmlElement('a:outerShdw')
+    emu = 9525  # one CSS px
+    outer.set('blurRad', str(round(shadow['blur'] * emu)))
+    outer.set('dist', str(round(math.hypot(shadow['x'], shadow['y']) * emu)))
+    outer.set('dir', str(round((math.degrees(math.atan2(shadow['y'], shadow['x'])) % 360) * 60000)))
+    outer.set('algn', 'ctr'); outer.set('rotWithShape', '0')
+    color = OxmlElement('a:srgbClr'); color.set('val', shadow['color']['hex'])
+    alpha = OxmlElement('a:alpha'); alpha.set('val', str(round(shadow['color']['alpha'] * 100000)))
+    color.append(alpha); outer.append(color); effects.append(outer)
+    # effectLst follows the fill and the line inside spPr
+    line = sp.find('{http://schemas.openxmlformats.org/drawingml/2006/main}ln')
+    (line.addnext if line is not None else sp.append)(effects)
+
+
 def _shape(slide, entry):
     box = entry['box']
     kind = MSO_SHAPE.OVAL if entry['ellipse'] else MSO_SHAPE.ROUNDED_RECTANGLE if entry['radius'] else MSO_SHAPE.RECTANGLE
@@ -149,6 +202,8 @@ def _shape(slide, entry):
     shape.line.fill.background()
     if kind == MSO_SHAPE.ROUNDED_RECTANGLE:
         shape.adjustments[0] = min(0.5, entry['radius']/min(box['w'],box['h']))
+    if entry.get('shadow'):
+        _shadow(shape, entry['shadow'])
     sides = entry['sides']
     if all(s == sides[0] for s in sides) and sides[0]['width']:
         _fill(shape.line.fill, sides[0]['color'])
@@ -192,58 +247,142 @@ def _image(slide, entry):
             picture.crop_top=picture.crop_bottom=(1-1/ratio)/2
 
 
-def _table(slide, entry):
-    rows = entry['rows']
+def _cell_border(cell, side, border):
+    """Only drawn edges are written. Neighbouring cells share an edge in PowerPoint, so a `noFill`
+    top on the lower cell would erase the upper cell's bottom rule; the table has no style grid to hide."""
+    line=OxmlElement(f'a:ln{side}')
+    properties=cell._tc.get_or_add_tcPr()
+    for previous in list(properties):
+        if previous.tag == line.tag: properties.remove(previous)
+    if not border['width'] or border['color'].get('alpha',1)==0:
+        return
+    line.set('w',str(round(border['width']*9525)))
+    fill=OxmlElement('a:solidFill')
+    color=OxmlElement('a:srgbClr'); color.set('val',border['color']['hex'])
+    fill.append(color); line.append(fill)
+    # a:lnL/R/T/B must come before the cell fill inside tcPr
+    order=['lnL','lnR','lnT','lnB']
+    pos=sum(1 for ch in properties if ch.tag.split('}')[-1] in order[:order.index(f'ln{side}')])
+    properties.insert(pos,line)
+
+
+def _table_grid(entry):
+    """Old entries carry `rows` (one record per cell, no spans); new ones carry `cells` on a grid."""
+    if 'cells' in entry:
+        return entry['cells'],entry['nrows'],entry['ncols'],entry['colW'],entry['rowH']
+    rows=entry['rows']
     if not rows or not rows[0] or any(len(r)!=len(rows[0]) for r in rows):
         raise ValueError('표는 같은 열 개수의 비어 있지 않은 행이어야 합니다.')
-    table = slide.shapes.add_table(len(rows),len(rows[0]),*_geometry(entry['box'])).table
-    for col,cell in zip(table.columns,rows[0]):
-        col.width = Inches(cell['w']/96)
-    for ri,row in enumerate(rows):
-        table.rows[ri].height = Inches(max(c['h'] for c in row)/96)
-        for ci,record in enumerate(row):
-            cell = table.cell(ri,ci)
-            cell.text = record['text']
-            padding=record.get('padding',[8,12,8,12])
-            cell.margin_top,cell.margin_right,cell.margin_bottom,cell.margin_left=[Inches(v/96) for v in padding]
-            cell.vertical_anchor = MSO_ANCHOR.MIDDLE
-            _fill(cell.fill,record['fill'])
-            for p in cell.text_frame.paragraphs:
-                p.space_after = Pt(0)
-                p.alignment={'center':PP_ALIGN.CENTER,'right':PP_ALIGN.RIGHT,'end':PP_ALIGN.RIGHT}.get(record['style']['align'],PP_ALIGN.LEFT)
-                for r in p.runs:
-                    _font(r.font,record['style'])
-            for side,index in [('L',3),('R',1),('T',0),('B',2)]:
-                line=OxmlElement(f'a:ln{side}')
-                border=record.get('borders',[{'width':0}]*4)[index]
-                if border['width']:
-                    line.set('w',str(round(border['width']*9525)))
-                    fill=OxmlElement('a:solidFill')
-                    color=OxmlElement('a:srgbClr'); color.set('val',border['color']['hex'])
-                    fill.append(color); line.append(fill)
-                else:
-                    line.append(OxmlElement('a:noFill'))
-                properties=cell._tc.get_or_add_tcPr()
-                for previous in list(properties):
-                    if previous.tag == line.tag: properties.remove(previous)
-                properties.append(line)
+    cells=[{**rec,'r':ri,'c':ci,'rs':1,'cs':1} for ri,row in enumerate(rows) for ci,rec in enumerate(row)]
+    return cells,len(rows),len(rows[0]),[c['w'] for c in rows[0]],[max(c['h'] for c in r) for r in rows]
+
+
+def _table(slide, entry):
+    cells,nrows,ncols,col_w,row_h=_table_grid(entry)
+    if not nrows or not ncols:
+        raise ValueError('표는 같은 열 개수의 비어 있지 않은 행이어야 합니다.')
+    frame = slide.shapes.add_table(nrows,ncols,*_geometry(entry['box']))
+    frame.name = entry.get('name','table')
+    props = frame._element.graphic.graphicData.tbl.tblPr
+    for flag in ('firstRow','bandRow'):
+        props.set(flag,'0')
+    style = props.find('{http://schemas.openxmlformats.org/drawingml/2006/main}tableStyleId')
+    if style is None:
+        style = OxmlElement('a:tableStyleId'); props.append(style)
+    style.text = '{2D5ABB26-0587-4C30-8999-92F81FD0307C}'  # No Style, No Grid: only the HTML borders show
+    table = frame.table
+    for col,width in zip(table.columns,col_w):
+        col.width = Inches(width/96)
+    for row,height in zip(table.rows,row_h):
+        row.height = Inches(height/96)
+    for record in cells:
+        cell = table.cell(record['r'],record['c'])
+        cell.text = record['text']
+        padding=record.get('padding',[8,12,8,12])
+        cell.margin_top,cell.margin_right,cell.margin_bottom,cell.margin_left=[Inches(v/96) for v in padding]
+        cell.vertical_anchor = {'top':MSO_ANCHOR.TOP,'bottom':MSO_ANCHOR.BOTTOM}.get(record.get('valign'),MSO_ANCHOR.MIDDLE)
+        _fill(cell.fill,record['fill'])
+        for p in cell.text_frame.paragraphs:
+            p.space_after = Pt(0)
+            p.alignment={'center':PP_ALIGN.CENTER,'right':PP_ALIGN.RIGHT,'end':PP_ALIGN.RIGHT}.get(record['style']['align'],PP_ALIGN.LEFT)
+            for r in p.runs:
+                _font(r.font,record['style'])
+        borders=record.get('borders',[{'width':0}]*4)
+        # A merged block keeps its outer borders on every grid cell it covers, so the edge survives the merge.
+        for dr in range(record['rs']):
+            for dc in range(record['cs']):
+                part=table.cell(record['r']+dr,record['c']+dc)
+                if dr or dc:
+                    _fill(part.fill,record['fill'])
+                for side,index,edge in [('L',3,dc==0),('R',1,dc==record['cs']-1),('T',0,dr==0),('B',2,dr==record['rs']-1)]:
+                    _cell_border(part,side,borders[index] if edge else {'width':0})
+    for record in cells:
+        if record['rs']>1 or record['cs']>1:
+            table.cell(record['r'],record['c']).merge(table.cell(record['r']+record['rs']-1,record['c']+record['cs']-1))
+
+
+CHART_TYPES = {
+    'column':XL_CHART_TYPE.COLUMN_CLUSTERED, 'bar':XL_CHART_TYPE.BAR_CLUSTERED, 'line':XL_CHART_TYPE.LINE,
+    'stacked-column':XL_CHART_TYPE.COLUMN_STACKED, 'stacked-bar':XL_CHART_TYPE.BAR_STACKED,
+    'percent-column':XL_CHART_TYPE.COLUMN_STACKED_100, 'percent-bar':XL_CHART_TYPE.BAR_STACKED_100,
+    'doughnut':XL_CHART_TYPE.DOUGHNUT,
+}
+
+
+def _hex(value, default):
+    return RGBColor.from_string(str(value or default).lstrip('#'))
+
+
+def _ink_on(hex_color):
+    """Label colour that stays readable on a filled segment."""
+    r,g,b=(int(str(hex_color).lstrip('#')[k:k+2],16)/255 for k in (0,2,4))
+    lum=0.2126*r+0.7152*g+0.0722*b
+    return RGBColor.from_string('FFFFFF' if lum<0.6 else '1F2933')
+
+
+_C = '{http://schemas.openxmlformats.org/drawingml/2006/chart}'
+
+
+def _point_label(point, color, size, number_format=None, percent=None):
+    """Style one data label. A per-point label is its own c:dLbl that ignores the series settings,
+    so the number format and value/percent switches are written on it too."""
+    label = point.data_label
+    label.font.color.rgb, label.font.size = color, size
+    el = label._dLbl
+    if number_format:
+        fmt = el.find(_C+'numFmt')
+        if fmt is None:
+            fmt = OxmlElement('c:numFmt'); el.find(_C+'spPr').addprevious(fmt)
+        fmt.set('formatCode', number_format); fmt.set('sourceLinked', '0')
+    if percent is not None:
+        el.find(_C+'showVal').set('val', '0' if percent else '1')
+        el.find(_C+'showPercent').set('val', '1' if percent else '0')
 
 
 def _chart(slide, entry):
     spec = entry['data']
-    types = {'column':XL_CHART_TYPE.COLUMN_CLUSTERED,'bar':XL_CHART_TYPE.BAR_CLUSTERED,'line':XL_CHART_TYPE.LINE}
-    if spec.get('type') not in types:
-        raise ValueError('차트 type은 column, bar, line 중 하나여야 합니다.')
+    kind = spec.get('type')
+    if kind not in CHART_TYPES:
+        raise ValueError('차트 type은 ' + ', '.join(CHART_TYPES) + ' 중 하나여야 합니다.')
     cats,series = spec.get('categories'),spec.get('series')
     if not cats or not series or not spec.get('source'):
         raise ValueError('차트에는 categories, series, source가 필요합니다.')
+    if kind=='doughnut' and len(series)!=1:
+        raise ValueError('doughnut 차트는 계열 하나만 사용합니다. 여러 구성은 percent-bar로 비교하세요.')
     data = CategoryChartData()
     data.categories = cats
+    if kind.startswith('percent'):  # the workbook holds shares, so labels and edits read as %
+        totals=[sum(s_['values'][i] for s_ in series) or 1 for i in range(len(cats))]
+        series=[{**s_,'values':[round(v/t*100,1) for v,t in zip(s_['values'],totals)]} for s_ in series]
     for s in series:
         if len(s['values']) != len(cats) or any(isinstance(n,bool) or not isinstance(n,(int,float)) or not math.isfinite(n) for n in s['values']):
             raise ValueError('차트 값은 category 수와 같은 유한한 숫자 배열이어야 합니다.')
+        if s.get('colors') is not None and len(s['colors']) != len(cats):
+            raise ValueError('series.colors는 category 수와 같은 색 배열이어야 합니다.')
         data.add_series(s['name'],s['values'])
-    chart = slide.shapes.add_chart(types[spec['type']],*_geometry(entry['box']),data).chart
+    if kind=='doughnut' and any(v<0 for v in series[0]['values']):
+        raise ValueError('doughnut 값은 0 이상이어야 합니다.')
+    chart = slide.shapes.add_chart(CHART_TYPES[kind],*_geometry(entry['box']),data).chart
     chart.has_title = False
     # PowerPoint otherwise invents a title from the single series name on open.
     auto_title = chart._chartSpace.chart.find('{http://schemas.openxmlformats.org/drawingml/2006/chart}autoTitleDeleted')
@@ -251,47 +390,92 @@ def _chart(slide, entry):
         auto_title = OxmlElement('c:autoTitleDeleted')
         chart._chartSpace.chart.insert(0, auto_title)
     auto_title.set('val', '1')
-    chart.has_legend = len(series)>1
-    chart.font.name = spec.get('font','Arial')
-    chart.font.size = Pt(spec.get('fontSize',16)*0.75)
-    label_color=RGBColor.from_string(spec.get('labelColor','64716B').lstrip('#'))
+    chart.has_legend = len(series)>1 or kind=='doughnut'
+    font_name, font_size = spec.get('font','Arial'), Pt(spec.get('fontSize',16)*0.75)
+    chart.font.name, chart.font.size = font_name, font_size
+    label_color=_hex(spec.get('labelColor'),'64716B')
     chart.font.color.rgb=label_color
-    for axis in [chart.category_axis,chart.value_axis]:
-        axis.tick_labels.font.name=spec.get('font','Arial')
-        axis.tick_labels.font.size=Pt(spec.get('fontSize',16)*0.75)
-        axis.tick_labels.font.color.rgb=label_color
-        axis.major_tick_mark=XL_TICK_MARK.NONE
-        axis.minor_tick_mark=XL_TICK_MARK.NONE
-        axis.format.line.fill.background()
-    chart.category_axis.has_major_gridlines=False
-    if spec['type']=='bar':
-        # Chart.js shows the first category at the top; PowerPoint defaults to bottom.
-        # Keep the source/workbook order and move the horizontal axis below the bars.
-        chart.category_axis.reverse_order=True
-        # ValueAxis.crosses changes the *category* axis crossing (the bar baseline).
-        # Set valAx's own crossing so labels remain below without moving zero.
-        chart.value_axis._element.get_or_add_crosses().val=XL_AXIS_CROSSES.MAXIMUM
-    chart.value_axis.has_major_gridlines=True
-    chart.value_axis.major_gridlines.format.line.color.rgb=RGBColor.from_string(spec.get('gridColor','E1E5E0').lstrip('#'))
-    chart.value_axis.major_gridlines.format.line.width=Pt(0.5)
-    chart.value_axis.tick_labels.number_format=spec.get('numberFormat','#,##0')
-    if spec.get('maxValue') is not None: chart.value_axis.maximum_scale=spec['maxValue']
-    if spec.get('majorUnit') is not None: chart.value_axis.major_unit=spec['majorUnit']
+    stacked = kind.startswith(('stacked','percent'))
+    number_format = spec.get('numberFormat','#,##0')
+    label_format = spec.get('labelFormat') or ('0"%"' if kind.startswith('percent') else number_format)
+    if spec.get('valueSuffix'):
+        label_format += '"' + str(spec['valueSuffix']).replace('"','') + '"'
+    if kind!='doughnut':
+        for axis in [chart.category_axis,chart.value_axis]:
+            axis.tick_labels.font.name=font_name
+            axis.tick_labels.font.size=font_size
+            axis.tick_labels.font.color.rgb=label_color
+            axis.major_tick_mark=XL_TICK_MARK.NONE
+            axis.minor_tick_mark=XL_TICK_MARK.NONE
+            axis.format.line.fill.background()
+        chart.category_axis.has_major_gridlines=False
+        if kind.endswith('bar'):
+            # Chart.js shows the first category at the top; PowerPoint defaults to bottom.
+            # Keep the source/workbook order and move the horizontal axis below the bars.
+            chart.category_axis.reverse_order=True
+            # ValueAxis.crosses changes the *category* axis crossing (the bar baseline).
+            # Set valAx's own crossing so labels remain below without moving zero.
+            chart.value_axis._element.get_or_add_crosses().val=XL_AXIS_CROSSES.MAXIMUM
+        chart.value_axis.has_major_gridlines=True
+        chart.value_axis.major_gridlines.format.line.color.rgb=_hex(spec.get('gridColor'),'E1E5E0')
+        chart.value_axis.major_gridlines.format.line.width=Pt(0.5)
+        chart.value_axis.tick_labels.number_format=('0%' if kind.startswith('percent') else number_format)
+        chart.value_axis.tick_labels.number_format_is_linked=False
+        if not kind.startswith('percent'):
+            if spec.get('maxValue') is not None: chart.value_axis.maximum_scale=spec['maxValue']
+            if spec.get('majorUnit') is not None: chart.value_axis.major_unit=spec['majorUnit']
+            low = min(sum(v for v in col if v<0) if stacked else min(col) for col in zip(*[s['values'] for s in series]))
+            chart.value_axis.minimum_scale = min(0, low)
+        if stacked:
+            chart.plots[0].overlap = 100
+            chart.plots[0].gap_width = spec.get('gapWidth', 60)
+    else:
+        plot_el = chart.plots[0]._element
+        hole = plot_el.find('{http://schemas.openxmlformats.org/drawingml/2006/chart}holeSize')
+        if hole is None:
+            hole = OxmlElement('c:holeSize'); plot_el.append(hole)
+        hole.set('val', str(int(spec.get('hole', 60))))
     if chart.has_legend:
-        chart.legend.position=XL_LEGEND_POSITION.BOTTOM
+        chart.legend.position={'right':XL_LEGEND_POSITION.RIGHT,'top':XL_LEGEND_POSITION.TOP}.get(spec.get('legend'),XL_LEGEND_POSITION.BOTTOM)
         chart.legend.include_in_layout=False
-    for native,record in zip(chart.series,series):
-        color = RGBColor.from_string(record.get('color','315EF5').lstrip('#'))
+        chart.legend.font.name, chart.legend.font.size = font_name, font_size
+    palette = spec.get('colors') or ['315EF5','F28C28','13A89E','8E5CD9','C9CED6']
+    fills=[]
+    for k,(native,record) in enumerate(zip(chart.series,series)):
+        color = record.get('color', palette[k % len(palette)])
         native.format.fill.solid()
-        native.format.fill.fore_color.rgb = color
-        native.format.line.color.rgb = color
-        if spec['type']=='line': native.format.line.width=Pt(2.5)
-    chart.value_axis.minimum_scale = min(0,min(v for s in series for v in s['values']))
-    chart.plots[0].has_data_labels = spec.get('showValues',True)
-    if spec.get('showValues',True):
-        chart.plots[0].data_labels.position = XL_LABEL_POSITION.OUTSIDE_END if spec['type']!='line' else XL_LABEL_POSITION.ABOVE
-        chart.plots[0].data_labels.font.size=Pt(spec.get('fontSize',16)*0.75)
-        chart.plots[0].data_labels.font.color.rgb=label_color
+        native.format.fill.fore_color.rgb = _hex(color,'315EF5')
+        native.format.line.color.rgb = _hex(color,'315EF5') if kind!='doughnut' else _hex(spec.get('surface'),'FFFFFF')
+        if kind=='line': native.format.line.width=Pt(2.5)
+        point_colors = record.get('colors') or (palette if kind=='doughnut' else None)
+        if point_colors:  # one highlighted bar, or the slices of a doughnut
+            for n,point in enumerate(native.points):
+                c=point_colors[n % len(point_colors)]
+                point.format.fill.solid(); point.format.fill.fore_color.rgb=_hex(c,'315EF5')
+                if kind=='doughnut':
+                    point.format.line.color.rgb=_hex(spec.get('surface'),'FFFFFF'); point.format.line.width=Pt(1.5)
+        fills.append(point_colors or [color]*len(cats))
+    plot = chart.plots[0]
+    plot.has_data_labels = spec.get('showValues',True)
+    if plot.has_data_labels:
+        labels = plot.data_labels
+        labels.font.size=font_size
+        labels.font.color.rgb=label_color
+        labels.number_format, labels.number_format_is_linked = label_format, False
+        if kind=='doughnut':
+            labels.show_value, labels.show_percentage = not spec.get('showPercent',True), spec.get('showPercent',True)
+            labels.number_format = '0%' if spec.get('showPercent',True) else label_format
+            labels.position = XL_LABEL_POSITION.OUTSIDE_END if spec.get('labelsOutside') else XL_LABEL_POSITION.CENTER
+        elif stacked:
+            labels.position = XL_LABEL_POSITION.CENTER
+        else:
+            labels.position = XL_LABEL_POSITION.OUTSIDE_END if kind!='line' else XL_LABEL_POSITION.ABOVE
+        if kind=='doughnut' or stacked:  # labels sit on the fill: pick a readable ink per segment
+            pct = spec.get('showPercent',True) if kind=='doughnut' else None
+            for native,colors in zip(chart.series,fills):
+                for n,point in enumerate(native.points):
+                    _point_label(point,_ink_on(colors[n % len(colors)]),font_size,
+                                 '0%' if pct else label_format, pct)
 
 
 def _assemble(data, output):
@@ -402,7 +586,10 @@ def run(args):
     if action=='preview':
         out=Path(args.out or source.with_suffix('.html-preview'))
         data=_measure(source,out)
-        return f'HTML 구조 검사 통과: {len(data["slides"])}장 → {out}\ncontact-sheet.png와 개별 장표를 열어 디자인을 검수하세요.'
+        notes=layout_notes(data)
+        return (f'HTML 구조 검사 통과: {len(data["slides"])}장 → {out}\n'
+                + ''.join(f'구도 점검 {n}\n' for n in notes)
+                + 'contact-sheet.png와 개별 장표를 열어 디자인을 검수하세요.')
     out=Path(args.out or source.with_suffix('.pptx'))
     data=_measure(source)
     report=_assemble(data,out)

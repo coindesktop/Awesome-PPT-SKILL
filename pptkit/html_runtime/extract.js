@@ -63,7 +63,7 @@
       if (!rect.width || !rect.height || s.display === 'none' || s.visibility === 'hidden') continue;
       const label = `${prefix} ${el.id || el.tagName.toLowerCase()}`;
       for (const [key, value] of Object.entries({transform:s.transform, filter:s.filter,
-        backdropFilter:s.backdropFilter, boxShadow:s.boxShadow, textShadow:s.textShadow,
+        backdropFilter:s.backdropFilter, boxShadow:el.dataset.pptx === 'shape' ? 'none' : s.boxShadow, textShadow:s.textShadow,
         backgroundImage:s.backgroundImage, clipPath:s.clipPath, maskImage:s.maskImage})) {
         if (value && value !== 'none') errors.push(`${label}: ${key}은 편집형 변환 v1에서 지원하지 않습니다.`);
       }
@@ -120,7 +120,16 @@
         const radii = ['TopLeft','TopRight','BottomRight','BottomLeft'].map(c=>s[`border${c}Radius`]);
         if (new Set(radii).size !== 1 || radii[0].includes(' ')) errors.push(`${label}: 같은 크기의 모서리 반경을 사용하세요.`);
         const radius = parseFloat(radii[0]);
-        entries.push({kind,name,box,fill:cssColor(s.backgroundColor),sides,
+        // One outer box-shadow becomes a native soft shadow; inset, spread and stacked shadows stop the export.
+        let shadow = null;
+        if (s.boxShadow && s.boxShadow !== 'none') {
+          const layers = s.boxShadow.split(/,(?![^(]*\))/);
+          const m = layers[0].trim().match(/^(rgba?\([^)]*\))\s+(-?[\d.]+)px\s+(-?[\d.]+)px\s+([\d.]+)px(?:\s+(-?[\d.]+)px)?(\s+inset)?$/);
+          if (layers.length > 1 || !m || m[6] || parseFloat(m[5] || 0) !== 0)
+            errors.push(`${label}: 그림자는 바깥쪽 box-shadow 하나만 지원합니다(inset·spread·여러 겹 제외).`);
+          else shadow = {color: cssColor(m[1]), x: parseFloat(m[2]), y: parseFloat(m[3]), blur: parseFloat(m[4])};
+        }
+        entries.push({kind,name,box,fill:cssColor(s.backgroundColor),sides,shadow,
           ellipse:radii[0].includes('%') && radius >= 50,
           radius:radii[0].includes('%') ? Math.min(box.w,box.h)*radius/100 : radius});
       } else if (kind === 'image') {
@@ -131,14 +140,33 @@
         entries.push({kind,name,box,src:el.currentSrc,fit:s.objectFit,natural:[el.naturalWidth,el.naturalHeight]});
       } else if (kind === 'table') {
         if (el.tagName !== 'TABLE') errors.push(`${label}: table 태그를 사용하세요.`);
-        const rows = [...el.rows].map(row=>[...row.cells].map(cell=>{
-          if (cell.colSpan !== 1 || cell.rowSpan !== 1) errors.push(`${label}: 병합 셀은 v1에서 지원하지 않습니다.`);
-          const cs=getComputedStyle(cell), cr=cell.getBoundingClientRect();
-          return {text:cell.innerText,style:textStyle(cell),fill:cssColor(cs.backgroundColor),w:cr.width,h:cr.height,
-            padding:['Top','Right','Bottom','Left'].map(side=>parseFloat(cs[`padding${side}`])),
-            borders:['Top','Right','Bottom','Left'].map(side=>({width:parseFloat(cs[`border${side}Width`]),color:cssColor(cs[`border${side}Color`])}))};
-        }));
-        entries.push({kind,name,box,rows});
+        // colspan/rowspan: place every cell on the grid it occupies, then merge natively.
+        const taken = [], cells = [], lefts = {}, tr = el.getBoundingClientRect();
+        [...el.rows].forEach((row, ri) => {
+          taken[ri] = taken[ri] || [];
+          let ci = 0;
+          for (const cell of row.cells) {
+            while (taken[ri][ci]) ci++;
+            const rs = Math.max(1, cell.rowSpan), cs = Math.max(1, cell.colSpan);
+            for (let a = 0; a < rs; a++) { taken[ri + a] = taken[ri + a] || []; for (let b = 0; b < cs; b++) taken[ri + a][ci + b] = true; }
+            const st=getComputedStyle(cell), cr=cell.getBoundingClientRect();
+            lefts[ci] = Math.min(lefts[ci] ?? Infinity, cr.left - tr.left);
+            cells.push({r:ri,c:ci,rs,cs,text:cell.innerText,style:textStyle(cell),fill:cssColor(st.backgroundColor),
+              valign:st.verticalAlign,w:cr.width,h:cr.height,
+              padding:['Top','Right','Bottom','Left'].map(side=>parseFloat(st[`padding${side}`])),
+              borders:['Top','Right','Bottom','Left'].map(side=>({width:parseFloat(st[`border${side}Width`]),color:cssColor(st[`border${side}Color`])}))});
+            ci += cs;
+          }
+        });
+        const nrows = el.rows.length, ncols = Math.max(0, ...taken.slice(0, nrows).map(r => r.length));
+        if (taken.length > nrows) errors.push(`${label}: rowspan이 표 아래로 넘칩니다.`);
+        if (taken.slice(0, nrows).some(r => r.length !== ncols || [...r].some(v => !v)))
+          errors.push(`${label}: 모든 행이 같은 열 개수를 채워야 합니다(병합 포함).`);
+        const edges = [...Array(ncols).keys()].map(c => lefts[c]);
+        if (edges.some(v => v === undefined || !isFinite(v))) errors.push(`${label}: 열마다 시작하는 셀이 하나 이상 있어야 합니다.`);
+        const colW = edges.map((v, c) => (c + 1 < ncols ? edges[c + 1] : tr.width) - v);
+        const rowH = [...el.rows].map(row => row.getBoundingClientRect().height);
+        entries.push({kind,name,box,cells,colW,rowH,nrows,ncols});
       } else if (kind === 'chart') {
         try {
           const data = JSON.parse(document.getElementById(el.dataset.source).textContent);

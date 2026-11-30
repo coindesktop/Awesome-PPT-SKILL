@@ -179,3 +179,88 @@ def test_rebuild_reads_current_html_and_failure_preserves_output(tmp_path):
     with pytest.raises(ValueError): html_deck._assemble(data,out)
     assert out.read_bytes()==original
     assert json.loads(out.with_suffix('.editable.json').read_text(encoding='utf-8'))['visual_review']=='pending'
+
+
+A = '{http://schemas.openxmlformats.org/drawingml/2006/main}'
+
+
+def test_merged_table_cells_and_row_rules_survive(tmp_path):
+    source=html(tmp_path,'''<table data-pptx="table" style="position:absolute;left:64px;top:100px;width:900px;border-collapse:collapse">
+    <tr><th rowspan="2" style="border-bottom:1px solid #222">구분</th><th colspan="2">2025</th><th colspan="2">2026</th></tr>
+    <tr><th>3분기</th><th>누계</th><th>3분기</th><th>누계</th></tr>
+    <tr><td style="border-bottom:1px solid #D9DEE6">매출</td><td style="border-bottom:1px solid #D9DEE6">286</td><td>842</td><td>319</td><td>961</td></tr>
+    <tr><td rowspan="2">비용</td><td>78</td><td>232</td><td>81</td><td>246</td></tr>
+    <tr><td>6</td><td>19</td><td>5</td><td>17</td></tr></table>''')
+    out=tmp_path/'merged.pptx'
+    html_deck._assemble(html_deck._measure(source),out)
+    frame=next(s for s in Presentation(out).slides[0].shapes if s.has_table)
+    t=frame.table
+    assert (len(t.rows),len(t.columns))==(5,5)
+    assert t.cell(0,0).is_merge_origin and t.cell(0,0).span_height==2
+    assert t.cell(0,1).is_merge_origin and t.cell(0,1).span_width==2 and t.cell(0,3).span_width==2
+    assert t.cell(3,0).is_merge_origin and t.cell(3,0).span_height==2 and t.cell(3,0).text=='비용'
+    assert [t.cell(4,c).text for c in range(1,5)]==['6','19','5','17']
+    # the row rule under 매출 is written once and never cancelled by a noFill top on the row below
+    assert t.cell(2,1)._tc.tcPr.find(A+'lnB') is not None
+    assert t.cell(3,1)._tc.tcPr.find(A+'lnT') is None
+    assert frame._element.graphic.graphicData.tbl.tblPr.find(A+'tableStyleId').text=='{2D5ABB26-0587-4C30-8999-92F81FD0307C}'
+
+
+def test_stacked_percent_doughnut_and_point_colours(tmp_path):
+    charts={
+      'c1':{"type":"stacked-column","categories":["2025","2026"],"series":[{"name":"온라인","values":[800,940]},{"name":"오프라인","values":[376,379]}],"source":"가상"},
+      'c2':{"type":"percent-bar","categories":["수도권","영남"],"series":[{"name":"온라인","values":[620,310]},{"name":"오프라인","values":[180,190]}],"source":"가상"},
+      'c3':{"type":"doughnut","categories":["솔루션","구독","컨설팅"],"series":[{"name":"매출","values":[636,458,228]}],"colors":["164F46","E85D3F","B8C7BF"],"source":"가상"},
+      'c4':{"type":"bar","categories":["부산","대구"],"series":[{"name":"성장률","values":[23.6,17.7],"colors":["E85D3F","B8C7BF"]}],"labelFormat":"0.0","valueSuffix":"%","source":"가상"},
+    }
+    body=''.join(f'<div data-pptx="chart" data-source="{k}" style="position:absolute;left:{20+i*310}px;top:100px;width:300px;height:300px"></div>'
+                 f'<script type="application/json" id="{k}">{json.dumps(v,ensure_ascii=False)}</script>' for i,(k,v) in enumerate(charts.items()))
+    out=tmp_path/'charts.pptx'
+    report=html_deck._assemble(html_deck._measure(html(tmp_path,body)),out)
+    assert report['native_charts']==4
+    c1,c2,c3,c4=[s.chart for s in Presentation(out).slides[0].shapes if s.has_chart]
+    from pptx.enum.chart import XL_CHART_TYPE
+    assert c1.chart_type==XL_CHART_TYPE.COLUMN_STACKED and c2.chart_type==XL_CHART_TYPE.BAR_STACKED_100
+    assert c3.chart_type==XL_CHART_TYPE.DOUGHNUT and c4.chart_type==XL_CHART_TYPE.BAR_CLUSTERED
+    # percent charts store shares, so labels and later edits read as %
+    shares=[list(s.values) for s in c2.series]
+    assert [round(a+b,1) for a,b in zip(*shares)]==[100.0,100.0] and shares[0][0]==77.5
+    C='{http://schemas.openxmlformats.org/drawingml/2006/chart}'
+    first=c3.series[0]._element.findall(f'{C}dLbls/{C}dLbl')[0]
+    assert first.find(C+'showPercent').get('val')=='1' and first.find(C+'showVal').get('val')=='0'
+    assert str(c4.series[0].points[0].format.fill.fore_color.rgb)=='E85D3F'
+    assert c4.plots[0].data_labels.number_format=='0.0"%"'
+    with pytest.raises(ValueError,match='doughnut'):
+        bad=dict(charts['c3'],series=charts['c1']['series'],categories=["2025","2026"])
+        html_deck._assemble({'slides':[{'background':{'hex':'FFFFFF','alpha':1},'notes':'',
+            'entries':[{'kind':'chart','box':{'x':0,'y':0,'w':300,'h':300},'name':'x','data':bad}]}]},tmp_path/'bad.pptx')
+
+
+def test_box_shadow_becomes_native_shadow_and_inset_fails(tmp_path):
+    source=html(tmp_path,'<div data-pptx="shape" style="position:absolute;left:100px;top:100px;width:300px;height:200px;'
+                'background:#fff;border-radius:16px;box-shadow:0 8px 24px rgba(17,24,39,.12)"></div>')
+    out=tmp_path/'shadow.pptx'
+    html_deck._assemble(html_deck._measure(source),out)
+    shape=next(s for s in Presentation(out).slides[0].shapes if s.shape_type==MSO_SHAPE_TYPE.AUTO_SHAPE)
+    shadow=shape._element.spPr.find(f'{A}effectLst/{A}outerShdw')
+    assert shadow.get('blurRad')=='228600' and shadow.get('dist')=='76200' and shadow.get('dir')=='5400000'
+    assert shadow.find(f'{A}srgbClr').get('val')=='111827' and shadow.find(f'{A}srgbClr/{A}alpha').get('val')=='12000'
+    for css in ('inset 0 2px 4px rgba(0,0,0,.2)','0 2px 4px 2px rgba(0,0,0,.2)','0 1px 2px #000, 0 4px 8px #000'):
+        with pytest.raises(ValueError,match='그림자'):
+            html_deck._measure(html(tmp_path,f'<div data-pptx="shape" style="width:100px;height:100px;background:#fff;box-shadow:{css}"></div>'))
+    with pytest.raises(ValueError,match='boxShadow'):  # text and other elements still stop
+        html_deck._measure(html(tmp_path,'<p data-pptx="text" style="box-shadow:0 2px 4px #000">그림자 글자</p>'))
+
+
+def test_layout_notes_flag_repeated_compositions():
+    def slide(*entries):
+        return {'entries':[{'kind':k,'box':{'x':x,'y':y,'w':w,'h':h},'runs':[{'size':s}]} for k,x,y,w,h,s in entries]}
+    table=('table',64,240,1152,330,16)
+    chart=('chart',48,235,828,378,16)
+    metric=('text',966,256,250,120,96)
+    deck={'slides':[slide(chart,metric),slide(chart,metric),slide(table),slide(table),slide(table),slide(('text',60,160,840,300,72))]}
+    notes=html_deck.layout_notes(deck)
+    assert any(n.startswith('S1·S2') for n in notes)
+    assert any(n.startswith('S3~S5: 3장 연속 표') for n in notes)
+    varied={'slides':[slide(chart,metric),slide(table),slide(('image',0,0,640,720,0),('text',700,100,500,200,60))]}
+    assert html_deck.layout_notes(varied)==[]

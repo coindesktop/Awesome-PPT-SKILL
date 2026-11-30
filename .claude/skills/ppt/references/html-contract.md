@@ -20,10 +20,10 @@
 | 표시 | 지원 내용 | 주의 |
 |---|---|---|
 | `data-pptx="text"` | text box. 서체·크기·굵기·색·정렬·줄간격·자간·padding | 내부는 span/b/strong/i/em/u/br만. 블록 단락은 별도 요소 |
-| `data-pptx="shape"` | 단색 면, 실선 테두리, 같은 반경의 둥근 사각형, 원·타원 | 색면·테두리는 이 요소에. 자식 글자는 별도 text |
+| `data-pptx="shape"` | 단색 면, 실선 테두리, 같은 반경의 둥근 사각형, 원·타원, 바깥 그림자 하나 | 색면·테두리·`box-shadow`는 이 요소에. 자식 글자는 별도 text |
 | `data-pptx="image"` | 로컬 img 또는 base64 이미지, object-fit:contain/cover/fill | 중앙 크롭을 native crop으로 반영. 다른 object-position은 미지원. 이미지 속 글자는 편집 불가 |
-| `data-pptx="table"` | table → native table | 병합 없는 셀. 글자·색·폭·높이·padding·정렬·테두리 반영 |
-| `data-pptx="chart"` | JSON column/bar/line → native chart | data-source로 JSON script id 지정. 같은 데이터로 HTML 시안 작성 |
+| `data-pptx="table"` | table → native table | `colspan`·`rowspan` 병합 셀 지원. 글자·색·폭·높이·padding·정렬·세로 정렬·테두리 반영 |
+| `data-pptx="chart"` | JSON → native chart (종류는 아래 표) | data-source로 JSON script id 지정. 같은 데이터로 HTML 시안 작성 |
 
 ## 차트
 
@@ -39,7 +39,31 @@
 ```
 
 출처는 화면에도 표시한다. 데이터 편집은 유지되지만 브라우저 차트의 임의 CSS까지 옮기지는 않는다.
-축·라벨·색은 PPT 렌더에서 검수한다. waterfall 등은 기존 Markdown 경로를 사용하거나 지원 제약을 설명한다.
+축·라벨·색은 PPT 렌더에서 검수한다. waterfall은 기존 Markdown 경로를 사용하거나 지원 제약을 설명한다.
+
+| `type` | 용도 | 비고 |
+|---|---|---|
+| `column` / `bar` / `line` | 기간 추이, 항목 순위 | `bar`는 첫 항목이 위에 온다 |
+| `stacked-column` / `stacked-bar` | 합계와 구성을 함께 | 값 라벨은 각 조각 가운데 |
+| `percent-column` / `percent-bar` | 항목별 구성비 | 값을 비율(%)로 바꿔 저장한다. 축과 라벨이 % |
+| `doughnut` | 한 합계의 구성(6개 이하) | 계열 하나만. 라벨은 비율, `showPercent: false`면 값. `hole`(기본 60), `legend: right` |
+
+막대 하나만 강조하려면 계열에 `colors`(항목 수만큼의 색 배열)를 준다. 값 라벨 형식은 `labelFormat`(엑셀 서식,
+예: `"0.0"`)과 `valueSuffix`(예: `"%"`, `"억"`), 축 형식은 `numberFormat`이다. 도넛·여러 계열 차트의 색 순서는
+`colors`(차트 단위)로 정하고, 조각 사이 선은 `surface`(배경색)로 맞춘다. 브라우저 미리보기도 같은 위치에 값 라벨을
+그리므로 HTML 단계에서 라벨 겹침을 확인할 수 있다. 이중 축 차트는 지원하지 않는다. 증감률은 별도 표·라벨로 보인다.
+
+```html
+<!-- 카드: 바깥 그림자 하나는 PowerPoint 그림자로 바뀐다 -->
+<div data-pptx="shape" style="left:80px;top:200px;width:340px;height:260px;background:#fff;
+  border-radius:20px;box-shadow:0 8px 24px rgba(17,24,39,.12)"></div>
+<!-- 병합 머리글이 있는 표 -->
+<table data-pptx="table" style="left:64px;top:150px;width:1150px">
+  <tr><th rowspan="2">구분</th><th colspan="2">2025</th><th colspan="2">2026</th></tr>
+  <tr><th>3분기</th><th>누계</th><th>3분기</th><th>누계</th></tr>
+  <tr><td>매출</td><td>286</td><td>842</td><td>319</td><td>961</td></tr>
+</table>
+```
 그림으로 바꾸고 데이터 편집이 된다고 말하지 않는다.
 
 Studio는 로컬 Chart.js와 `charts.js`로 같은 JSON의 브라우저 차트를 그린다.
@@ -49,7 +73,8 @@ PPT의 폰트·축·라벨을 조정한다. 자동 제목은 끄고 별도의 �
 
 ## 중단하는 표현
 
-gradient·background image·box-shadow·filter·mask·clip-path·transform·z-index·pseudo-element,
+gradient·background image·filter·mask·clip-path·transform·z-index·pseudo-element,
+shape 이외 요소의 box-shadow, inset·spread·여러 겹 그림자,
 직접 SVG/canvas/video/iframe, 표시 없는 본문은 오류로 처리한다.
 본문을 이미지로 바꾸지 않는다. 사진은 img, 관계도는 기본 도형, 복잡한 장식은 단순한 구도로 바꾼다.
 텍스트 `letter-spacing`은 native 자간으로 지원한다. `text-transform`·`white-space` 변경은 미지원이다.
@@ -69,7 +94,8 @@ pptkit html render deck.pptx
 pptkit qa deck.pptx --com
 ```
 
-- `preview`: 구조 검사 + HTML PNG + contact sheet. 디자인은 직접 확인한다.
+- `preview`: 구조 검사 + HTML PNG + contact sheet. 연속된 두 장의 큰 요소가 같은 자리에 같은 종류로 놓였거나
+  같은 종류의 근거(표·차트·이미지)가 3장 이상 이어지면 `구도 점검` 줄로 알린다. 디자인은 직접 확인한다.
 - `build`: native 요소 생성 + 저장된 텍스트 대조. 실패하면 기존 PPT를 대체하지 않는다.
 - `deck.editable.json`: 요소 수와 텍스트 보존 결과. `visual_review: pending`은 의도적이다.
 - `render`: Windows PowerPoint 또는 다른 OS의 LibreOffice로 PNG 생성. 미적 통과를 뜻하지 않는다.
