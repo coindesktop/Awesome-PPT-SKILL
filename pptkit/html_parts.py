@@ -219,9 +219,48 @@ def _render_emoji(jobs, px):
         browser.close()
 
 
-def emoji(words, deck=None, left=0, top=0, size=64, gap=16, across=False):
-    """Without a deck: the candidates for each word. With --deck: render the best match of each word to a PNG
-    next to the deck (3x the display size) and print img tags (alt = the Korean name)."""
+_EMOJI3D = None
+
+
+def emoji3d_set():
+    global _EMOJI3D
+    if _EMOJI3D is None:
+        import gzip
+        import json
+        _EMOJI3D = json.loads(gzip.decompress((Path(__file__).parent / 'emoji' / 'fluent-3d.json.gz').read_bytes()))
+    return _EMOJI3D
+
+
+def _fetch_emoji3d(jobs):
+    """Download the 3D pictures (256 px PNG, Microsoft Fluent Emoji, MIT) from the pinned commit; GitHub first,
+    then the jsDelivr mirror."""
+    from urllib.parse import quote
+    from urllib.request import Request, urlopen
+    data = emoji3d_set()
+    for name, target in jobs:
+        path = quote(data['paths'][name])
+        last = None
+        for url in (f"https://raw.githubusercontent.com/microsoft/fluentui-emoji/{data['commit']}/{path}",
+                    f"https://cdn.jsdelivr.net/gh/microsoft/fluentui-emoji@{data['commit']}/{path}"):
+            try:
+                with urlopen(Request(url, headers={'User-Agent': 'pptkit'}), timeout=20) as r:
+                    body = r.read()
+                if body[:8] == b'\x89PNG\r\n\x1a\n':
+                    target.write_bytes(body)
+                    break
+                last = 'PNG가 아닌 응답'
+            except OSError as exc:
+                last = exc
+        else:
+            raise RuntimeError(f'3D 이모지 {name}을 내려받지 못했습니다({last}). 인터넷 연결을 확인하거나 --style flat을 쓰세요.')
+
+
+def emoji(words, deck=None, left=0, top=0, size=64, gap=16, across=False, style='flat'):
+    """Without a deck: the candidates for each word. With --deck: the best match of each word as a PNG next to the
+    deck and img tags (alt = the Korean name). flat: rendered from the bundled SVG at 3x the display size;
+    3d: Fluent Emoji 3D, downloaded once per emoji (256 px)."""
+    if style not in ('flat', '3d'):
+        raise ValueError('이모지 스타일은 flat 또는 3d입니다.')
     items = emoji_set()['emoji']
     if deck is None:
         lines = []
@@ -237,11 +276,12 @@ def emoji(words, deck=None, left=0, top=0, size=64, gap=16, across=False):
     for w in words:
         found = emoji_search(w, 1)
         (picks.append((w, found[0])) if found else missing.append(w))
-    jobs = [(name, folder / f'{name}.png') for _, name in picks if not (folder / f'{name}.png').exists()]
+    file = (lambda name: folder / f'{name}-3d.png') if style == '3d' else (lambda name: folder / f'{name}.png')
+    jobs = [(name, file(name)) for _, name in picks if not file(name).exists()]
     if jobs:
-        _render_emoji(list(dict(jobs).items()), int(size * 3))
+        (_fetch_emoji3d if style == '3d' else lambda j: _render_emoji(j, int(size * 3)))(list(dict(jobs).items()))
     for i, (w, name) in enumerate(picks):
-        target = folder / f'{name}.png'
+        target = file(name)
         rel = target.relative_to(deck.parent).as_posix()
         x, y = (left + i * (size + gap), top) if across else (left, top + i * (size + gap))
         alt = items[name]['ko'] or name

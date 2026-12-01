@@ -121,7 +121,7 @@ PPT에서 색을 바꿀 수 있는 벡터 도형이 된다. KPI 카드처럼 아
 설문·신청·자료 주소는 `pptkit html qr https://… --label "설문 참여"`로 QR 코드를 넣는다(벡터 도형, 어두운 배경에서도 흰 판으로 읽힘).
 연동 서비스·기술 스택 로고는 `pptkit html brand 카카오톡 노션`으로 넣는다(사실 표시에만, 고객사 로고는 동의가 있을 때만).
 가상 페르소나·담당자 얼굴은 `pptkit html person 이름 --deck deck.html [--style notionists|lorelei]`로 넣는다(같은 이름은 같은 얼굴, 실제 인물 사진 대용 금지, 노션 스타일 선화는 `--style notionists`).
-교육·행사·사내 안내처럼 친근한 장표의 컬러 이모지는 `pptkit html emoji 축하 --deck deck.html`로 넣는다(보고서에는 선 아이콘).
+교육·행사·사내 안내처럼 친근한 장표의 컬러 이모지는 `pptkit html emoji 축하 --deck deck.html [--style 3d]`로 넣는다(보고서에는 선 아이콘, 3D와 평면은 섞지 않음).
 나라 이름 옆 국기는 `pptkit html flag 미국 중국 --deck deck.html --left .. --top ..`이 복사·출력한다. 국기를 장식으로 늘어놓지 않는다.
 지도는 지역 차이가 주장일 때만 쓰고, 정확한 비교가 주장이면 막대 차트를 쓴다.
 이미지에 제목·데이터 라벨을 함께 굳히지 않는다. 변환을 방해하는 장식은 표현을 단순화한다.

@@ -1155,7 +1155,7 @@ def run(args):
                       args.style,**fixed)
     if action=='emoji':
         from .html_parts import emoji
-        return emoji(args.words,args.deck,args.left,args.top,args.size,args.gap,args.across)
+        return emoji(args.words,args.deck,args.left,args.top,args.size,args.gap,args.across,args.style)
     if action=='flag':
         from .html_parts import flags
         return flags(args.names,args.deck,args.left,args.top,args.size,args.round,args.gap,args.across)

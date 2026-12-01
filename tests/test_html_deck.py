@@ -867,3 +867,24 @@ def test_solid_icons_fill_and_duotone(tmp_path):
     for bad,msg in ((i('calendar','bold',100),'fill 또는 duotone'),(i('no-such-icon','fill',100),'Phosphor')):
         with pytest.raises(ValueError,match=msg):
             html_deck._measure(html(tmp_path,bad))
+
+
+def test_emoji_3d_index_and_download(tmp_path, monkeypatch):
+    import io
+    from pptkit import html_parts
+    data=html_parts.emoji3d_set()
+    assert len(data['commit'])==40 and set(data['paths'])==set(html_parts.emoji_set()['emoji'])
+    assert data['paths']['party-popper']=='assets/Party popper/3D/party_popper_3d.png'
+    seen=[]
+    def fake(req,timeout):
+        seen.append(req.full_url)
+        if 'raw.githubusercontent' in req.full_url: raise OSError('blocked')  # a firewall that only lets the mirror through
+        return io.BytesIO(b'\x89PNG\r\n\x1a\n'+b'0'*10)
+    monkeypatch.setattr('urllib.request.urlopen',fake)
+    deck=tmp_path/'d.html'; deck.write_text('',encoding='utf-8')
+    tag=html_parts.emoji(['축하'],deck,style='3d')
+    assert (tmp_path/'emoji'/'party-popper-3d.png').read_bytes().startswith(b'\x89PNG') and 'party-popper-3d.png' in tag
+    assert 'Party%20popper' in seen[0] and 'cdn.jsdelivr.net' in seen[1]
+    monkeypatch.setattr('urllib.request.urlopen',lambda req,timeout:(_ for _ in ()).throw(OSError('offline')))
+    with pytest.raises(RuntimeError,match='--style flat'):
+        html_parts.emoji(['로켓'],deck,style='3d')

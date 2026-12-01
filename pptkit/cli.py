@@ -300,6 +300,8 @@ def main(argv=None):
     hp.add_argument("--size", type=float, default=64)
     hp.add_argument("--gap", type=float, default=16)
     hp.add_argument("--across", action="store_true")
+    hp.add_argument("--style", choices=["flat", "3d"], default="flat",
+                    help="flat (bundled vector, default) or 3d (Fluent Emoji 3D, downloaded once per emoji)")
     hp = hs.add_parser("brand", help="브랜드 로고(Simple Icons 3,476개): PPT에서 편집되는 벡터 도형 조각")
     hp.add_argument("names", nargs="+", help="카카오톡 노션 python google-cloud ...")
     hp.add_argument("--find", action="store_true", help="list candidates instead of printing snippets")

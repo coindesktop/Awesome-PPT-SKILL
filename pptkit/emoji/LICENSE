@@ -1,2 +1,2 @@
-Fluent Emoji Flat (https://github.com/microsoft/fluentui-emoji): MIT License, Copyright (c) Microsoft Corporation.
+Fluent Emoji Flat and 3D (https://github.com/microsoft/fluentui-emoji): MIT License, Copyright (c) Microsoft Corporation. The 3D pictures are not shipped: fluent-3d.json.gz lists their paths at a pinned commit and pptkit downloads the ones a deck uses.
 Korean names and keywords: Unicode CLDR annotations, Unicode License v3 (https://www.unicode.org/license.txt).

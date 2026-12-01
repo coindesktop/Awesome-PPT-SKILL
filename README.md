@@ -86,7 +86,7 @@ Claude Code에서 "이 CSV로 본부장 보고용 PPT 8장 만들어줘"처럼 �
 | 일정·조직도 | `pptkit html gantt plan.csv` / `pptkit html org team.csv` | CSV로 추진 일정(간트)·추진 체계를 편집형 도형으로, 구분별 색·마일스톤·오늘 선 |
 | 브랜드 로고 | `pptkit html brand 카카오톡 네이버 python` | Simple Icons 3,476개, 한국어 이름 검색, PPT에서는 브랜드 색 벡터 도형(상표는 각 회사 소유) |
 | 사람 일러스트 | `pptkit html person 김민준 이서연 --deck deck.html [--circle] [--face 고민] [--style notionists\|lorelei]` | Open Peeps(CC0) 상반신, 노션 스타일 선화(Notionists·Lorelei, CC0), 이름마다 같은 얼굴, 업무용 차분한 표정 |
-| 컬러 이모지 | `pptkit html emoji 축하 성장 --deck deck.html` | Fluent Emoji Flat 1,586개(MIT), 한국어 검색(CLDR), 쓰는 것만 투명 PNG로 렌더 |
+| 컬러 이모지 | `pptkit html emoji 축하 성장 --deck deck.html [--style 3d]` | Fluent Emoji 1,586개(MIT) 평면·3D, 한국어 검색(CLDR), 쓰는 것만 투명 PNG로(3D는 쓸 때 한 번 내려받기) |
 | 국기 | `pptkit html flag 미국 중국 --deck deck.html` | flag-icons 271개(MIT), 한국어·영어·ISO 이름, 쓰는 국기만 덱에 복사, 원형 가능 |
 | 기기 목업 | `pptkit html device phone\|laptop\|browser --screen shot.png` | 휴대폰·노트북·브라우저 틀을 편집형 도형으로, 화면만 그림(둥근 모서리 자르기) |
 | 숫자 바인딩 | `pptkit pivot ... --emit chart\|table\|cell` / `pptkit html refresh deck.html --data q3.xlsx=q4.xlsx` | 숫자를 옮겨 적지 않음, 다음 분기 자료로 차트·표·문장 숫자 갱신 |
