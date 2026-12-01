@@ -35,3 +35,14 @@ td,th{padding:var(--table-cell-pad);font-size:var(--size-detail);line-height:1.3
 th{font-weight:700;background:var(--panel);font-size:var(--label-size)}
 .num{text-align:right}.highlight td{background:var(--color-mint)}
 @media print{body{background:white}.slide{margin:0;page-break-after:always}}
+/* data-shape: PowerPoint preset shapes (chevron, arrows, diamond ...); --tip is the point depth in px */
+[data-shape]{--tip:24px}
+[data-shape=chevron]{clip-path:polygon(0 0,calc(100% - var(--tip)) 0,100% 50%,calc(100% - var(--tip)) 100%,0 100%,var(--tip) 50%)}
+[data-shape=arrow]{clip-path:polygon(0 0,calc(100% - var(--tip)) 0,100% 50%,calc(100% - var(--tip)) 100%,0 100%)}
+[data-shape=arrow-right]{clip-path:polygon(0 25%,calc(100% - var(--tip)) 25%,calc(100% - var(--tip)) 0,100% 50%,calc(100% - var(--tip)) 100%,calc(100% - var(--tip)) 75%,0 75%)}
+[data-shape=arrow-down]{clip-path:polygon(25% 0,75% 0,75% calc(100% - var(--tip)),100% calc(100% - var(--tip)),50% 100%,0 calc(100% - var(--tip)),25% calc(100% - var(--tip)))}
+[data-shape=diamond]{clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
+[data-shape=triangle]{clip-path:polygon(50% 0,100% 100%,0 100%)}
+[data-shape=trapezoid]{clip-path:polygon(var(--tip) 0,calc(100% - var(--tip)) 0,100% 100%,0 100%)}
+[data-shape=funnel]{clip-path:polygon(0 0,100% 0,calc(100% - var(--tip)) 100%,var(--tip) 100%)}
+[data-shape=hexagon]{clip-path:polygon(var(--tip) 0,calc(100% - var(--tip)) 0,100% 50%,calc(100% - var(--tip)) 100%,var(--tip) 100%,0 50%)}

@@ -23,7 +23,7 @@
 | 표시 | 지원 내용 | 주의 |
 |---|---|---|
 | `data-pptx="text"` | text box. 서체·크기·굵기·색·정렬·줄간격·자간·padding | 내부는 span/b/strong/i/em/u/br만. 블록 단락은 별도 요소 |
-| `data-pptx="shape"` | 단색 면, 실선 테두리, 같은 반경의 둥근 사각형, 원·타원, 바깥 그림자 하나 | 색면·테두리·`box-shadow`는 이 요소에. 자식 글자는 별도 text |
+| `data-pptx="shape"` | 단색 면, 실선 테두리, 같은 반경의 둥근 사각형, 원·타원, 바깥 그림자 하나, `data-shape` 기본 도형(chevron·arrow·arrow-right·arrow-down·diamond·triangle·trapezoid·funnel·hexagon, 뾰족한 깊이는 CSS 변수 `--tip`) | 색면·테두리·`box-shadow`는 이 요소에. 자식 글자는 별도 text |
 | `data-pptx="image"` | 로컬 img 또는 base64 이미지, object-fit:contain/cover/fill | 중앙 크롭을 native crop으로 반영. 다른 object-position은 미지원. 네 모서리가 같은 `border-radius`는 그림을 둥근 사각형으로, `50%`는 원으로 자른다(그림은 그대로). 이미지 속 글자는 편집 불가. `alt`는 대체 텍스트, `alt=""`는 장식 표시 |
 | `data-pptx="table"` | table → native table | `colspan`·`rowspan` 병합 셀 지원. 글자·색·폭·높이·padding·정렬·세로 정렬·테두리 반영 |
 | `data-pptx="icon"` | `<i data-pptx="icon" data-icon="users">` → 곡선이 살아 있는 벡터 도형 하나(Lucide 2,151개) | 크기는 width/height(정사각형으로 가운데 맞춤), 색은 CSS `color`, 선 굵기는 `data-stroke`(기본 2). `pptkit icons 매출`처럼 찾는다. 글 옆 아이콘은 장식으로 표시되고, 혼자 뜻을 전하면 `aria-label`을 쓴다 |
@@ -101,6 +101,21 @@ pptkit html device browser --left 64 --top 190 --size 700 --screen shots/web.png
 화면만 그림이다. 브라우저 창 높이는 스크린숏 비율을 따른다. 견본: `deck.assets/components/devices.html`
 (`assets/ui-dashboard.png`, `ui-mobile.png`은 견본용 가상 서비스 화면이므로 실제 화면으로 바꾼다).
 
+## 실무 도식
+
+```bash
+pptkit html diagram process  "조사|현황과 문제 정의" "설계|대안 비교" "구축|개발과 연동" "확산|전사 적용" --top 230
+pptkit html diagram funnel   "방문|12,000" "회원가입|3,200" "결제|640"          # 단계별·전체 전환율을 계산해 적는다
+pptkit html diagram timeline "2019|창업" "2023|해외 진출|베트남·일본 법인" "2026|1,321억 원"
+pptkit html diagram pyramid  "비전|…" "전략|…" "실행|…"
+pptkit html diagram matrix   "결제 흐름 개선|82|78" "추천 기능|78|30" --x-label "실행 용이성" --y-label "효과" --quadrants "검토,우선 추진,보류,빠른 개선"
+pptkit html diagram cycle    "계획|목표 설정" "실행|과제 추진" "점검|분기 리뷰" "개선|반영"
+```
+
+공통 옵션은 `--left --top --width --height --accent`다. 항목은 `"라벨|설명"`(funnel은 `"라벨|값"`, matrix는 `"이름|가로 0-100|세로 0-100"`).
+안쪽 라벨은 색면 밝기에 따라 흰색이나 진한 색이 된다. 출력은 `data-shape` 도형과 글 상자뿐이라 PowerPoint에서 바로 고친다.
+견본: `deck.assets/components/diagrams.html`.
+
 ## 추진 일정·조직도
 
 ```bash
@@ -110,7 +125,7 @@ pptkit html org team.csv --left 64 --top 178 --width 1152 --height 470 [--accent
 
 - `gantt`: 열 이름은 과제·시작·종료(필수), 담당·구분·마일스톤(선택)이다. 날짜는 2027-03-15, 2027.3.15, 2027-03, 2027년 3월을
   읽는다. 월만 쓰면 시작은 1일, 종료는 말일이다. 기간 길이로 주·월·분기 칸을 고르고, 구분마다 머리줄과 색을 준다.
-  시작=종료이거나 마일스톤 칸이 Y면 점과 날짜로 그린다.
+  시작=종료이거나 마일스톤 칸이 Y면 마름모와 날짜로 그린다.
 - `org`: 이름·상위(필수), 직책(선택). 상위가 빈 칸인 하나가 맨 위, 그 아래가 가로로 놓이는 분과·팀, 그 아래는 세로로 쌓는다.
   상위에 적힌 이름이 목록에 없거나 맨 위가 둘 이상이면 멈춘다.
 - 출력은 도형·글 상자뿐이라 PowerPoint에서 막대 길이·이름을 바로 고칠 수 있다. 일정이 바뀌면 CSV를 고쳐 다시 출력한다.

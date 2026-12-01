@@ -232,6 +232,15 @@ def main(argv=None):
         hp.add_argument(k, type=float, default=v)
     hp.add_argument("--height", type=float, help="warn when the chart is taller than this")
     hp.add_argument("--accent", default="#1F3A68", help="colour of the top box")
+    hp = hs.add_parser("diagram", help="실무 도식: process·funnel·timeline·pyramid·matrix·cycle (항목 \"라벨|설명\")")
+    hp.add_argument("kind", choices=["process", "funnel", "timeline", "pyramid", "matrix", "cycle"])
+    hp.add_argument("items", nargs="+", help='"조사|현황 분석" / funnel "방문|12000" / timeline "2019|창업" / matrix "A|80|70"')
+    for k, v in (("--left", 64), ("--top", 180), ("--width", 1152), ("--height", 440)):
+        hp.add_argument(k, type=float, default=v)
+    hp.add_argument("--accent", default="#1F3A68")
+    hp.add_argument("--x-label", default="")
+    hp.add_argument("--y-label", default="")
+    hp.add_argument("--quadrants", default="", help='matrix: "좌상,우상,좌하,우하"')
     hp = hs.add_parser("refresh", help="data-pivot 바인딩을 새 자료로 다시 계산해 HTML의 차트·표·숫자를 갱신")
     hp.add_argument("input")
     hp.add_argument("--data", action="append", default=[], metavar="OLD=NEW",

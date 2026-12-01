@@ -338,6 +338,30 @@ def schedule_org():
     return slides
 
 
+def diagrams():
+    """pptkit html diagram: six everyday business diagrams on the strategy tokens, all native shapes and text."""
+    from pptkit.html_diagrams import diagram
+    acc='#164F46'
+    specs=[('PROCESS','네 단계로 전사 확산까지 갑니다','process',
+            ['조사|현황과 문제 정의','설계|대안 비교·선정','구축|개발과 연동','확산|전사 적용과 안정화'],dict(top=230)),
+           ('FUNNEL','방문자 100명 중 5명이 결제합니다','funnel',['방문|12,000','회원가입|3,200','체험 시작|1,450','결제|640'],dict(top=176,height=440)),
+           ('TIMELINE','창업 7년, 매출 1,300억 원 기업으로','timeline',
+            ['2019|창업','2021|시리즈 A|투자 50억 원','2023|해외 진출|베트남·일본 법인','2025|매출 1,000억 원','2026|1,321억 원|사상 최대'],dict(top=250)),
+           ('PYRAMID','비전부터 실행까지 한 줄로 연결합니다','pyramid',
+            ['비전|지역 1위 생활 서비스','전략|구독 전환·지역 확장','과제|영업 인력 증원·채널 정비','실행|분기별 성과 점검'],dict(top=176,height=460)),
+           ('MATRIX','효과가 크고 쉬운 과제부터 합니다','matrix',
+            ['결제 흐름 개선|82|78','온보딩 개편|64|58','추천 기능|78|30','전면 재설계|25|80','알림 문구 수정|35|30'],
+            dict(top=170,height=470,x_label='실행 용이성',y_label='효과',quadrants='검토,우선 추진,보류,빠른 개선')),
+           ('CYCLE','계획부터 개선까지 분기마다 돕니다','cycle',['계획|목표·지표 설정','실행|과제 추진','점검|분기 리뷰','개선|다음 분기 반영'],dict(top=160,height=480))]
+    slides=[]
+    for n,(label,title,kind,items,opt) in enumerate(specs,1):
+        c=folio(f'DIAGRAM / {label}',n,f'pptkit html diagram {kind} · 가상 예시')
+        c+=t(title,64,92,1100,'title',tag='h2')
+        c+=diagram(kind,items,accent=acc,**opt)
+        slides.append(slide('strategy',c,f'{kind}: 항목은 "라벨|설명". 모든 요소가 PowerPoint 도형·글 상자다.'))
+    return slides
+
+
 def main():
     compile_tokens()
     modes={'editorial':editorial(),'product':product(),'strategy':strategy()}
@@ -351,6 +375,8 @@ def main():
     (components/'working-artifacts.html').write_text(companion,encoding='utf-8')
     (components/'devices.html').write_text(document('devices',devices()),encoding='utf-8')
     (components/'schedule-org.html').write_text(document('schedule-org',schedule_org()),encoding='utf-8')
+    (components/'diagrams.html').write_text(document('diagrams',diagrams()),encoding='utf-8')
+    print('Diagram examples: 6 slides')
     print('Schedule and organisation examples: 2 slides')
     print('Device mockup examples: 2 slides')
     print('Studio specimens: '+', '.join(f'{key} {len(value)} slides' for key,value in modes.items()))

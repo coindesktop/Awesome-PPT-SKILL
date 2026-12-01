@@ -36,6 +36,7 @@
     if (out.length) {out[0].text = out[0].text.trimStart(); out.at(-1).text = out.at(-1).text.trimEnd();}
     return out;
   };
+  const SHAPES = ['chevron','arrow','arrow-right','arrow-down','diamond','triangle','trapezoid','funnel','hexagon'];
   if (!slides.length) errors.push('section.slide가 없습니다. pptkit html init으로 시작하세요.');
   for (const [index, slide] of slides.entries()) {
     const prefix = `S${index + 1}`;
@@ -65,7 +66,7 @@
       for (const [key, value] of Object.entries({transform:s.transform, filter:s.filter,
         backdropFilter:s.backdropFilter, boxShadow:el.dataset.pptx === 'shape' ? 'none' : s.boxShadow, textShadow:s.textShadow,
         backgroundImage:el === slide && slide.dataset.layout ? 'none' : s.backgroundImage,  // layout picture: preview only
-        clipPath:s.clipPath, maskImage:s.maskImage})) {
+        clipPath:SHAPES.includes(el.dataset.shape) ? 'none' : s.clipPath, maskImage:s.maskImage})) {
         if (value && value !== 'none') errors.push(`${label}: ${key}은 편집형 변환 v1에서 지원하지 않습니다.`);
       }
       if (s.opacity !== '1' || s.mixBlendMode !== 'normal' || s.zIndex !== 'auto')
@@ -137,7 +138,10 @@
             errors.push(`${label}: 그림자는 바깥쪽 box-shadow 하나만 지원합니다(inset·spread·여러 겹 제외).`);
           else shadow = {color: cssColor(m[1]), x: parseFloat(m[2]), y: parseFloat(m[3]), blur: parseFloat(m[4])};
         }
+        if (el.dataset.shape && !SHAPES.includes(el.dataset.shape))
+          errors.push(`${label}: data-shape는 ${SHAPES.join(', ')} 중 하나입니다.`);
         entries.push({kind,name,box,fill:cssColor(s.backgroundColor),sides,shadow,
+          preset:SHAPES.includes(el.dataset.shape) ? el.dataset.shape : null, tip:parseFloat(s.getPropertyValue('--tip')) || 24,
           ellipse:radii[0].includes('%') && radius >= 50,
           radius:radii[0].includes('%') ? Math.min(box.w,box.h)*radius/100 : radius});
       } else if (kind === 'image') {

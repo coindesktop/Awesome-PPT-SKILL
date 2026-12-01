@@ -53,6 +53,8 @@ def _measure(source, previews=None):
             page.route('https://**/*', lambda route: route.abort())
             page.goto(source.as_uri(), wait_until="load")
             page.evaluate("async () => { await document.fonts.ready; if(window.pptkitReady) await window.pptkitReady; await Promise.all([...document.images].map(i => i.decode().catch(() => {}))); }")
+            if page.evaluate("() => !!document.querySelector('[data-shape]')"):  # preset shapes look the same without system.css
+                page.add_style_tag(content=SHAPES_CSS)
             _draw_icons(page)  # decks that did not load icons.js still preview their icons
             _draw_maps(page)
             result = page.evaluate((HERE / "extract.js").read_text(encoding="utf-8"))
@@ -368,10 +370,32 @@ def _unstyle(shape):
     return shape
 
 
+SHAPES_CSS = (HERE / 'system' / 'system.css').read_text(encoding='utf-8').split('/* data-shape:', 1)[-1].split('*/', 1)[-1]
+PRESETS = {'chevron': MSO_SHAPE.CHEVRON, 'arrow': MSO_SHAPE.PENTAGON, 'arrow-right': MSO_SHAPE.RIGHT_ARROW,
+           'arrow-down': MSO_SHAPE.DOWN_ARROW, 'diamond': MSO_SHAPE.DIAMOND, 'triangle': MSO_SHAPE.ISOSCELES_TRIANGLE,
+           'trapezoid': MSO_SHAPE.TRAPEZOID, 'funnel': MSO_SHAPE.TRAPEZOID, 'hexagon': MSO_SHAPE.HEXAGON}
+
+
+def _preset(shape, entry):
+    """Match the CSS clip-path: --tip px of point depth becomes the preset's adjustment (a share of the short side)."""
+    box, kind = entry['box'], entry['preset']
+    tip = min(1.0, entry.get('tip', 24) / max(1, min(box['w'], box['h'])))
+    adj = shape.adjustments
+    if kind in ('chevron', 'arrow', 'trapezoid', 'funnel', 'hexagon'):  # hexagon keeps vf 115470: edges on the box
+        adj[0] = tip
+    elif kind in ('arrow-right', 'arrow-down'):
+        adj[0], adj[1] = 0.5, tip
+    if kind == 'funnel':  # the preset is wide at the bottom; a funnel is wide at the top
+        shape._element.spPr.get_or_add_xfrm().set('flipV', '1')
+
+
 def _shape(slide, entry):
     box = entry['box']
-    kind = MSO_SHAPE.OVAL if entry['ellipse'] else MSO_SHAPE.ROUNDED_RECTANGLE if entry['radius'] else MSO_SHAPE.RECTANGLE
+    kind = (PRESETS[entry['preset']] if entry.get('preset') else MSO_SHAPE.OVAL if entry['ellipse']
+            else MSO_SHAPE.ROUNDED_RECTANGLE if entry['radius'] else MSO_SHAPE.RECTANGLE)
     shape = _unstyle(slide.shapes.add_shape(kind, *_geometry(box)))
+    if entry.get('preset'):
+        _preset(shape, entry)
     shape.name = entry['name']
     shape.shadow.inherit = False
     _fill(shape.fill, entry['fill'])
@@ -894,6 +918,10 @@ def run(args):
     if action=='flag':
         from .html_parts import flags
         return flags(args.names,args.deck,args.left,args.top,args.size,args.round,args.gap,args.across)
+    if action=='diagram':
+        from .html_diagrams import diagram
+        extra=dict(x_label=args.x_label,y_label=args.y_label,quadrants=args.quadrants) if args.kind=='matrix' else {}
+        return diagram(args.kind,args.items,args.left,args.top,args.width,args.height,args.accent,**extra)
     if action in ('gantt','org'):
         from . import data, html_diagrams
         df=data.load(args.input)

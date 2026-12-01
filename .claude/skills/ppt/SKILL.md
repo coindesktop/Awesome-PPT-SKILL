@@ -104,6 +104,8 @@ HTML/CSS와 로컬 에셋을 직접 작성할 수 있다.
 본문·기본 도형·관계도는 편집 가능한 요소로 유지한다. 사진·일러스트·화면은 이미지로 넣는다.
 아이콘은 이미지 대신 `<i data-pptx="icon" data-icon="이름">`을 쓴다. 이름은 `pptkit icons 매출`처럼 한국어로도 찾는다.
 PPT에서 색을 바꿀 수 있는 벡터 도형이 된다. 장식으로 모든 제목에 붙이지 말고, 항목을 구별하거나 개념을 빨리 읽히게 할 때만 쓴다.
+단계·깔때기·연혁·피라미드·2×2 매트릭스·순환도는 `pptkit html diagram <종류> "라벨|설명" ...`이 출력한 조각을 쓴다.
+화살표·마름모가 필요하면 shape에 `data-shape="chevron"`처럼 기본 도형을 지정한다.
 추진 일정과 추진 체계(조직도)는 손으로 배치하지 말고 `pptkit html gantt 일정.csv`, `pptkit html org 조직.csv`가 출력한 조각을 쓴다.
 앱·웹 화면은 `pptkit html device phone|laptop|browser --screen 스크린숏`이 출력한 기기 틀 조각에 담는다.
 견본 화면(`ui-dashboard.png`, `ui-mobile.png`)은 가상 서비스이므로 실제 화면으로 바꾼다.

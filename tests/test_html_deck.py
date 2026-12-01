@@ -563,7 +563,23 @@ def test_flags_resolve_copy_and_build(tmp_path):
     assert pics[-1]._element.spPr.find('{http://schemas.openxmlformats.org/drawingml/2006/main}prstGeom').get('prst')=='ellipse'
 
 
-@pytest.mark.parametrize('page',['devices','schedule-org','working-artifacts'])
+@pytest.mark.parametrize('page',['devices','schedule-org','working-artifacts','diagrams'])
 def test_component_pages_pass_the_contract(page):
     data=html_deck._measure(html_deck.HERE/'system'/'components'/f'{page}.html')
     assert data['slides'] and not html_deck.contrast_notes(data) and not html_deck.overlap_notes(data)
+
+
+def test_preset_shapes_match_their_css(tmp_path):
+    body=''.join(f'<div data-pptx="shape" data-shape="{k}" style="position:absolute;left:{40+i*130}px;top:40px;width:120px;'
+                 f'height:80px;background:#1F3A68;--tip:20px"></div>' for i,k in enumerate(['chevron','arrow','arrow-right','diamond','funnel','hexagon']))
+    data=html_deck._measure(html(tmp_path,body))  # no system.css on this page: the shape rules are injected
+    assert [e['preset'] for e in data['slides'][0]['entries']]==['chevron','arrow','arrow-right','diamond','funnel','hexagon']
+    out=tmp_path/'s.pptx'
+    html_deck._assemble(data,out)
+    shapes=list(Presentation(out).slides[0].shapes)
+    geoms=[s._element.spPr.find('{http://schemas.openxmlformats.org/drawingml/2006/main}prstGeom').get('prst') for s in shapes]
+    assert geoms==['chevron','homePlate','rightArrow','diamond','trapezoid','hexagon']
+    assert round(shapes[0].adjustments[0],2)==0.25 and shapes[4]._element.spPr.xfrm.get('flipV')=='1'
+    bad=html(tmp_path,'<div data-pptx="shape" data-shape="star" style="position:absolute;width:20px;height:20px;background:#000"></div>')
+    with pytest.raises(ValueError,match='data-shape는'):
+        html_deck._measure(bad)

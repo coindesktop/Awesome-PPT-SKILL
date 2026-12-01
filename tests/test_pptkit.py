@@ -641,6 +641,26 @@ def test_gantt_and_org_generators():
             assert msg in str(exc)
 
 
+
+def test_diagram_generators():
+    from pptkit import html_diagrams as hd
+    p = hd.diagram("process", ["조사|현황", "설계|대안", "구축|개발"])
+    assert p.count('data-shape="arrow"') == 1 and p.count('data-shape="chevron"') == 2 and ">현황<" in p
+    f = hd.diagram("funnel", ["방문|12,000", "가입|3,000", "결제|600"])
+    assert "전환 25.0%" in f and "전환 20.0%" in f and "전체 5.0%" in f and f.count('data-shape="funnel"') == 3
+    m = hd.diagram("matrix", ["A|80|70", "B|20|30"], quadrants="검토,우선,보류,개선", x_label="쉬움", y_label="효과")
+    assert ">우선<" in m and "쉬움 →" in m
+    assert hd.diagram("pyramid", ["비전", "전략", "실행"]).count('data-shape="trapezoid"') == 2
+    assert hd.diagram("cycle", ["계획", "실행", "점검"]).count(">2<") == 1
+    assert hd.diagram("timeline", ["2019|창업", "2026|상장"]).count("border-radius") >= 2
+    assert hd._ink("#1F3A68") == "#FFFFFF" and hd._ink("#E8EEF6") == "#1B2430"
+    try:
+        hd.diagram("venn", ["a"])
+        raise AssertionError("venn")
+    except ValueError:
+        pass
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
