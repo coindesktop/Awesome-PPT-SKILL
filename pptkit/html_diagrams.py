@@ -81,7 +81,8 @@ def _units(first, last, unit):
     return out
 
 
-def gantt(df, left=64, top=150, width=1152, height=None, unit=None, start=None, end=None, today=None, accent=None):
+def gantt(df, left=64, top=150, width=1152, height=None, unit=None, start=None, end=None, today=None, accent=None,
+          holidays=False):
     t, s, e = _col(df, 'task'), _col(df, 'start'), _col(df, 'end')
     o, g, ms = _col(df, 'owner', False), _col(df, 'group', False), _col(df, 'milestone', False)
     rows = []
@@ -116,13 +117,16 @@ def gantt(df, left=64, top=150, width=1152, height=None, unit=None, start=None, 
     x_of = lambda d: tx + (d - t0).days / days * tw
     out = [f'<!-- gantt {len(rows)} tasks, {unit}, {t0:%Y-%m-%d}..{t1:%Y-%m-%d} -->']
     # header: years over months (or months for weeks), unit labels, rule
-    years = {}
-    for a, b, _ in cols:
-        years.setdefault(a.year if unit != 'week' else (a.year, a.month), []).append((a, b))
-    for key, spans in years.items():
-        x0, x1 = x_of(spans[0][0]), x_of(spans[-1][1] + timedelta(days=1))
-        label = f'{key}년' if unit != 'week' else f'{key[0]}.{key[1]}'
-        out.append(_text(x0 + 4, top, x1 - x0 - 4, 18, label, 12, '#5B6570', True))
+    # top row: years over months, or months over weeks, cut at the real calendar boundaries
+    d, spans = t0, []
+    while d <= t1:
+        nxt = date(d.year + 1, 1, 1) if unit != 'week' else date(d.year + (d.month == 12), d.month % 12 + 1, 1)
+        spans.append((d, min(nxt, t1 + timedelta(days=1)), f'{d.year}년' if unit != 'week' else f'{d.year}.{d.month}'))
+        d = nxt
+    for a, b, label in spans:
+        x0, x1 = x_of(a), x_of(b)
+        if x1 - x0 >= 44:  # a sliver (the days of the previous month in the first week) gets no label
+            out.append(_text(x0 + 4, top, x1 - x0 - 4, 18, label, 12, '#5B6570', True))
     for a, b, label in cols:
         x0, x1 = x_of(a), x_of(b + timedelta(days=1))
         out.append(_text(x0, top + 20, x1 - x0, 22, label, 13 if (x1 - x0) > 34 else 11, '#1B2430', False, 'center'))
@@ -132,6 +136,16 @@ def gantt(df, left=64, top=150, width=1152, height=None, unit=None, start=None, 
     body_top = top + head
     body_h = row_h * lines
     out.append(_box(left, body_top - 1, width, 2, '#1B2430'))
+    if holidays:  # 공휴일 (and weekends in a weekly view) as pale bands behind the bars
+        hol = kr_holidays()
+        d = t0
+        while d <= t1:
+            if d in hol or (unit == 'week' and d.weekday() >= 5):
+                out.append(_box(x_of(d), body_top + 1, max(1.5, tw / days), body_h, '#FBE3E0' if d in hol else '#F1F3F6'))
+            d += timedelta(days=1)
+        names = sorted({hol[d][0] for d in hol if t0 <= d <= t1 and '대체' not in hol[d][0]})
+        if names:
+            out.append(f'<!-- 공휴일 음영: {", ".join(names[:12])} -->')
     for a, b, _ in cols[1:]:  # unit gridlines
         out.append(_box(x_of(a), body_top + 1, 1, body_h, '#E3E7EC'))
     y = body_top + 1
@@ -147,7 +161,9 @@ def gantt(df, left=64, top=150, width=1152, height=None, unit=None, start=None, 
         if has_owner:
             out.append(_text(left + label_w, y, owner_w - 6, row_h, r['owner'], size - 2, '#5B6570'))
         c = colour.get(r['group'], accent or PALETTE[0])
-        if r['mark']:
+        if r['mark'] and not t0 <= r['a'] <= t1:
+            pass  # a milestone outside the shown period
+        elif r['mark']:
             d = row_h * 0.42
             cx = x_of(r['a']) + tw / days / 2
             out.append(_shape(cx - d / 2 - 1, y + (row_h - d) / 2 - 1, d + 2, d + 2, c, 'diamond'))  # milestone
@@ -156,8 +172,8 @@ def gantt(df, left=64, top=150, width=1152, height=None, unit=None, start=None, 
                 out.append(_text(cx + d / 2 + 4, y, 48, row_h, label, size - 3, '#5B6570'))
             else:  # no room at the right edge: the date goes left of the dot
                 out.append(_text(cx - d / 2 - 52, y, 48, row_h, label, size - 3, '#5B6570', False, 'right'))
-        else:
-            x0, x1 = x_of(r['a']), x_of(r['b'] + timedelta(days=1))
+        elif r['b'] >= t0 and r['a'] <= t1:  # bars are clipped to the shown period (--start/--end)
+            x0, x1 = x_of(max(r['a'], t0)), x_of(min(r['b'], t1) + timedelta(days=1))
             bh = row_h * 0.48
             out.append(_box(x0, y + (row_h - bh) / 2, max(x1 - x0, 4), bh, c, bh / 2 if x1 - x0 > bh else 2))
         out.append(_box(left, y + row_h - 1, width, 1, '#EEF1F4'))
@@ -448,3 +464,103 @@ def diagram(kind, items, left=64, top=180, width=1152, height=440, accent='#1F3A
     if kind == 'matrix':
         return matrix(items, left, top, width, height, accent, **extra)
     return KINDS[kind](items, left, top, width, height, accent)
+
+
+# ---------- Korean public holidays, monthly calendar ----------
+
+_HOLIDAYS = None
+
+
+def kr_holidays():
+    """{date: (name, kind)} for 2024-2035; kind 'election' or 'temporary' marks days that may still change."""
+    global _HOLIDAYS
+    if _HOLIDAYS is None:
+        import json
+        from pathlib import Path
+        raw = json.loads((Path(__file__).parent / 'kr_holidays.json').read_text(encoding='utf-8'))['days']
+        _HOLIDAYS = {date.fromisoformat(k): tuple(v) for k, v in raw.items()}
+    return _HOLIDAYS
+
+
+def _event(text, year, month):
+    """'3.15|착수 보고', '3.22-3.26|교육 주간', '2027-03-15|…' -> (start, end, label)."""
+    when, _, label = str(text).partition('|')
+    a, _, b = when.partition('~') if '~' in when else when.partition('-') if re.fullmatch(r'\d{1,2}\.\d{1,2}-\d{1,2}(\.\d{1,2})?', when.strip()) else (when, '', '')
+    def day(s, ref=None):
+        s = s.strip()
+        if re.fullmatch(r'\d{4}[-.]\d{1,2}[-.]\d{1,2}', s):
+            return _date(s)
+        parts = [int(p) for p in re.split(r'[./]', s) if p]
+        if len(parts) == 1:
+            return date(year, ref.month if ref else month, parts[0])
+        return date(year, parts[0], parts[1])
+    start = day(a)
+    end = day(b, start) if b else start
+    return start, end, label.strip()
+
+
+def calendar(month, events=(), left=64, top=170, width=1152, height=480, accent='#1F3A68', today=None):
+    import calendar as cal
+    y, m = (int(v) for v in re.split(r'[-.년\s]+', str(month).strip().rstrip('월'))[:2])
+    hol = kr_holidays()
+    first, ndays = date(y, m, 1), cal.monthrange(y, m)[1]
+    offset = (first.weekday() + 1) % 7  # Sunday first, as Korean wall calendars
+    weeks = math.ceil((offset + ndays) / 7)
+    head = 34
+    cw, ch = width / 7, (height - head) / weeks
+    red, blue, ink = '#C0392B', '#2F5FB0', '#1B2430'
+    now = date.fromisoformat(today) if today else date.today()
+    out = [f'<!-- calendar {y}-{m:02d}: {weeks} weeks, {len(events)} events -->']
+    for i, name in enumerate('일월화수목금토'):
+        out.append(_text(left + i * cw, top, cw, head, name, 15, red if i == 0 else blue if i == 6 else '#5B6570', True, 'center'))
+    out.append(_box(left, top + head - 1, width, 2, ink))
+    for w in range(1, weeks + 1):
+        out.append(_box(left, top + head + w * ch - 1, width, 1, '#DDE2E8'))
+    for d in range(1, ndays + 1):
+        day = date(y, m, d)
+        k = offset + d - 1
+        x, yy = left + (k % 7) * cw, top + head + (k // 7) * ch
+        h = hol.get(day)
+        colour = red if (k % 7 == 0 or h) else blue if k % 7 == 6 else ink
+        if day == now:
+            out.append(_box(x + 6, yy + 6, 30, 28, accent, 14))
+            colour = '#FFFFFF'
+        out.append(_text(x + 6, yy + 6, 30, 28, d, 16, colour, True, 'center'))
+        if h:
+            label = h[0] + (' (예정)' if h[1] in ('election', 'temporary') and day > now else '')
+            out.append(_text(x + 40, yy + 9, cw - 46, 22, label, 11, red, False, 'left'))
+    # events: bars per week row, stacked in lanes so they never overlap; rows with more lanes get thinner bars
+    parsed = []
+    for n, raw in enumerate(events):
+        start, end, label = _event(raw, y, m)
+        start, end = max(start, first), min(end, date(y, m, ndays))
+        if start <= end:
+            parsed.append((start, end, label, n))
+    parsed.sort(key=lambda e: (e[0], -(e[1] - e[0]).days))  # long events take the upper lanes
+    lanes, segs = {}, []
+    for start, end, label, n in parsed:
+        k0, k1 = offset + start.day - 1, offset + end.day - 1
+        for row in range(k0 // 7, k1 // 7 + 1):
+            c0, c1 = max(k0, row * 7) % 7, min(k1, row * 7 + 6) % 7
+            lane = 0
+            while any(lanes.get((row, c, lane)) for c in range(c0, c1 + 1)):
+                lane += 1
+            for c in range(c0, c1 + 1):
+                lanes[(row, c, lane)] = True
+            segs.append((row, c0, c1, lane, label, n))
+    depth = {}
+    for row, _, _, lane, _, _ in segs:
+        depth[row] = max(depth.get(row, 0), lane + 1)
+    tints = _tints(max(len(events), 1), accent, 0.55)
+    for row, c0, c1, lane, label, n in segs:
+        room = ch - 42
+        bh = max(14, min(22, (room - 3 * (depth[row] - 1)) / depth[row]))
+        by = top + head + row * ch + 38 + lane * (bh + 3)
+        if by + bh > top + head + (row + 1) * ch - 1:
+            out.append(f'<!-- {label}: 칸이 좁아 일부를 넣지 못함(--height를 늘리세요) -->')
+            continue
+        fill = tints[n % len(tints)]
+        bx = left + c0 * cw + 4
+        out.append(_box(bx, by, (c1 - c0 + 1) * cw - 8, bh, fill, 4))
+        out.append(_text(bx + 6, by, (c1 - c0 + 1) * cw - 20, bh, label, 12 if bh >= 18 else 10, _ink(fill), True))
+    return '\n'.join(out)

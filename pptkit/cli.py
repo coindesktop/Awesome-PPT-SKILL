@@ -226,6 +226,14 @@ def main(argv=None):
     hp.add_argument("--end", help="last month shown")
     hp.add_argument("--today", help="draw a today line at this date")
     hp.add_argument("--accent", help="colour of the first group / all bars")
+    hp.add_argument("--holidays", action="store_true", help="shade Korean public holidays (and weekends in weekly view)")
+    hp = hs.add_parser("calendar", help="월간 일정표: 공휴일(2024-2035)·일정 막대가 든 달력 조각")
+    hp.add_argument("month", help="2027-03")
+    hp.add_argument("events", nargs="*", help='"3.15|착수 보고" "3.22-3.26|교육 주간"')
+    for k, v in (("--left", 64), ("--top", 170), ("--width", 1152), ("--height", 480)):
+        hp.add_argument(k, type=float, default=v)
+    hp.add_argument("--accent", default="#1F3A68")
+    hp.add_argument("--today", help="highlight this date (default: today)")
     hp = hs.add_parser("org", help="조직도·추진 체계: CSV(이름[·직책]·상위) -> 편집형 조직도 조각")
     hp.add_argument("input")
     for k, v in (("--left", 64), ("--top", 150), ("--width", 1152)):

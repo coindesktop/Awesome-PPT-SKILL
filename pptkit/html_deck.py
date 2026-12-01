@@ -951,6 +951,9 @@ def run(args):
     if action=='flag':
         from .html_parts import flags
         return flags(args.names,args.deck,args.left,args.top,args.size,args.round,args.gap,args.across)
+    if action=='calendar':
+        from .html_diagrams import calendar
+        return calendar(args.month,args.events,args.left,args.top,args.width,args.height,args.accent,args.today)
     if action=='diagram':
         from .html_diagrams import diagram
         extra=dict(x_label=args.x_label,y_label=args.y_label,quadrants=args.quadrants) if args.kind=='matrix' else {}
@@ -959,7 +962,8 @@ def run(args):
         from . import data, html_diagrams
         df=data.load(args.input)
         if action=='gantt':
-            return html_diagrams.gantt(df,args.left,args.top,args.width,args.height,args.unit,args.start,args.end,args.today,args.accent)
+            return html_diagrams.gantt(df,args.left,args.top,args.width,args.height,args.unit,args.start,args.end,args.today,
+                                       args.accent,args.holidays)
         return html_diagrams.org(df,args.left,args.top,args.width,args.height,args.accent)
     if action=='refresh':
         from .html_bind import refresh

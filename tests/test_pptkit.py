@@ -661,6 +661,25 @@ def test_diagram_generators():
         pass
 
 
+
+def test_korean_holidays_calendar_and_gantt_shading():
+    import pandas as pd
+    from datetime import date
+    from pptkit import html_diagrams as hd
+    hol = hd.kr_holidays()
+    assert hol[date(2026, 9, 25)][0] == "추석" and hol[date(2025, 6, 3)][1] == "election"
+    assert hol[date(2027, 2, 9)][0] == "설날 대체 휴일" and min(hol).year == 2024 and max(hol).year == 2035
+    cal = hd.calendar("2026-09", ["9.14-9.18|교육 주간", "9.22|중간 점검", "9.21-9.30|시범 운영"], today="2026-09-10")
+    assert ">추석<" in cal and ">교육 주간<" in cal and cal.count(">시범 운영<") == 2  # split across two week rows
+    assert hd._event("9.14-9.18|교육", 2026, 9)[:2] == (date(2026, 9, 14), date(2026, 9, 18))
+    assert hd._event("2026-10-05|보고", 2026, 9)[0] == date(2026, 10, 5)
+    future = hd.calendar("2030-03", today="2026-12-01")
+    assert "대통령 선거일 (예정)" in future
+    plan = pd.DataFrame([["설계", "2027-01-04", "2027-02-26"], ["개발", "2027-03", "2027-07"]], columns=["과제", "시작", "종료"])
+    g = hd.gantt(plan, start="2027-01", end="2027-03", unit="week", holidays=True)
+    assert "#FBE3E0" in g and "설날" in g and "2026.12" not in g  # holiday bands; no label for the sliver of December
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
