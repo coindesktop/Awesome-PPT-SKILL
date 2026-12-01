@@ -1,0 +1,36 @@
+# 부품 고르기
+
+장표에 필요한 것이 생기면 이 표에서 부품을 고른다. 손으로 좌표를 잡아 그리지 말고 명령이 출력한 조각을 HTML에 붙인다.
+조각은 모두 PowerPoint에서 편집되는 도형·글·차트·그림이 된다. 옵션과 세부 규칙은 [HTML 변환 규칙](html-contract.md)에 있다.
+
+| 필요한 것 | 쓰는 것 | 지킬 것 |
+|---|---|---|
+| 항목을 구별하는 기호 | `<i data-pptx="icon" data-icon="users">` (선, Lucide). 이름은 `pptkit icons 매출` | 장식으로 모든 제목에 붙이지 않는다 |
+| KPI 카드처럼 면으로 보이는 기호 | 같은 태그에 `data-weight="duotone"`·`"fill"` (Phosphor). `pptkit icons 원화 --weight fill` | 한 장 안에서 선과 면을 섞지 않는다 |
+| 단계·깔때기·연혁·피라미드·2×2·순환 | `pptkit html diagram <종류> "라벨\|설명" ...` | 화살표·마름모 하나는 shape에 `data-shape="chevron"` 등 |
+| 10명 중 7명·하비 볼·평점·달성률 | `pptkit html infographic pictogram\|harvey\|rating\|progress` | |
+| 업무 절차·결재 흐름 | `pptkit html flow 절차.csv` (단계·담당·다음·종류) | 화살표는 상자에 붙어 PowerPoint에서 옮겨도 이어진다 |
+| 직접 그린 도형 사이의 화살표 | `<div data-pptx="connector" data-from="a" data-to="b">` | 사각형·둥근 사각형·마름모에만 붙는다 |
+| 추진 일정·추진 체계 | `pptkit html gantt 일정.csv [--holidays]`, `pptkit html org 조직.csv` | |
+| 월간 일정 | `pptkit html calendar 2026-09 "9.14-9.18\|교육 주간"` | 공휴일이 표시된다 |
+| 앱·웹 화면 | `pptkit html device phone\|laptop\|browser --screen 스크린숏` | 견본 화면(`ui-dashboard.png`, `ui-mobile.png`)은 가상 서비스이므로 바꾼다 |
+| 시도·자치구·나라별 수치 | `pivot --rows 지역 ... --emit map` (`data-pptx="map"`) | 지역 차이가 주장일 때만. 정확한 비교가 주장이면 막대 차트 |
+| 지점·공장·해외 법인 | 같은 명령이 도시 단위면 지점 지도(버블) | 목록에 없는 곳은 위경도를 준다 |
+| 숫자·문장 하나 짚기 | `pptkit html mark circle\|underline\|highlight\|arrow\|box\|check\|cross` | 한 장에 한두 개. 형광펜은 글보다 앞(DOM 위쪽)에 |
+| 직접 그린 곡선·장식 | `<i data-pptx="vector"><svg viewBox><path/></svg></i>` | svg 안에는 path만 |
+| 설문·신청·자료 주소 | `pptkit html qr https://… --label "설문 참여"` | 흰 판이 있어 어두운 배경에서도 읽힌다 |
+| 연동 서비스·기술 스택 로고 | `pptkit html brand 카카오톡 노션` | 사실 표시에만. 고객사 로고는 동의가 있을 때만 |
+| 가상 페르소나·담당자 얼굴 | `pptkit html person 이름 --deck deck.html [--style notionists\|lorelei]` | 같은 이름은 같은 얼굴. 실제 인물 사진 대용 금지 |
+| 친근한 장표의 컬러 이모지 | `pptkit html emoji 축하 --deck deck.html [--style 3d]` | 교육·행사·사내 안내에만. 보고서에는 선 아이콘. 3D와 평면을 섞지 않는다 |
+| 나라 이름 옆 국기 | `pptkit html flag 미국 중국 --deck deck.html` | 장식으로 늘어놓지 않는다 |
+
+이미지에 제목·데이터 라벨을 함께 굳히지 않는다. 변환을 방해하는 장식은 표현을 단순화한다.
+
+## 숫자와 자료
+
+- 회사 엑셀(제목 줄, 병합 머리글, 소계, 각주, △ 음수)도 `pptkit data`가 정리하고 `정리:` 줄로 무엇을 뺐는지 알려 준다.
+- 다른 시트는 `파일.xlsx#시트명`, 단위 변환은 `pivot --unit "억 원"`으로 한다. 직접 나누지 않는다.
+- 차트·표·문장 속 핵심 숫자는 옮겨 적지 말고 `pivot ... --emit chart|table|cell`이 출력한 조각을 붙인다. 조각에는 만든 명령이
+  `data-pivot`으로 남는다. 다음 달·분기 자료가 오면 `pptkit html refresh deck.html --data 이전.xlsx=새.xlsx`로 값을 갱신하고,
+  `문장 확인` 줄(부호가 바뀐 숫자, 이전 값이 남은 문장)을 고쳐 쓴 뒤 다시 빌드한다.
+- 금액과 비율을 한 장에 보이려면 `"type":"combo"`(막대 + `"as":"line"`, `"axis":"right"`)를 쓴다.

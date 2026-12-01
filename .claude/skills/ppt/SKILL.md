@@ -34,6 +34,8 @@ pptkit html setup
 pptkit install-skill
 ```
 
+새 PC에서는 한 번 `pptkit html fonts --install`과 `pptkit html selftest`로 서체와 PowerPoint 변환 결과를 확인한다.
+
 개발 중에는 저장소에서 `uv pip install -e ".[html]"`로 설치한다. Chromium은 `html setup`이 준비한다.
 PPT 렌더에는 Windows PowerPoint 또는 LibreOffice가 필요하다.
 의존성이 없으면 설치 방법과 가능한 검수 범위를 알린다. 전체 장표 이미지로 우회하지 않는다.
@@ -92,45 +94,16 @@ pptkit html init deck.html --design editorial
 견본의 타이포 비율·여백·대비는 기준으로 삼고 장수·순서는 내용에 맞춰 구성한다.
 `deck.assets/components/working-artifacts.html`에는 안내지·기록지, 교육 검토지, 실행 조건표의 편집형 예제 3장이 있다.
 필요한 장표의 구조를 가져오고 내용·색·서체는 현재 덱에 맞춘다. 모든 덱에 사용물을 억지로 만들지는 않는다.
-브라우저용 Pretendard 서체가 포함된다. PPT를 여는 PC에는 같은 서체를 설치해야 한다(`pptkit html fonts deck.pptx`로 확인, `--install`로 설치. build가 이 PC에 없는 서체를 경고한다).
-회사 PPT 템플릿을 써야 하면 먼저 `pptkit html template corp.pptx`를 실행한다. 자주 쓰면
-`pptkit profile set template=<경로>`로 저장해 두고, 프로필 보고에 `TEMPLATE` 줄이 보이면 그 템플릿을 쓴다. 레이아웃 이름, 테마 색·서체,
-로고·띠처럼 비워 둘 영역, 레이아웃별 PNG가 나온다. 테마 색·서체를 CSS 변수로 옮기고, 각 장표에
-`data-layout="표지"`처럼 레이아웃을 지정한다. 레이아웃 PNG는 `section`의 배경 그림으로 넣어 미리보기에서만 쓴다.
+PPT를 여는 PC에는 덱과 같은 Pretendard가 있어야 한다. `build`가 이 PC에 없는 서체를 경고하면 `pptkit html fonts --install`.
+회사 PPT 템플릿을 써야 하면 [회사 템플릿](references/templates.md)을 따른다.
 각 `section.slide`는 1280×720px 고정 크기다. 공통 색·서체는 CSS 변수로 관리하고,
 [HTML 변환 규칙](references/html-contract.md)에 맞춰 `data-pptx`를 표시한다.
-HTML/CSS와 로컬 에셋을 직접 작성할 수 있다.
 
 본문·기본 도형·관계도는 편집 가능한 요소로 유지한다. 사진·일러스트·화면은 이미지로 넣는다.
-아이콘은 이미지 대신 `<i data-pptx="icon" data-icon="이름">`을 쓴다. 이름은 `pptkit icons 매출`처럼 한국어로도 찾는다.
-PPT에서 색을 바꿀 수 있는 벡터 도형이 된다. KPI 카드처럼 아이콘이 면으로 보여야 하면 `data-weight="duotone"`이나 `"fill"`(Phosphor)을 쓴다. 한 장 안에서는 선과 면을 섞지 않는다. 장식으로 모든 제목에 붙이지 말고, 항목을 구별하거나 개념을 빨리 읽히게 할 때만 쓴다.
-단계·깔때기·연혁·피라미드·2×2 매트릭스·순환도는 `pptkit html diagram <종류> "라벨|설명" ...`이 출력한 조각을 쓴다.
-화살표·마름모가 필요하면 shape에 `data-shape="chevron"`처럼 기본 도형을 지정한다.
-비율(10명 중 7명)·충족도 비교(하비 볼)·평점·달성률은 `pptkit html infographic pictogram|harvey|rating|progress`를 쓴다.
-월간 일정은 `pptkit html calendar 2026-09 "9.14-9.18|교육 주간"`(공휴일 표시), 주 단위 일정은 `gantt --holidays`로 공휴일을 보인다.
-업무 절차·결재 흐름은 `pptkit html flow 절차.csv`(단계·담당·다음·종류)를 쓴다. 상자에 붙은 화살표라 PowerPoint에서 옮겨도 이어진다.
-직접 그린 도형끼리 화살표가 필요하면 `<div data-pptx="connector" data-from="a" data-to="b">`를 쓴다.
-추진 일정과 추진 체계(조직도)는 손으로 배치하지 말고 `pptkit html gantt 일정.csv`, `pptkit html org 조직.csv`가 출력한 조각을 쓴다.
-앱·웹 화면은 `pptkit html device phone|laptop|browser --screen 스크린숏`이 출력한 기기 틀 조각에 담는다.
-견본 화면(`ui-dashboard.png`, `ui-mobile.png`)은 가상 서비스이므로 실제 화면으로 바꾼다.
-시도·권역·나라별 수치는 막대 대신 지도가 나을 때 `pivot --rows 지역 ... --emit map`으로 지도(`data-pptx="map"`)를 쓴다.
-행이 시도면 대한민국 시도 지도, 서울 자치구(강남구·마포구…)면 서울 지도, 나라면 세계 지도가 된다(수출국·해외 법인 등).
-지점·공장·해외 법인처럼 도시 단위면 같은 명령이 지점 지도(`points`, 값에 비례한 버블)를 낸다. 목록에 없는 곳은 위경도를 준다.
-발표에서 숫자·문장 하나를 짚을 때는 `pptkit html mark circle|underline|highlight|arrow`로 손그림 표시를 한두 개만 쓴다.
-직접 그린 곡선·장식은 `<i data-pptx="vector"><svg viewBox><path/></svg></i>`로 쓰면 PPT 자유형이 된다.
-설문·신청·자료 주소는 `pptkit html qr https://… --label "설문 참여"`로 QR 코드를 넣는다(벡터 도형, 어두운 배경에서도 흰 판으로 읽힘).
-연동 서비스·기술 스택 로고는 `pptkit html brand 카카오톡 노션`으로 넣는다(사실 표시에만, 고객사 로고는 동의가 있을 때만).
-가상 페르소나·담당자 얼굴은 `pptkit html person 이름 --deck deck.html [--style notionists|lorelei]`로 넣는다(같은 이름은 같은 얼굴, 실제 인물 사진 대용 금지, 노션 스타일 선화는 `--style notionists`).
-교육·행사·사내 안내처럼 친근한 장표의 컬러 이모지는 `pptkit html emoji 축하 --deck deck.html [--style 3d]`로 넣는다(보고서에는 선 아이콘, 3D와 평면은 섞지 않음).
-나라 이름 옆 국기는 `pptkit html flag 미국 중국 --deck deck.html --left .. --top ..`이 복사·출력한다. 국기를 장식으로 늘어놓지 않는다.
-지도는 지역 차이가 주장일 때만 쓰고, 정확한 비교가 주장이면 막대 차트를 쓴다.
-이미지에 제목·데이터 라벨을 함께 굳히지 않는다. 변환을 방해하는 장식은 표현을 단순화한다.
-수치는 사용자 자료 또는 `pptkit data/pivot/fetch` 결과에서 가져온다. 빈 공간을 채우려고 수치를 만들지 않는다.
-회사 엑셀(제목 줄, 병합 머리글, 소계, 각주, △ 음수)도 `pptkit data`가 정리하고 `정리:` 줄로 무엇을 뺐는지 알려 준다.
-다른 시트는 `파일.xlsx#시트명`, 단위 변환은 `pivot --unit "억 원"`으로 한다. 직접 나누지 않는다.
-차트·표·문장 속 핵심 숫자는 옮겨 적지 말고 `pivot ... --emit chart|table|cell`이 출력한 조각을 붙인다.
-조각에는 만든 명령이 `data-pivot`으로 남는다. 다음 달·분기 자료가 오면 `pptkit html refresh deck.html
---data 이전.xlsx=새.xlsx`로 값을 갱신하고, `문장 확인` 줄(부호가 바뀐 숫자, 이전 값이 남은 문장)을 고쳐 쓴 뒤 다시 빌드한다.
+아이콘·도식·흐름도·일정·지도·QR·로고·사람·이모지는 손으로 그리지 말고 `pptkit html <부품>`이 출력한 조각을 쓴다.
+무엇을 언제 쓰는지는 [부품 고르기](references/parts.md)에서 고른다.
+수치는 사용자 자료 또는 `pptkit data/pivot/fetch` 결과에서 가져오고, 핵심 숫자는 `pivot --emit`이 출력한 조각을 붙인다
+(다음 분기 갱신은 `pptkit html refresh`). 빈 공간을 채우려고 수치를 만들지 않는다.
 출처·단위·기간을 표시한다. 목업과 검증용 가상 자료는 명확히 구분한다.
 
 ### 4. HTML을 눈으로 검수한다
@@ -153,11 +126,8 @@ pptkit html build deck.html -o deck.pptx [--template corp.pptx]
 pptkit html render deck.pptx
 ```
 
-`--template`을 주면 템플릿의 마스터·레이아웃 위에 그리고, 템플릿에 있던 예시 장표는 뺀다. 배경은 레이아웃을 따른다.
-4:3 템플릿은 거절하고, 예전 16:9 크기(10×5.63in)는 13.33×7.5in로 맞춘다. 로고·띠와 겹치면 `겹침` 줄이 나온다.
-
 텍스트는 text box, 단색 면·선·원은 native shape, 표는 native table이다.
-지원되는 데이터 차트(막대·선·누적·100% 누적·도넛)는 embedded workbook을 가진 native chart다.
+지원되는 데이터 차트(막대·선·누적·100% 누적·도넛·막대+꺾은선 혼합·영역)는 embedded workbook을 가진 native chart다.
 병합 셀이 있는 표와 카드의 바깥 그림자도 native로 바뀐다.
 미지원 표현은 오류로 알리며 전체 장표 이미지로 대체하지 않는다.
 `deck.editable.json`의 텍스트 보존 결과와 이미지 개수를 확인한다.
