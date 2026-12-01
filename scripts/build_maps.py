@@ -4,7 +4,8 @@
     curl -o admin1.geojson $NE/ne_10m_admin_1_states_provinces.geojson
     curl -o admin0.geojson $NE/ne_50m_admin_0_countries.geojson
     curl -L -o admin2.geojson https://media.githubusercontent.com/media/wmgeolab/geoBoundaries/main/releaseData/gbOpen/KOR/ADM2/geoBoundaries-KOR-ADM2.geojson
-    python scripts/build_maps.py admin1.geojson admin0.geojson admin2.geojson
+    curl -o places.geojson $NE/ne_10m_populated_places.geojson
+    python scripts/build_maps.py admin1.geojson admin0.geojson admin2.geojson places.geojson
 
 Writes pptkit/html_runtime/system/maps.js: one data line (`window.PPTKIT_MAPS`, SVG path data on a 1000-px-wide
 frame, names and aliases, label points, region groups) followed by scripts/map_renderer.js. The browser preview and
@@ -62,6 +63,52 @@ def centroid(ring):
 def bbox(ring):
     xs, ys = [x for x, _ in ring], [y for _, y in ring]
     return [round(min(xs), 1), round(min(ys), 1), round(max(xs) - min(xs), 1), round(max(ys) - min(ys), 1)]
+
+
+# ---------- cities for point maps ----------
+
+KR_EXTRA = {  # cities branch maps often need that Natural Earth leaves out: city-hall positions (approximate)
+    '천안': (127.1139, 36.8151), '아산': (127.0018, 36.7898), '평택': (127.1129, 36.9921), '화성': (126.8312, 37.1995),
+    '용인': (127.1776, 37.2411), '안양': (126.9568, 37.3943), '의정부': (127.0337, 37.7381), '남양주': (127.2165, 37.6360),
+    '파주': (126.7800, 37.7600), '김포': (126.7156, 37.6153), '시흥': (126.8030, 37.3800), '광명': (126.8646, 37.4786),
+    '하남': (127.2149, 37.5393), '이천': (127.4350, 37.2720), '오산': (127.0775, 37.1499), '군포': (126.9352, 37.3617),
+    '세종': (127.2890, 36.4800), '김해': (128.8894, 35.2285), '양산': (129.0372, 35.3350), '거제': (128.6211, 34.8806),
+    '진주': (128.1076, 35.1800), '통영': (128.4331, 34.8544), '사천': (128.0642, 35.0037), '구미': (128.3446, 36.1195),
+    '경산': (128.7413, 35.8251), '김천': (128.1136, 36.1398), '영주': (128.6240, 36.8057), '충주': (127.9259, 36.9910),
+    '제천': (128.1910, 37.1326), '당진': (126.6458, 36.8898), '서산': (126.4503, 36.7848), '논산': (127.0987, 36.1871),
+    '공주': (127.1190, 36.4465), '순천': (127.4872, 34.9506), '광양': (127.6959, 34.9407), '나주': (126.7108, 35.0160),
+    '정읍': (126.8559, 35.5699), '서귀포': (126.5600, 33.2541), '동해': (129.1143, 37.5247), '삼척': (129.1652, 37.4500),
+    '태백': (128.9856, 37.1641), '평창': (128.3903, 37.3705),
+}
+
+
+def _short(name):
+    """서울특별시 -> 서울, 수원시 -> 수원, 베이징시 -> 베이징, 도쿄도 -> 도쿄 (the form reports write)."""
+    for tail in ('특별자치시', '특별자치도', '특별시', '광역시', '시', '도'):
+        if name.endswith(tail) and len(name) - len(tail) >= 2:
+            return name[:-len(tail)]
+    return name
+
+
+def cities(places, adm0, keep):
+    rows = {}
+    for f in places:
+        p = f['properties']
+        if p['ADM0_A3'] != adm0 if adm0 else not keep(p):
+            continue
+        ko = p.get('NAME_KO') or p['NAME']
+        short = _short(ko)
+        if short in rows:
+            continue
+        rows[short] = [short, sorted({ko, p['NAME'], p.get('NAMEASCII') or p['NAME']}), round(p['LONGITUDE'], 4), round(p['LATITUDE'], 4)]
+    return rows
+
+
+KR_CITIES, WORLD_CITIES = [], []
+WORLD_ALIAS = {'호찌민': ['호치민', 'HCMC', '사이공'], '로스앤젤레스': ['LA', '엘에이'], '뉴욕': ['뉴욕시', 'NYC'],
+               '샌프란시스코': ['SF'], '선전': ['심천', '심셴'], '광저우': ['광주(중국)'], '뉴델리': ['New Delhi'],
+               '벵갈루루': ['방갈로르', 'Bangalore'], '뭄바이': ['봄베이'], '쿠알라룸푸르': ['KL'], '두바이': ['Dubai'],
+               '하노이': ['Hanoi'], '이스탄불': ['Istanbul'], '프랑크푸르트': ['프랑크푸르트암마인']}
 
 
 # ---------- South Korea ----------
@@ -136,7 +183,11 @@ def korea(src):
     regions.sort(key=lambda r: -r['area'])  # provinces first, the cities inside them on top
     for r in regions:
         del r['area']
-    return {'name': 'korea-sido', 'title': '대한민국 시도 지도', 'width': WIDTH, 'height': height - JEJU_UP,
+    proj = {'type': 'equirect', 'lat0': 36.0, 'x0': x0, 'y0': y0, 'k': k,
+            'shifts': [{'box': list(ULLEUNG), 'dx': shift[0], 'dy': shift[1]},
+                       {'box': [125.9, 33.0, 127.1, 33.8], 'dx': 0, 'dy': -JEJU_UP}]}
+    return {'name': 'korea-sido', 'title': '대한민국 시도 지도', 'width': WIDTH, 'height': height - JEJU_UP, 'proj': proj,
+            'cities': KR_CITIES,
             'boxes': [box], 'groups': KR_GROUPS, 'labelAll': True, 'legend': 'right',
             'source': 'Natural Earth 1:10m admin-1 (public domain). 2026 시도 명칭. '
                       '서해5도 등 먼 섬은 축척상 생략, 울릉도·독도는 오른쪽 위 상자, 제주는 위로 당겨 배치.',
@@ -215,6 +266,7 @@ def world(src):
     for r in regions:
         del r['area']
     return {'name': 'world', 'title': '세계 지도', 'width': WIDTH, 'height': round((y1 - y0) * k), 'boxes': [],
+            'proj': {'type': 'equalearth', 'x0': x0, 'y0': y0, 'k': k, 'latmin': -57, 'latmax': 84}, 'cities': WORLD_CITIES,
             'groups': groups, 'labelAll': False, 'legend': 'left',
             'source': 'Natural Earth 1:50m admin-0 (public domain), Equal Earth 투영, 남극 제외.', 'regions': regions}
 
@@ -271,11 +323,22 @@ def seoul(admin1, admin2):
     assert len(regions) == 25, len(regions)
     height = round((max(y for _, y in pts) - y0) * k)
     return {'name': 'seoul-gu', 'title': '서울 자치구 지도', 'width': WIDTH, 'height': height, 'boxes': [],
+            'proj': {'type': 'equirect', 'lat0': 37.55, 'x0': x0, 'y0': y0, 'k': k, 'shifts': []}, 'cities': [],
             'groups': SEOUL_GROUPS, 'labelAll': True, 'legend': 'right',
             'source': 'geoBoundaries KOR ADM2 (CC BY 3.0, citypopulation.de 기반, 일반화된 경계)', 'regions': regions}
 
 
-def main(admin1, admin0, admin2=None):
+def main(admin1, admin0, admin2=None, places=None):
+    if places:  # Natural Earth populated places (public domain): Korean cities, and capitals and world cities
+        feats = json.loads(Path(places).read_text(encoding='utf-8'))['features']
+        kr = cities(feats, 'KOR', None)
+        for name, (lon, lat) in KR_EXTRA.items():
+            kr.setdefault(name, [name, [name, name + '시'], lon, lat])
+        KR_CITIES.extend(kr.values())
+        WORLD_CITIES.extend(cities(feats, None, lambda p: p.get('ADM0CAP') == 1 or p.get('WORLDCITY') == 1
+                                   or p.get('SCALERANK', 9) <= 4).values())
+        for row in WORLD_CITIES:  # other spellings reports use
+            row[1] = sorted(set(row[1]) | set(WORLD_ALIAS.get(row[0], [])))
     maps = {'korea-sido': korea(admin1), 'world': world(admin0)}
     if admin2:
         maps['seoul-gu'] = seoul(admin1, admin2)
@@ -284,9 +347,9 @@ def main(admin1, admin0, admin2=None):
                    'window.PPTKIT_MAPS=' + json.dumps(maps, ensure_ascii=False, separators=(',', ':'))
                    + ';\n' + RENDERER.read_text(encoding='utf-8'), encoding='utf-8')
     for name, m in maps.items():
-        print(f"{name}: {len(m['regions'])} regions, {m['width']}x{m['height']}, groups {len(m['groups'])}")
+        print(f"{name}: {len(m['regions'])} regions, {len(m.get('cities', []))} cities, {m['width']}x{m['height']}, groups {len(m['groups'])}")
     print(f'{OUT.name}: {OUT.stat().st_size // 1024} KB')
 
 
 if __name__ == '__main__':
-    main(*(sys.argv[1:4] if len(sys.argv) > 1 else ['admin1.geojson', 'admin0.geojson']))
+    main(*(sys.argv[1:5] if len(sys.argv) > 1 else ['admin1.geojson', 'admin0.geojson']))

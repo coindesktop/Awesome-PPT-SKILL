@@ -199,7 +199,7 @@
         try { spec = JSON.parse(document.getElementById(el.dataset.source).textContent); }
         catch { errors.push(`${label}: data-source가 지도 JSON script를 가리켜야 합니다.`); }
         if (spec && !el.pptkitMap) errors.push(`${label}: 지도가 그려지지 않았습니다(maps.js).`);
-        if (el.pptkitMap?.unknown?.length) errors.push(`${label}: 지도에 없는 지역 이름: ${el.pptkitMap.unknown.join(', ')}`);
+        if (el.pptkitMap?.unknown?.length) errors.push(`${label}: 지도에 없는 지역·도시 이름: ${el.pptkitMap.unknown.join(', ')} (지점은 {"name":…,"lat":…,"lon":…}로 좌표를 줄 수 있습니다)`);
         entries.push({kind,name,box,data:spec,layout:el.pptkitMap || null});
       } else if (kind === 'chart') {
         try {

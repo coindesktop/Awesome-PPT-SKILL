@@ -220,12 +220,15 @@ def refresh(path, swaps=(), dry_run=False):
             from . import maps
             spec = json.loads(inner)
             fresh, _ = maps.spec_from_pivot(pv, {}, '')
-            old_values |= {_num(v, pct).replace(',', '') for v in spec.get('values', {}).values() if v is not None}
-            new_values |= {_num(v, pct).replace(',', '') for v in fresh['values'].values() if v is not None}
-            changed = spec.get('values') != fresh['values']
-            spec['values'] = fresh['values']
+            old_values |= {_num(v, pct).replace(',', '') for v in {**spec.get('values', {}), **(spec.get('points') or {})}.values()
+                           if isinstance(v, (int, float))}
+            new_values |= {_num(v, pct).replace(',', '') for v in {**fresh.get('values', {}), **fresh.get('points', {})}.values()
+                           if isinstance(v, (int, float))}
+            key = 'points' if 'points' in fresh else 'values'
+            changed = spec.get(key) != fresh[key]
+            spec[key] = fresh[key]
             new_inner = json.dumps(spec, ensure_ascii=False)
-            report.append(f"{label} 지도: {'값 갱신' if changed else '변화 없음'} ({len(fresh['values'])}개 지역)")
+            report.append(f"{label} 지도: {'값 갱신' if changed else '변화 없음'} ({len(fresh[key])}개 {'지점' if key == 'points' else '지역'})")
         elif tag == 'script':
             spec = json.loads(inner)
             old_series = {s.get('name'): s for s in spec.get('series', [])}

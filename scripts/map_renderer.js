@@ -41,13 +41,15 @@
       : exact ? uniq.concat([uniq[uniq.length - 1]])
       : Array.from({length: steps + 1}, (_, i) => uniq[Math.round(i * (uniq.length - 1) / steps)]);
     const cls = v => { for (let i = steps - 1; i > 0; i--) if (v >= breaks[i]) return i; return 0; };
-    const empty = spec.empty || '#D9DCE1';
-    const missing = asset.regions.some(r => values[r.code] === undefined);
+    const choropleth = Object.keys(spec.values || {}).length > 0;
+    const empty = choropleth ? (spec.empty || '#D9DCE1') : (spec.base || '#E4E9EF');  // a points-only map: quiet ground
+    const missing = choropleth && asset.regions.some(r => values[r.code] === undefined);
     const colour = v => (v === undefined || v === null || !isFinite(v)) ? empty
       : steps ? mix(c0, c1, steps > 1 ? cls(v) / (steps - 1) : 1) : mix(c0, c1, (v - lo) / ((hi - lo) || 1));
     const regions = asset.regions.map(r => ({code: r.code, short: r.short, fill: colour(values[r.code]?.v),
       value: values[r.code]?.v ?? null}));
-    const ink = spec.ink || '#1F2933', size = spec.labelSize || 13, mode = spec.labels || 'both';
+    const ink = spec.ink || '#1F2933', size = spec.labelSize || 13;
+    const mode = spec.labels || (choropleth || !spec.points ? 'both' : 'none');  // points-only maps name the points, not regions
     const ctx = document.createElement('canvas').getContext('2d');
     const width = (t, bold, px) => { ctx.font = `${bold ? 700 : 400} ${px}px "${font}"`; return ctx.measureText(t).width; };
     const placed = [], labels = [], unlabeled = [];
@@ -78,6 +80,68 @@
         legend.push({kind: 'text', x: lx + row, y, w: lw - row, h: row, size: size - 1, color: ink, text: '자료 없음'});
       }
       placed.push({x: lx, y: ly, w: lw, h: lh});
+    }
+    // points: branches, plants, overseas offices. Explicit lat/lon, else a region of this map, else a known city.
+    const project = (lon, lat) => {
+      const P = asset.proj;
+      let x, y;
+      if (P.type === 'equalearth') {
+        const A1 = 1.340264, A2 = -0.081106, A3 = 0.000893, A4 = 0.003796;
+        const t = Math.asin(Math.sqrt(3) / 2 * Math.sin(Math.max(P.latmin, Math.min(P.latmax, lat)) * Math.PI / 180));
+        const t2 = t * t, t6 = t2 * t2 * t2;
+        x = 2 * Math.sqrt(3) * (lon * Math.PI / 180) * Math.cos(t) / (3 * (A1 + 3 * A2 * t2 + t6 * (7 * A3 + 9 * A4 * t2)));
+        y = -(t * (A1 + A2 * t2 + t6 * (A3 + A4 * t2)));
+      } else { x = lon * Math.cos(P.lat0 * Math.PI / 180); y = -lat; }
+      let px = (x - P.x0) * P.k, py = (y - P.y0) * P.k;
+      for (const sh of P.shifts || []) if (lon >= sh.box[0] && lon <= sh.box[2] && lat >= sh.box[1] && lat <= sh.box[3]) { px += sh.dx; py += sh.dy; }
+      return [ox + px * s, oy + py * s];
+    };
+    const cityIndex = {};
+    (asset.cities || []).forEach(c => [c[0], ...c[1]].forEach(a => { cityIndex[a] = c; }));
+    const rawPoints = Array.isArray(spec.points) ? spec.points : Object.entries(spec.points || {}).map(([name, value]) => ({name, value}));
+    const points = [];
+    for (const p of rawPoints) {
+      const key = String(p.name).trim();
+      let xy = null;
+      if (p.lat != null && p.lon != null) xy = project(+p.lon, +p.lat);
+      else if (index[key]) { const r = asset.regions.find(x => x.code === index[key]); xy = [ox + r.label[0] * s, oy + r.label[1] * s]; }
+      else { const c = cityIndex[key] || cityIndex[key.replace(/(시|군)$/, '')]; if (c) xy = project(c[2], c[3]); }
+      if (!xy) { unknown.push(key); continue; }
+      points.push({name: p.label || key, value: p.value ?? null, x: xy[0], y: xy[1]});
+    }
+    const pv = points.map(p => p.value).filter(v => v !== null && isFinite(v));
+    const pmax = pv.length ? Math.max(...pv) : 1;
+    const pointColor = spec.pointColor || (choropleth ? '#E64D2D' : c1);
+    for (const p of points) {
+      p.r = p.value !== null && isFinite(p.value) ? 5 + 19 * Math.sqrt(Math.max(p.value, 0) / (pmax || 1)) : 7;
+      p.fill = pointColor;
+      placed.push({x: p.x - p.r, y: p.y - p.r, w: 2 * p.r, h: 2 * p.r});
+    }
+    points.sort((a, b) => b.r - a.r);  // big bubbles first, small ones stay visible on top
+    for (const p of [...points].sort((a, b) => (b.value ?? 0) - (a.value ?? 0))) {
+      const lines = [{text: p.name, bold: true, size}];
+      if (p.value !== null && spec.pointValues !== false) lines.push({text: fmt(p.value), bold: false, size: size - 1});
+      const w = Math.max(...lines.map(l => width(l.text, l.bold, l.size))) + 4, h = lines.reduce((a, l) => a + l.size * 1.25, 0);
+      const spots = [[1, 0], [-1, 0], [0, -1], [0, 1], [1, -1], [-1, -1], [1, 1], [-1, 1]];
+      let best = null;
+      for (const k of [1, 2, 3]) {
+        for (const [dx, dy] of spots) {
+          const gx = dx * (p.r + 6 + (k - 1) * 24), gy = dy * (p.r + 4 + (k - 1) * 18);
+          const bx = {x: p.x + gx - (dx < 0 ? w : dx === 0 ? w / 2 : 0), y: p.y + gy - (dy < 0 ? h : dy === 0 ? h / 2 : 0), w, h};
+          if (bx.x < 0 || bx.y < 0 || bx.x + w > W || bx.y + h > H || placed.some(q => hit(q, bx))) continue;
+          // stay near the point, but prefer pale ground over a dark region (a name on navy USA is unreadable)
+          const busy = samples(bx).filter(f => f && lum(f) < 0.3).length;
+          const score = busy * 10 + k * 3 + spots.findIndex(q => q[0] === dx && q[1] === dy) * 0.1;
+          if (!best || score < best.score) best = {bx, k, score};
+        }
+      }
+      if (!best) { unlabeled.push(p.name); continue; }
+      placed.push(best.bx);
+      const leader = best.k > 1 ? [p.x, p.y, Math.max(best.bx.x, Math.min(p.x, best.bx.x + w)), Math.max(best.bx.y, Math.min(p.y, best.bx.y + h))] : null;
+      const back = samples(best.bx).map(f => f || '#FFFFFF');
+      const contrast = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
+      const least = c => Math.min(...back.map(f => contrast(c, f)));
+      labels.push({...best.bx, lines, color: least('#FFFFFF') > least(ink) ? '#FFFFFF' : ink, leader, code: 'point:' + p.name, align: 'left'});
     }
     for (let i = 0; i < asset.regions.length; i++) {  // provinces first: a city label that collides moves out with a leader
       const r = asset.regions[i], reg = regions[i];
@@ -121,7 +185,7 @@
       }
       labels.push({...best.bx, lines, color, leader, code: r.code});
     }
-    return {s, ox, oy, font, regions, labels, legend, boxes, unknown, unlabeled, title: asset.title, stroke: spec.stroke || '#FFFFFF',
+    return {s, ox, oy, font, regions, labels, legend, boxes, unknown, unlabeled, points, title: asset.title, stroke: spec.stroke || '#FFFFFF',
       strokeWidth: spec.strokeWidth ?? 1, map: spec.map || 'korea-sido', unit: spec.unit || '', source: spec.source || ''};
   }
 
@@ -141,12 +205,14 @@
       add(svg, 'rect', {x: b.x, y: b.y, width: b.w, height: b.h, fill: 'none', stroke: '#9AA3AD', 'stroke-width': 1});
       add(svg, 'text', {x: b.x + 6, y: b.y + b.size + 4, 'font-size': b.size, fill: '#5B6570', 'font-family': L.font}).textContent = b.label;
     }
+    for (const p of L.points || []) add(svg, 'circle', {cx: p.x, cy: p.y, r: p.r, fill: p.fill, stroke: '#FFFFFF', 'stroke-width': 1.5});
     for (const l of L.labels) {
       if (l.leader) add(svg, 'line', {x1: l.leader[0], y1: l.leader[1], x2: l.leader[2], y2: l.leader[3], stroke: '#7A848E', 'stroke-width': 1});
       let y = l.y;
       for (const line of l.lines) {
         y += line.size * 1.25;
-        add(svg, 'text', {x: l.x + l.w / 2, y: y - line.size * 0.3, 'text-anchor': 'middle', 'font-size': line.size,
+        add(svg, 'text', {x: l.align === 'left' ? l.x + 2 : l.x + l.w / 2, y: y - line.size * 0.3,
+          'text-anchor': l.align === 'left' ? 'start' : 'middle', 'font-size': line.size,
           'font-weight': line.bold ? 700 : 400, fill: l.color, 'font-family': L.font}).textContent = line.text;
       }
     }

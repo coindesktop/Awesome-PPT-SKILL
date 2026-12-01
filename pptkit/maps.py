@@ -44,10 +44,24 @@ def match(name, kind='korea-sido'):
     return None
 
 
+def city(name, kind):
+    """[short name, aliases, lon, lat] of a city the map knows (천안, 평택시 / 호치민, LA), or None."""
+    name = str(name).strip()
+    for row in load()[kind].get('cities', []):
+        if name in (row[0], *row[1]) or name.rstrip('시군') == row[0]:
+            return row
+    return None
+
+
 def pick(names):
-    """The map whose regions the row labels name most often (시도 -> korea-sido, 나라 -> world)."""
+    """The map whose regions or cities the row labels name most often (시도 -> korea-sido, 자치구 -> seoul-gu,
+    나라·해외 도시 -> world)."""
     names = [str(n) for n in names]
-    return max(load(), key=lambda kind: (sum(match(n, kind) is not None for n in names), kind == 'korea-sido'))
+    def score(kind):
+        regions = sum(match(n, kind) is not None for n in names)
+        towns = sum(match(n, kind) is None and city(n, kind) is not None for n in names)
+        return (regions + towns, kind == 'korea-sido')
+    return max(load(), key=score)
 
 
 def _rings(d):
@@ -135,13 +149,24 @@ def draw(slide, entry):
         frame.line.color.rgb, frame.line.width = _rgb('#9AA3AD'), Pt(0.75)
         _text(shapes, box['x'] + b['x'] + 6, box['y'] + b['y'] + 2, b['w'] - 8, b['size'] * 1.6,
               [{'text': b['label'], 'size': b['size']}], font, '#5B6570', PP_ALIGN.LEFT)
+    for point in L.get('points', []):
+        dot = shapes.add_shape(MSO_SHAPE.OVAL, _emu(box['x'] + point['x'] - point['r']), _emu(box['y'] + point['y'] - point['r']),
+                               _emu(2 * point['r']), _emu(2 * point['r']))
+        style = dot._element.find(f'{P}style')
+        if style is not None:
+            dot._element.remove(style)
+        dot.fill.solid()
+        dot.fill.fore_color.rgb = _rgb(point['fill'])
+        dot.line.color.rgb, dot.line.width = _rgb('#FFFFFF'), Pt(1.1)
+        dot.name = f"point:{point['name']}"
     for label in L['labels']:
         if label['leader']:
             x1, y1, x2, y2 = label['leader']
             line = shapes.add_connector(MSO_CONNECTOR.STRAIGHT, _emu(box['x'] + x1), _emu(box['y'] + y1),
                                         _emu(box['x'] + x2), _emu(box['y'] + y2))
             line.line.color.rgb, line.line.width = _rgb('#7A848E'), Pt(0.75)
-        tb = _text(shapes, box['x'] + label['x'], box['y'] + label['y'], label['w'], label['h'], label['lines'], font, label['color'])
+        tb = _text(shapes, box['x'] + label['x'], box['y'] + label['y'], label['w'], label['h'], label['lines'], font, label['color'],
+                   PP_ALIGN.LEFT if label.get('align') == 'left' else PP_ALIGN.CENTER)
         tb.name = f"label:{label['lines'][0]['text']}"
     for item in L['legend']:
         if item['kind'] == 'swatch':
@@ -158,6 +183,7 @@ def draw(slide, entry):
                   [{'text': item['text'], 'size': item['size']}], font, item['color'], PP_ALIGN.LEFT)
     group.name = entry['name']
     valued = [f"{r['short']} {r['value']:g}" for r in L['regions'] if r.get('value') is not None]
+    valued += [p['name'] + (f" {p['value']:g}" if p.get('value') is not None else '') for p in L.get('points', [])]
     group._element.nvGrpSpPr.cNvPr.set('descr', L.get('title', '지도') + (f" ({L['unit']})" if L['unit'] else '') + ': '
                                        + ', '.join(valued) + (f" · 자료 {L['source']}" if L['source'] else ''))
     return group
@@ -169,10 +195,19 @@ def spec_from_pivot(pv, attrs, source_name):
     body = _body(pv)
     col = body.columns[-1]
     kind = pick(body.index)
-    values, unknown = {}, []
+    values, points, unknown = {}, {}, []
     for idx, v in body[col].items():
         if match(idx, kind):
             values[str(idx)] = _plain(v)
+        elif city(idx, kind):
+            points[str(idx)] = _plain(v)
         else:
             unknown.append(str(idx))
-    return {'map': kind, 'values': values, 'source': attrs.get('source') or source_name}, unknown
+    spec = {'map': kind}
+    if len(points) > len(values):  # rows are branches or offices in cities: bubbles, not coloured regions
+        spec['points'] = {**points, **values}
+    else:
+        spec['values'] = values
+        unknown += list(points)
+    spec['source'] = attrs.get('source') or source_name
+    return spec, unknown

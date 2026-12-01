@@ -642,3 +642,30 @@ def test_seoul_district_map_and_side_legend(tmp_path):
     assert fill['Gangnam-gu']==fill['Songpa-gu']==fill['Seocho-gu']!=fill['Mapo-gu']
     right_of_map=L['ox']+1000*L['s']
     assert min(i['x'] for i in L['legend'])>=right_of_map  # the legend stands beside the map, not on Gangnam
+
+
+def test_map_points_from_cities_coordinates_and_regions(tmp_path):
+    import pandas as pd
+    from pptkit import maps
+    assert maps.city('평택시','korea-sido')[0]=='평택' and maps.city('호치민','world')[0]=='호찌민' and maps.city('LA','world')
+    spec,_=maps.spec_from_pivot(pd.DataFrame({'v':[420,120]},index=['평택','서울']),{},'x')
+    assert spec['points']=={'평택':420.0,'서울':120.0} and 'values' not in spec
+    spec={'map':'korea-sido','points':[{'name':'평택','value':420},{'name':'부산','value':110},{'name':'제주','value':15},
+                                       {'name':'울릉 지사','lat':37.48,'lon':130.9}]}
+    source=html(tmp_path,'<div data-pptx="map" data-source="m" style="position:absolute;left:600px;top:0;width:600px;height:700px"></div>'
+                '<script type="application/json" id="m">'+json.dumps(spec,ensure_ascii=False)+'</script>')
+    data=html_deck._measure(source)
+    L=[e for e in data['slides'][0]['entries'] if e['kind']=='map'][0]['layout']
+    pts={p['name']:p for p in L['points']}
+    assert pts['평택']['r']>pts['부산']['r']>pts['제주']['r'] and not L['legend'] and not L['unknown']
+    box=L['ox'],L['oy'],L['s']
+    assert pts['울릉 지사']['x']>box[0]+800*box[2] and pts['울릉 지사']['y']<box[1]+150*box[2]  # inside the 울릉도·독도 box
+    assert {r['fill'] for r in L['regions']}=={'#E4E9EF'} and {l['code'] for l in L['labels']}=={'point:'+n for n in pts}
+    out=tmp_path/'p.pptx'
+    html_deck._assemble(data,out)
+    names=[s.name for s in Presentation(out).slides[0].shapes[0].shapes]
+    assert sum(n.startswith('point:') for n in names)==4
+    bad=html(tmp_path,'<div data-pptx="map" data-source="m" style="position:absolute;width:300px;height:400px"></div>'
+             '<script type="application/json" id="m">{"map":"korea-sido","points":{"아틀란티스":1}}</script>')
+    with pytest.raises(ValueError,match='지도에 없는 지역·도시 이름: 아틀란티스'):
+        html_deck._measure(bad)
