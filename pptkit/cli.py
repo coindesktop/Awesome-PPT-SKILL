@@ -252,6 +252,14 @@ def main(argv=None):
         hp.add_argument(k, type=float, default=v)
     hp.add_argument("--height", type=float, help="warn when the chart is taller than this")
     hp.add_argument("--accent", default="#1F3A68", help="colour of the top box")
+    hp = hs.add_parser("qr", help="QR 코드: 주소·글 -> PPT에서 색을 바꿀 수 있는 벡터 도형 하나(흰 여백 판 포함)")
+    hp.add_argument("text", help="https://... 설문·신청·자료 주소")
+    for k, v in (("--left", 64), ("--top", 180), ("--size", 140)):
+        hp.add_argument(k, type=float, default=v)
+    hp.add_argument("--color", default="#1B2430", help="dark colour of the modules (keep it dark)")
+    hp.add_argument("--label", help="caption under the code, e.g. 설문 참여")
+    hp.add_argument("--error", default="m", choices=["l", "m", "q", "h"], help="error correction (h for print or a logo nearby)")
+    hp.add_argument("--no-plate", action="store_true", help="no white quiet-zone plate (only on a white slide)")
     hp = hs.add_parser("flow", help="업무 흐름도: CSV(단계[·담당·다음·종류]) 또는 \"단계|담당|다음|종류\" -> 담당별 레인, 도형에 붙은 화살표")
     hp.add_argument("items", nargs="+", help='flow.csv / "신청서 작성|신청자" "검토?|팀장|승인:결재, 반려:보완|판단"')
     for k, v in (("--left", 64), ("--top", 170), ("--width", 1152), ("--height", 470)):

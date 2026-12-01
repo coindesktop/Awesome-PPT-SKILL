@@ -3,7 +3,7 @@ name = "pptkit"
 version = "0.2.0"
 description = "Personalized, token-lean PowerPoint generation CLI (Claude skill included)"
 requires-python = ">=3.10"
-dependencies = ["python-pptx>=1.0", "pandas>=2", "openpyxl", "pyyaml", "lxml"]
+dependencies = ["python-pptx>=1.0", "pandas>=2", "openpyxl", "pyyaml", "lxml", "segno>=1.6,<2"]
 
 [project.optional-dependencies]
 html = ["playwright>=1.40,<2", "pymupdf>=1.24,<2"]

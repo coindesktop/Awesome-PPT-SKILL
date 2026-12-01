@@ -56,6 +56,7 @@ def _measure(source, previews=None):
             if page.evaluate("() => !!document.querySelector('[data-shape]')"):  # preset shapes look the same without system.css
                 page.add_style_tag(content=SHAPES_CSS)
             _draw_icons(page)  # decks that did not load icons.js still preview their icons
+            _draw_qr(page)
             _draw_maps(page)
             _draw_connectors(page)
             result = page.evaluate((HERE / "extract.js").read_text(encoding="utf-8"))
@@ -83,6 +84,19 @@ def _draw_icons(page):
     if markup:
         page.evaluate("""(m) => document.querySelectorAll('[data-pptx="icon"]').forEach(e => {
             if (!e.querySelector('svg') && m[e.dataset.icon]) e.insertAdjacentHTML('beforeend', m[e.dataset.icon]); })""", markup)
+
+
+def _draw_qr(page):
+    """A hand-written <i data-pptx="qr" data-qr="..."> with no SVG inside still previews."""
+    items = page.evaluate("""() => [...document.querySelectorAll('[data-pptx="qr"]')].filter(e => !e.querySelector('svg'))
+        .map(e => [e.dataset.qr || '', e.dataset.error || 'm'])""")
+    if not items:
+        return
+    from .html_parts import qr_svg
+    markup = {f'{t}|{e}': qr_svg(t, e) for t, e in items if t}
+    page.evaluate("""(m) => document.querySelectorAll('[data-pptx="qr"]').forEach(e => {
+        const k = (e.dataset.qr || '') + '|' + (e.dataset.error || 'm');
+        if (!e.querySelector('svg') && m[k]) e.insertAdjacentHTML('beforeend', m[k]); })""", markup)
 
 
 def _draw_maps(page):
@@ -608,6 +622,18 @@ def _brand(slide, entry):
     return shape
 
 
+def _qr(slide, entry):
+    from . import icons
+    from .html_parts import qr_path
+    d, n, _ = qr_path(entry['qr'], entry['error'])
+    box = entry['box']
+    size = min(box['w'], box['h'])
+    shape = icons.add_path(slide, d, Inches((box['x'] + (box['w'] - size) / 2) / 96), Inches((box['y'] + (box['h'] - size) / 2) / 96),
+                           Inches(size / 96), entry['color']['hex'].upper(), 'qr', box=n)
+    _describe(shape, entry.get('alt') or f"QR 코드: {entry['qr']}")
+    return shape
+
+
 def _map(slide, entry):
     from . import maps
     return maps.draw(slide, entry)
@@ -902,7 +928,7 @@ def _assemble(data, output, template=None):
                 made = _text(slide, entry, named.get(entry.get('into')))
             else:
                 made = {'shape':_shape,'image':_image,'table':_table,'chart':_chart,'icon':_icon,'map':_map,
-                        'brand':_brand,'connector':_connector}[entry['kind']](slide,entry)
+                        'brand':_brand,'connector':_connector,'qr':_qr}[entry['kind']](slide,entry)
             if entry['kind']=='shape': named[entry['name']] = made
             if entry['kind']=='connector': pending.append((made, entry))
             if entry['kind']=='text': expected_texts.append(''.join(r['text'] for r in entry['runs']))
@@ -922,7 +948,7 @@ def _assemble(data, output, template=None):
             raise RuntimeError('저장된 PPT에서 일부 편집형 텍스트를 찾지 못했습니다.')
         counts=Counter(e['kind'] for sl in data['slides'] for e in sl['entries'])
         report={'slides':len(saved.slides),'native_text':counts['text'],
-                'native_shapes':counts['shape']+counts['icon']+counts['brand']+counts['connector'],
+                'native_shapes':counts['shape']+counts['icon']+counts['brand']+counts['connector']+counts['qr'],
                 'native_tables':counts['table'],'native_charts':counts['chart'],'images':counts['image'],
                 **({'native_maps':counts['map']} if counts['map'] else {}),
                 'text_preservation':'passed','visual_review':'pending'}
@@ -1101,6 +1127,9 @@ def run(args):
         from .html_diagrams import diagram
         extra=dict(x_label=args.x_label,y_label=args.y_label,quadrants=args.quadrants) if args.kind=='matrix' else {}
         return diagram(args.kind,args.items,args.left,args.top,args.width,args.height,args.accent,**extra)
+    if action=='qr':
+        from .html_parts import qr
+        return qr(args.text,args.left,args.top,args.size,args.color,args.label,args.error,not args.no_plate)
     if action=='flow':
         from .html_diagrams import flow
         if len(args.items)==1 and Path(args.items[0]).is_file():

@@ -398,3 +398,61 @@ def brands(names, left=0, top=0, size=48, gap=24, across=True, mono=None):
     if missing:
         out.append(f'<!-- 로고를 찾지 못함: {", ".join(missing)} (Simple Icons에 없거나 회사 요청으로 빠진 로고) -->')
     return '\n'.join(out)
+
+
+def qr_path(text, error='m'):
+    """A QR code (never Micro QR: phone cameras skip those) as one SVG path of filled rectangles, runs of dark
+    modules merged along rows and then down columns. Returns (path, modules per side, matrix)."""
+    try:
+        import segno
+    except ImportError as exc:
+        raise RuntimeError('QR 코드에는 segno가 필요합니다: pip install segno') from exc
+    rows = [[bool(v) for v in r] for r in segno.make_qr(str(text), error=error).matrix_iter(scale=1, border=0)]
+    n = len(rows)
+    rects, open_runs = [], {}
+    for y, row in enumerate(rows + [[False] * n]):
+        runs, x = set(), 0
+        while x < n:
+            if row[x]:
+                x0 = x
+                while x < n and row[x]:
+                    x += 1
+                runs.add((x0, x))
+            else:
+                x += 1
+        for key in [k for k in open_runs if k not in runs]:
+            rects.append((key[0], open_runs.pop(key), key[1], y))
+        for key in runs:
+            open_runs.setdefault(key, y)
+    d = ''.join(f'M{a} {b}L{c} {b}L{c} {e}L{a} {e}Z' for a, b, c, e in sorted(rects))
+    return d, n, rows
+
+
+def qr_svg(text, error='m'):
+    d, n, _ = qr_path(text, error)
+    return (f'<svg viewBox="0 0 {n} {n}" width="100%" height="100%" style="display:block" shape-rendering="crispEdges">'
+            f'<path fill="currentColor" d="{d}"/></svg>')
+
+
+def qr(text, left=0, top=0, size=140, color='#1B2430', label=None, error='m', plate=True):
+    """A scannable QR code as one vector shape (`<i data-pptx="qr">`). `size` is the whole footprint: with the
+    white plate the code sits inside a two-module quiet zone, so it scans on a coloured or dark slide too."""
+    d, n, _ = qr_path(text, error)
+    module = size / (n + 4) if plate else size / n
+    inner, pad = n * module, (2 * module if plate else 0)
+    caption = 30 if label else 0
+    out = [f'<!-- QR {n}x{n} modules, error {error.upper()}: {escape(str(text))} -->']
+    if plate:  # the caption sits on the plate too, so it reads on any background
+        out.append(f'<div data-pptx="shape" style="position:absolute;left:{left:.0f}px;top:{top:.0f}px;width:{size:.0f}px;'
+                   f'height:{size + caption:.0f}px;background:#FFFFFF;border-radius:{max(module, 4):.0f}px"></div>')
+    out.append(f'<i data-pptx="qr" data-qr="{escape(str(text), quote=True)}" data-error="{error}" '
+               f'aria-label="QR 코드: {escape(str(text), quote=True)}" style="position:absolute;left:{left + pad:.2f}px;'
+               f'top:{top + pad:.2f}px;width:{inner:.2f}px;height:{inner:.2f}px;display:block;color:{color}">{qr_svg(text, error)}</i>')
+    if label:
+        y = top + size + 2 if plate else top + size + 8  # below the quiet zone, which stays clear
+        out.append(f'<p data-pptx="text" style="position:absolute;margin:0;left:{left + 4:.0f}px;top:{y:.0f}px;'
+                   f'width:{size - 8:.0f}px;height:20px;font-size:14px;line-height:20px;color:#3D4752;font-weight:700;'
+                   f'text-align:center">{escape(label)}</p>')
+    if module < 2.5:
+        out.append(f'<!-- 모듈 한 칸이 {module:.1f}px라 화면·인쇄에서 읽기 어려울 수 있습니다. --size를 키우거나 주소를 줄이세요. -->')
+    return '\n'.join(out)

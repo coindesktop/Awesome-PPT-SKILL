@@ -60,7 +60,7 @@
     }
     for (const el of [slide, ...slide.querySelectorAll('*')]) {
       if (el.closest('script,style,[data-notes]')) continue;
-      if (el.parentElement?.closest('[data-pptx="chart"],[data-pptx="table"],[data-pptx="icon"],[data-pptx="map"],[data-pptx="brand"],[data-pptx="connector"]')) continue;
+      if (el.parentElement?.closest('[data-pptx="chart"],[data-pptx="table"],[data-pptx="icon"],[data-pptx="map"],[data-pptx="brand"],[data-pptx="connector"],[data-pptx="qr"]')) continue;
       const s = getComputedStyle(el), rect = el.getBoundingClientRect();
       if (!rect.width || !rect.height || s.display === 'none' || s.visibility === 'hidden') continue;
       const label = `${prefix} ${el.id || el.tagName.toLowerCase()}`;
@@ -78,7 +78,7 @@
           errors.push(`${label}: ${pseudo} 대신 실제 HTML 요소를 사용하세요.`);
       }
       const owner = el.dataset.pptx;
-      const insideData = el.closest('[data-pptx="chart"],[data-pptx="table"],[data-pptx="icon"],[data-pptx="map"],[data-pptx="brand"],[data-pptx="connector"]');
+      const insideData = el.closest('[data-pptx="chart"],[data-pptx="table"],[data-pptx="icon"],[data-pptx="map"],[data-pptx="brand"],[data-pptx="connector"],[data-pptx="qr"]');
       const painted = cssColor(s.backgroundColor).alpha > 0 ||
         ['Top','Right','Bottom','Left'].some(side => parseFloat(s[`border${side}Width`]) > 0);
       if (el !== slide && painted && !insideData && owner !== 'shape')
@@ -199,6 +199,10 @@
         if (!el.dataset.brand) errors.push(`${label}: data-brand="로고 이름"이 필요합니다(pptkit html brand 이름).`);
         entries.push({kind,name,box,brand:el.dataset.brand||'',color:(el.dataset.color||'').replace('#',''),
           alt:el.getAttribute('aria-label') || el.getAttribute('title') || ''});
+      } else if (kind === 'qr') {
+        if (!el.dataset.qr) errors.push(`${label}: data-qr="주소나 글"이 필요합니다(pptkit html qr).`);
+        entries.push({kind,name,box,qr:el.dataset.qr || '',error:el.dataset.error || 'm',color:cssColor(s.color),
+          alt:el.getAttribute('aria-label') || ''});
       } else if (kind === 'map') {
         let spec = null;
         try { spec = JSON.parse(document.getElementById(el.dataset.source).textContent); }

@@ -762,3 +762,33 @@ def test_flow_generator_lanes_decisions_and_return_arrows(tmp_path):
     lines=[s for s in Presentation(out).slides[0].shapes if s.shape_type==MSO_SHAPE_TYPE.LINE and s.name.startswith('flow')]
     glued=[l for l in lines if l._element.nvCxnSpPr.cNvCxnSpPr.find(A+'stCxn') is not None]
     assert len(lines)==8 and len(glued)==8
+
+
+def test_qr_code_is_one_vector_shape_that_matches_the_matrix(tmp_path):
+    from pptkit.html_parts import qr, qr_path
+    frag=qr('https://example.com/s?id=7',left=900,top=200,size=220,label='설문 참여')
+    body=('<div data-pptx="shape" style="position:absolute;left:860px;top:0;width:420px;height:720px;background:#164F46"></div>'
+          +frag+'<i data-pptx="qr" data-qr="안녕 pptkit" style="position:absolute;left:100px;top:200px;width:200px;height:200px;display:block;color:#1F3A68"></i>')
+    data=html_deck._measure(html(tmp_path,body))  # the hand-written one gets its SVG from the converter
+    assert not html_deck.contrast_notes(data) and [e['qr'] for e in data['slides'][0]['entries'] if e['kind']=='qr']==[
+        'https://example.com/s?id=7','안녕 pptkit']
+    out=tmp_path/'q.pptx'
+    html_deck._assemble(data,out)
+    A='{http://schemas.openxmlformats.org/drawingml/2006/main}'
+    codes=[s for s in Presentation(out).slides[0].shapes if s.name=='qr']
+    assert len(codes)==2
+    for shape,text in zip(codes,['https://example.com/s?id=7','안녕 pptkit']):
+        _,n,rows=qr_path(text)
+        path=shape._element.find(f'.//{A}path'); k=int(path.get('w'))/n
+        grid=[[False]*n for _ in range(n)]
+        pts=[]
+        for op in path:
+            if op.tag==A+'close':
+                xs,ys=[p[0] for p in pts],[p[1] for p in pts]
+                for r in range(round(min(ys)/k),round(max(ys)/k)):
+                    for c in range(round(min(xs)/k),round(max(xs)/k)): grid[r][c]=True
+                pts=[]
+            else:
+                pt=op.find(A+'pt'); pts.append((int(pt.get('x')),int(pt.get('y'))))
+        assert grid==rows and shape._element.xpath('./*[1]/p:cNvPr')[0].get('descr')=='QR 코드: '+text
+    assert '설문 참여' in [s.text_frame.text for s in Presentation(out).slides[0].shapes if s.has_text_frame]
