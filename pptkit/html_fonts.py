@@ -1,0 +1,137 @@
+"""Fonts on the PC that opens the deck.
+
+The browser lays a deck out with the bundled Pretendard, so PowerPoint must have the same font or lines break
+differently. `fc-list` only exists on Linux; on Windows the font registry and font folders tell what is installed.
+`pptkit html fonts --install` copies the bundled OFL fonts into the user's own font folder (no administrator rights:
+Windows 10 1809+ per-user fonts, ~/Library/Fonts, ~/.local/share/fonts).
+"""
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+BUNDLED = Path(__file__).parent / 'html_runtime' / 'system' / 'fonts'
+REG = r'SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts'
+LOCAL_NAMES = {'맑은 고딕': 'malgun gothic', '나눔고딕': 'nanumgothic', '나눔명조': 'nanummyeongjo', '굴림': 'gulim',
+               '돋움': 'dotum', '바탕': 'batang', '궁서': 'gungsuh'}  # PowerPoint writes these; the registry has English
+
+
+def _key(name):
+    name = str(name).strip().lower()
+    return LOCAL_NAMES.get(name, name).replace(' ', '').replace('-', '')
+
+
+def _user_dir():
+    if sys.platform == 'win32':
+        return Path(os.environ.get('LOCALAPPDATA', Path.home() / 'AppData' / 'Local')) / 'Microsoft' / 'Windows' / 'Fonts'
+    if sys.platform == 'darwin':
+        return Path.home() / 'Library' / 'Fonts'
+    return Path.home() / '.local' / 'share' / 'fonts'
+
+
+def installed():
+    """Normalised names of the fonts on this PC (registry entries, file names, families), or None if unknown."""
+    names = set()
+    if sys.platform == 'win32':
+        try:
+            import winreg
+            for root in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+                try:
+                    with winreg.OpenKey(root, REG) as key:
+                        i = 0
+                        while True:
+                            try:
+                                name, value, _ = winreg.EnumValue(key, i)
+                            except OSError:
+                                break
+                            names |= {_key(name.split(' (')[0]), _key(Path(str(value)).stem)}
+                            i += 1
+                except OSError:
+                    pass
+        except ImportError:
+            pass
+        folders = [Path(os.environ.get('WINDIR', r'C:\Windows')) / 'Fonts', _user_dir()]
+    elif shutil.which('fc-list'):
+        out = subprocess.run(['fc-list', ':', 'family'], capture_output=True, text=True).stdout
+        names |= {_key(f) for line in out.splitlines() for f in line.split(',') if f.strip()}
+        folders = [_user_dir()]
+    elif sys.platform == 'darwin':
+        folders = [Path('/System/Library/Fonts'), Path('/Library/Fonts'), _user_dir()]
+    else:
+        return None
+    for folder in folders:
+        if folder.is_dir():
+            names |= {_key(p.stem) for p in folder.iterdir() if p.suffix.lower() in ('.ttf', '.otf', '.ttc')}
+    return names
+
+
+def missing(families, names=None):
+    """The families PowerPoint would not find here ([] when this PC cannot be checked)."""
+    names = installed() if names is None else names
+    if names is None:
+        return []
+    return [f for f in families if not any(n.startswith(_key(f)) for n in names)]
+
+
+def bundled(deck=None):
+    """Font files that ship with the deck (<name>.assets/fonts) or with pptkit."""
+    dirs = [Path(deck).with_name(Path(deck).stem + '.assets') / 'fonts'] if deck else []
+    files = {}
+    for d in dirs + [BUNDLED]:
+        if d.is_dir():
+            for p in sorted(d.iterdir()):
+                if p.suffix.lower() in ('.ttf', '.otf'):
+                    files.setdefault(p.name, p)
+    return list(files.values())
+
+
+def install(deck=None):
+    """Copy the bundled fonts into this user's font folder and, on Windows, register them for this user."""
+    target = _user_dir()
+    target.mkdir(parents=True, exist_ok=True)
+    done = []
+    for src in bundled(deck):
+        dst = target / src.name
+        if not dst.exists():
+            shutil.copy2(src, dst)
+        if sys.platform == 'win32':
+            import winreg
+            face = src.stem.replace('-', ' ') + (' (OpenType)' if src.suffix.lower() == '.otf' else ' (TrueType)')
+            with winreg.CreateKey(winreg.HKEY_CURRENT_USER, REG) as key:
+                winreg.SetValueEx(key, face, 0, winreg.REG_SZ, str(dst))
+        done.append(src.name)
+    if sys.platform.startswith('linux') and shutil.which('fc-cache'):
+        subprocess.run(['fc-cache', '-f', str(target)], capture_output=True)
+    return (f'글꼴 {len(done)}개 설치 → {target}\n' + ''.join(f'  {n}\n' for n in done)
+            + '열려 있는 PowerPoint는 다시 시작해야 새 글꼴을 씁니다.')
+
+
+def status(source):
+    """One line for a built deck: are the fonts it uses on this PC?"""
+    from .html_deck import _deck_fonts
+    families = _deck_fonts(source)
+    names = installed()
+    if names is None:
+        return f'글꼴: {", ".join(families)} (이 PC의 설치 여부는 확인하지 못했습니다)'
+    lost = missing(families, names)
+    if not lost:
+        return f'글꼴: {", ".join(families)} 모두 이 PC에 있습니다.'
+    return (f'글꼴 없음: {", ".join(lost)} → 이 PC의 PowerPoint는 다른 글꼴로 그려 줄바꿈이 달라집니다. '
+            f'pptkit html fonts --install로 설치하세요(동봉된 OFL 글꼴, 관리자 권한 불필요).')
+
+
+def report(source=None, do_install=False):
+    if do_install:
+        return install(source if source and str(source).endswith('.html') else None)
+    if source and str(source).endswith('.pptx'):
+        return status(source)
+    names = installed()
+    lines = ['동봉 글꼴:']
+    for p in bundled(source):
+        state = '' if names is None else (' (설치됨)' if not missing([p.stem.split('-')[0]], names) else ' (없음)')
+        lines.append(f'  {p.name}{state}')
+    if names is None:
+        lines.append('이 PC의 설치 여부는 확인하지 못했습니다.')
+    lines.append('설치: pptkit html fonts --install / 빌드한 덱 점검: pptkit html fonts deck.pptx')
+    return '\n'.join(lines)

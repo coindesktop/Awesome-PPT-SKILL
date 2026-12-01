@@ -1177,6 +1177,12 @@ def run(args):
         from .html_diagrams import diagram
         extra=dict(x_label=args.x_label,y_label=args.y_label,quadrants=args.quadrants) if args.kind=='matrix' else {}
         return diagram(args.kind,args.items,args.left,args.top,args.width,args.height,args.accent,**extra)
+    if action=='selftest':
+        from .html_selftest import selftest
+        return selftest(args.out,not args.no_render)
+    if action=='fonts':
+        from .html_fonts import report
+        return report(args.input,args.install)
     if action=='icon':
         from . import icons
         from html import escape
@@ -1266,6 +1272,10 @@ def run(args):
         draft.with_suffix('.editable.json').replace(out.with_suffix('.editable.json'))
     overlaps=(''.join(f'겹침 {n}\n' for n in overlap_notes(data))+''.join(f'{n}\n' for n in _template_notes(data,template))
               +''.join(f'대비 {n}\n' for n in contrast_notes(data)))
+    from .html_fonts import missing
+    lost=missing(_deck_fonts(out))
+    if lost:  # the browser had the bundled font; this PC's PowerPoint would substitute another one
+        overlaps+=f'글꼴 없음: {", ".join(lost)} → 이 PC의 PowerPoint는 다른 글꼴로 그립니다. pptkit html fonts --install\n'
     return (kept + overlaps + f'HTML → PPT 변환 완료: {report["slides"]}장, 텍스트 {report["native_text"]}, '
             f'도형 {report["native_shapes"]}, 표 {report["native_tables"]}, 차트 {report["native_charts"]}, '
             + (f'지도 {report["native_maps"]}, ' if report.get("native_maps") else '') +

@@ -19,9 +19,13 @@
 ```bash
 uv tool install "pptkit[html] @ git+https://github.com/coindesktop/Awesome-PPT-SKILL"
 pptkit html setup                                                     # Chromium 설치
+pptkit html fonts --install                                           # 동봉 Pretendard(OFL)를 내 계정에 설치, 관리자 권한 불필요
+pptkit html selftest                                                  # 모든 부품을 담은 점검용 덱 → 이 PC의 PowerPoint로 렌더
 pptkit install-skill                                                  # ~/.claude/skills/ppt
 # Codex: pptkit install-skill --dest ~/.codex/skills/ppt
 ```
+
+`selftest`는 `pptkit-selftest/`에 `selftest.pptx`, PowerPoint 렌더 이미지, 장별 확인 목록(`selftest-checklist.md`)을 만듭니다. 흐름도 상자를 끌어 화살표가 따라오는지, QR이 휴대폰으로 읽히는지는 직접 확인합니다.
 
 개발용: `git clone` 후 `./scripts/setup.sh` (의존성, `pip install -e .`, 렌더 확인용 LibreOffice·한국어 폰트).
 

@@ -92,7 +92,7 @@ pptkit html init deck.html --design editorial
 견본의 타이포 비율·여백·대비는 기준으로 삼고 장수·순서는 내용에 맞춰 구성한다.
 `deck.assets/components/working-artifacts.html`에는 안내지·기록지, 교육 검토지, 실행 조건표의 편집형 예제 3장이 있다.
 필요한 장표의 구조를 가져오고 내용·색·서체는 현재 덱에 맞춘다. 모든 덱에 사용물을 억지로 만들지는 않는다.
-브라우저용 Pretendard 서체가 포함된다. PPT를 여는 PC에는 같은 서체를 설치해야 한다.
+브라우저용 Pretendard 서체가 포함된다. PPT를 여는 PC에는 같은 서체를 설치해야 한다(`pptkit html fonts deck.pptx`로 확인, `--install`로 설치. build가 이 PC에 없는 서체를 경고한다).
 회사 PPT 템플릿을 써야 하면 먼저 `pptkit html template corp.pptx`를 실행한다. 자주 쓰면
 `pptkit profile set template=<경로>`로 저장해 두고, 프로필 보고에 `TEMPLATE` 줄이 보이면 그 템플릿을 쓴다. 레이아웃 이름, 테마 색·서체,
 로고·띠처럼 비워 둘 영역, 레이아웃별 PNG가 나온다. 테마 색·서체를 CSS 변수로 옮기고, 각 장표에

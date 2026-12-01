@@ -888,3 +888,44 @@ def test_emoji_3d_index_and_download(tmp_path, monkeypatch):
     monkeypatch.setattr('urllib.request.urlopen',lambda req,timeout:(_ for _ in ()).throw(OSError('offline')))
     with pytest.raises(RuntimeError,match='--style flat'):
         html_parts.emoji(['로켓'],deck,style='3d')
+
+
+def test_windows_font_check_and_user_install(tmp_path, monkeypatch):
+    import sys, types
+    from pptkit import html_fonts
+    reg={}
+    class Key:
+        def __init__(s,root,path): s.k=(root,path)
+        def __enter__(s): return s
+        def __exit__(s,*a): return False
+    def open_key(root,path):
+        if (root,path) not in reg: raise OSError('no key')
+        return Key(root,path)
+    def create_key(root,path):
+        reg.setdefault((root,path),{}); return Key(root,path)
+    def enum_value(key,i):
+        items=list(reg[key.k].items())
+        if i>=len(items): raise OSError('done')
+        return items[i][0],items[i][1],1
+    def set_value(key,name,_,kind,value): reg[key.k][name]=value
+    fake=types.SimpleNamespace(HKEY_LOCAL_MACHINE='HKLM',HKEY_CURRENT_USER='HKCU',REG_SZ=1,OpenKey=open_key,
+                               CreateKey=create_key,EnumValue=enum_value,SetValueEx=set_value)
+    monkeypatch.setitem(sys.modules,'winreg',fake)
+    monkeypatch.setattr(sys,'platform','win32')
+    monkeypatch.setenv('LOCALAPPDATA',str(tmp_path/'local')); monkeypatch.setenv('WINDIR',str(tmp_path/'win'))
+    reg[('HKLM',html_fonts.REG)]={'Malgun Gothic & Malgun Gothic UI (TrueType)':'malgun.ttc'}
+    assert html_fonts.missing(['맑은 고딕','Pretendard'])==['Pretendard']  # no fc-list on Windows: the registry answers
+    html_fonts.install()
+    fonts=tmp_path/'local'/'Microsoft'/'Windows'/'Fonts'
+    assert (fonts/'Pretendard-Bold.otf').is_file() and (fonts/'Pretendard-Regular.otf').is_file()
+    assert reg[('HKCU',html_fonts.REG)]['Pretendard Bold (OpenType)']==str(fonts/'Pretendard-Bold.otf')
+    assert html_fonts.missing(['맑은 고딕','Pretendard'])==[]
+
+
+def test_selftest_deck_lists_what_to_check(tmp_path):
+    from pptkit.html_selftest import selftest
+    msg=selftest(tmp_path/'st',render=False)
+    prs=Presentation(tmp_path/'st'/'selftest.pptx')
+    assert len(prs.slides)==10 and all(s.notes_slide.notes_text_frame.text.startswith('확인할 것:') for s in prs.slides)
+    checklist=(tmp_path/'st'/'selftest-checklist.md').read_text(encoding='utf-8')
+    assert checklist.count('\n10. ')==1 and '상자를 아래로 끌어' in checklist and '글꼴' in msg

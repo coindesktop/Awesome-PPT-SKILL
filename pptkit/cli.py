@@ -253,6 +253,12 @@ def main(argv=None):
         hp.add_argument(k, type=float, default=v)
     hp.add_argument("--height", type=float, help="warn when the chart is taller than this")
     hp.add_argument("--accent", default="#1F3A68", help="colour of the top box")
+    hp = hs.add_parser("selftest", help="모든 부품을 담은 점검용 덱을 만들고 이 PC에서 렌더(Windows: PowerPoint)")
+    hp.add_argument("-o", "--out", default="pptkit-selftest", help="output folder")
+    hp.add_argument("--no-render", action="store_true")
+    hp = hs.add_parser("fonts", help="글꼴: 동봉 글꼴과 이 PC의 설치 여부, --install로 사용자 글꼴 폴더에 설치")
+    hp.add_argument("input", nargs="?", help="deck.pptx: are its fonts on this PC? / deck.html: its bundled fonts")
+    hp.add_argument("--install", action="store_true", help="copy the bundled OFL fonts into this user's font folder")
     hp = hs.add_parser("icon", help="아이콘 조각: 선(Lucide) 또는 --weight fill·duotone(Phosphor) -> SVG를 담은 <i data-pptx=icon>")
     hp.add_argument("names", nargs="+", help="chart-bar users 매출 (Korean words pick the best match)")
     for k, v in (("--left", 64), ("--top", 180), ("--size", 48), ("--gap", 24)):
