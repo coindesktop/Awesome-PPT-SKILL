@@ -31,5 +31,5 @@
   "font": "Pretendard Regular/Bold, OFL-Pretendard.txt와 함께 배포",
   "chart_preview": "Chart.js 4.6.1, LICENSE-ChartJS.md와 함께 배포",
   "icons": "Lucide 1.84.0 아이콘 2,151개(ISC), icons.js·LICENSE-Lucide.md와 함께 배포. 찾기: pptkit icons 검색어",
-  "maps": "지도(maps.js): Natural Earth(퍼블릭 도메인). 대한민국 시도 1:10m(2026 명칭, 서해5도 등 먼 섬 생략, 울릉도·독도 상자, 제주 위로 당김), 세계 1:50m 241개국(Equal Earth, 남극 제외, 보고서용 짧은 한국어 이름)"
+  "maps": "지도(maps.js): Natural Earth(퍼블릭 도메인). 대한민국 시도 1:10m(2026 명칭, 서해5도 등 먼 섬 생략, 울릉도·독도 상자, 제주 위로 당김), 세계 1:50m 241개국(Equal Earth, 남극 제외, 보고서용 짧은 한국어 이름). 서울 자치구: geoBoundaries KOR ADM2(CC BY 3.0, citypopulation.de 기반 일반화 경계). 쓰면 출처를 표시한다"
 }

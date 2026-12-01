@@ -3,7 +3,8 @@
     NE=https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson
     curl -o admin1.geojson $NE/ne_10m_admin_1_states_provinces.geojson
     curl -o admin0.geojson $NE/ne_50m_admin_0_countries.geojson
-    python scripts/build_maps.py admin1.geojson admin0.geojson
+    curl -L -o admin2.geojson https://media.githubusercontent.com/media/wmgeolab/geoBoundaries/main/releaseData/gbOpen/KOR/ADM2/geoBoundaries-KOR-ADM2.geojson
+    python scripts/build_maps.py admin1.geojson admin0.geojson admin2.geojson
 
 Writes pptkit/html_runtime/system/maps.js: one data line (`window.PPTKIT_MAPS`, SVG path data on a 1000-px-wide
 frame, names and aliases, label points, region groups) followed by scripts/map_renderer.js. The browser preview and
@@ -218,9 +219,68 @@ def world(src):
             'source': 'Natural Earth 1:50m admin-0 (public domain), Equal Earth 투영, 남극 제외.', 'regions': regions}
 
 
-def main(admin1, admin0):
+# ---------- Seoul's 25 districts ----------
+
+GU = {'Jongno-gu': '종로구', 'Jung-gu': '중구', 'Yongsan-gu': '용산구', 'Seongdong-gu': '성동구', 'Gwangjin-gu': '광진구',
+      'Dongdaemun-gu': '동대문구', 'Jungnang-gu': '중랑구', 'Seongbuk-gu': '성북구', 'Gangbuk-gu': '강북구', 'Dobong-gu': '도봉구',
+      'Nowon-gu': '노원구', 'Eunpyeong-gu': '은평구', 'Seodaemun-gu': '서대문구', 'Mapo-gu': '마포구', 'Yangcheon-gu': '양천구',
+      'Gangseo-gu': '강서구', 'Guro-gu': '구로구', 'Geumcheon-gu': '금천구', 'Yeongdeungpo-gu': '영등포구', 'Dongjak-gu': '동작구',
+      'Gwanak-gu': '관악구', 'Seocho-gu': '서초구', 'Gangnam-gu': '강남구', 'Songpa-gu': '송파구', 'Gangdong-gu': '강동구'}
+SEOUL_GROUPS = {  # 서울시 생활권(도시기본계획 5권역)과 보고서에 흔한 묶음
+    '도심권': ['종로', '중구', '용산'], '동북권': ['성동', '광진', '동대문', '중랑', '성북', '강북', '도봉', '노원'],
+    '서북권': ['은평', '서대문', '마포'], '서남권': ['양천', '강서', '구로', '금천', '영등포', '동작', '관악'],
+    '동남권': ['서초', '강남', '송파', '강동'], '강남3구': ['서초', '강남', '송파'],
+    '한강 이남': ['강서', '양천', '구로', '금천', '영등포', '동작', '관악', '서초', '강남', '송파', '강동'],
+    '한강 이북': ['종로', '중구', '용산', '성동', '광진', '동대문', '중랑', '성북', '강북', '도봉', '노원', '은평', '서대문', '마포'],
+}
+
+
+def seoul(admin1, admin2):
+    """Districts whose centre lies in Seoul (the 시도 outline decides, so Busan's Jung-gu stays out)."""
+    outline = [f for f in json.loads(Path(admin1).read_text(encoding='utf-8'))['features']
+               if f['properties'].get('iso_3166_2') == 'KR-11'][0]['geometry']
+    rings_of = lambda g: [poly[0] for poly in (g['coordinates'] if g['type'] == 'MultiPolygon' else [g['coordinates']])]
+    def inside(pt, ring):
+        x, y, hit = pt[0], pt[1], False
+        for (x1, y1), (x2, y2) in zip(ring, ring[1:] + ring[:1]):
+            if (y1 > y) != (y2 > y) and x < (x2 - x1) * (y - y1) / (y2 - y1) + x1:
+                hit = not hit
+        return hit
+    feats = []
+    for f in json.loads(Path(admin2).read_text(encoding='utf-8'))['features']:
+        main_ring = max(rings_of(f['geometry']), key=len)
+        c = (sum(p[0] for p in main_ring) / len(main_ring), sum(p[1] for p in main_ring) / len(main_ring))
+        if any(inside(c, r) for r in rings_of(outline)):
+            feats.append(f)
+    project = lambda lon, lat: (lon * math.cos(math.radians(37.55)), -lat)
+    pts = [project(*p) for f in feats for r in rings_of(f['geometry']) for p in r]
+    x0, y0 = min(x for x, _ in pts), min(y for _, y in pts)
+    k = WIDTH / (max(x for x, _ in pts) - x0)
+    to_px = lambda lon, lat: tuple((v - o) * k for v, o in zip(project(lon, lat), (x0, y0)))
+    regions = []
+    for f in feats:
+        english = f['properties']['shapeName'].split(' [')[0]
+        official = GU[english]
+        short = official[:-1] if len(official) > 2 else official  # 강남구 -> 강남, 중구 stays 중구
+        rings = [[to_px(*p) for p in r][:-1] for r in rings_of(f['geometry'])]
+        main_ring = max(rings, key=lambda r: abs(area(r)))
+        regions.append({'code': english, 'name': official, 'short': short,
+                        'aliases': sorted({official, short, english, english.replace('-gu', ''), f'서울 {official}'}),
+                        'd': ' '.join(path(simplify(r, 0.4)) for r in rings), 'label': centroid(main_ring),
+                        'box': bbox(main_ring)})
+    assert len(regions) == 25, len(regions)
+    height = round((max(y for _, y in pts) - y0) * k)
+    return {'name': 'seoul-gu', 'title': '서울 자치구 지도', 'width': WIDTH, 'height': height, 'boxes': [],
+            'groups': SEOUL_GROUPS, 'labelAll': True, 'legend': 'right',
+            'source': 'geoBoundaries KOR ADM2 (CC BY 3.0, citypopulation.de 기반, 일반화된 경계)', 'regions': regions}
+
+
+def main(admin1, admin0, admin2=None):
     maps = {'korea-sido': korea(admin1), 'world': world(admin0)}
-    OUT.write_text('/* Maps: Natural Earth (public domain). Built by scripts/build_maps.py. */\n'
+    if admin2:
+        maps['seoul-gu'] = seoul(admin1, admin2)
+    OUT.write_text('/* Maps: Natural Earth (public domain); Seoul districts: geoBoundaries (CC BY 3.0). '
+                   'Built by scripts/build_maps.py. */\n'
                    'window.PPTKIT_MAPS=' + json.dumps(maps, ensure_ascii=False, separators=(',', ':'))
                    + ';\n' + RENDERER.read_text(encoding='utf-8'), encoding='utf-8')
     for name, m in maps.items():
@@ -229,4 +289,4 @@ def main(admin1, admin0):
 
 
 if __name__ == '__main__':
-    main(sys.argv[1] if len(sys.argv) > 1 else 'admin1.geojson', sys.argv[2] if len(sys.argv) > 2 else 'admin0.geojson')
+    main(*(sys.argv[1:4] if len(sys.argv) > 1 else ['admin1.geojson', 'admin0.geojson']))

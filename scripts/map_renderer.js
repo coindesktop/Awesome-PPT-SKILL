@@ -16,7 +16,9 @@
     const asset = window.PPTKIT_MAPS[spec.map || 'korea-sido'];
     if (!asset) throw new Error('unknown map ' + spec.map);
     const W = el.clientWidth, H = el.clientHeight, s = Math.min(W / asset.width, H / asset.height);
-    const ox = (W - asset.width * s) / 2, oy = (H - asset.height * s) / 2;
+    // with room beside the map the legend stands outside it, and map + legend are centred together
+    const LW = 150, side = spec.legend !== false && W - asset.width * s >= LW + 24;
+    const ox = side ? (W - asset.width * s - LW - 24) / 2 : (W - asset.width * s) / 2, oy = (H - asset.height * s) / 2;
     const font = getComputedStyle(el).fontFamily.split(',')[0].replace(/["']/g, '').trim();
     const GROUPS = asset.groups || {};
     const index = {};
@@ -60,8 +62,9 @@
     boxes.forEach(b => placed.push({x: b.x, y: b.y, w: b.w, h: b.h}));
     const legend = [];
     if (spec.legend !== false && steps && nums.length) {
-      const row = size + 8, lw = 150, lh = (spec.unit ? row : 0) + (steps + (missing ? 1 : 0)) * row;
-      const lx = asset.legend === 'left' ? ox : ox + asset.width * s - lw, ly = oy + asset.height * s - lh;
+      const row = size + 8, lw = LW, lh = (spec.unit ? row : 0) + (steps + (missing ? 1 : 0)) * row;
+      const lx = side ? ox + asset.width * s + 24 : asset.legend === 'left' ? ox : ox + asset.width * s - lw;
+      const ly = oy + asset.height * s - lh;
       let y = ly;
       if (spec.unit) { legend.push({kind: 'text', x: lx, y, w: lw, h: row, text: `단위: ${spec.unit}`, size: size - 1, color: ink}); y += row; }
       for (let i = steps - 1; i >= 0; i--) {  // high values on top

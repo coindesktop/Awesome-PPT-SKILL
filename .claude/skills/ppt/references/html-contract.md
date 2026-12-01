@@ -27,7 +27,7 @@
 | `data-pptx="image"` | 로컬 img 또는 base64 이미지, object-fit:contain/cover/fill | 중앙 크롭을 native crop으로 반영. 다른 object-position은 미지원. 네 모서리가 같은 `border-radius`는 그림을 둥근 사각형으로, `50%`는 원으로 자른다(그림은 그대로). 이미지 속 글자는 편집 불가. `alt`는 대체 텍스트, `alt=""`는 장식 표시 |
 | `data-pptx="table"` | table → native table | `colspan`·`rowspan` 병합 셀 지원. 글자·색·폭·높이·padding·정렬·세로 정렬·테두리 반영 |
 | `data-pptx="icon"` | `<i data-pptx="icon" data-icon="users">` → 곡선이 살아 있는 벡터 도형 하나(Lucide 2,151개) | 크기는 width/height(정사각형으로 가운데 맞춤), 색은 CSS `color`, 선 굵기는 `data-stroke`(기본 2). `pptkit icons 매출`처럼 찾는다. 글 옆 아이콘은 장식으로 표시되고, 혼자 뜻을 전하면 `aria-label`을 쓴다 |
-| `data-pptx="map"` | 단계구분도 → 지역별 편집형 도형·이름·범례를 묶은 그룹. `korea-sido`(17개 시도) 또는 `world`(241개국, Equal Earth, 남극 제외) | data-source로 JSON 지정: `{"map":"korea-sido","values":{"서울":120,"영남권":40},"unit":"억 원","source":"…"}`. 시도는 서울·서울특별시·서울시·KR-11, 나라는 미국·US·USA·United States 모두 됨. 권역 이름은 소속 지역을 같은 값으로 칠함(지역 값이 우선): 수도권·충청권·호남권·영남권·동남권·대경권·비수도권 / 아시아·유럽·북미·중남미·아프리카·오세아니아·아세안·EU·중동·G7·중화권. 세계 지도는 값이 있는 나라에만 이름을 달고, 자리가 없으면 범례에 맡긴다. 선택 키: `colors`[연한, 진한], `steps`(기본 5, 0이면 연속), `scale`(quantile 기본·equal), `labels`(both·name·value·none), `labelSize`, `legend:false`. 작은 시도 이름은 지시선과 함께 밖으로 나간다. 울릉도·독도는 오른쪽 위 상자, 서해5도 등 먼 섬은 생략 |
+| `data-pptx="map"` | 단계구분도 → 지역별 편집형 도형·이름·범례를 묶은 그룹. `korea-sido`(17개 시도), `seoul-gu`(서울 25개 자치구, geoBoundaries CC BY 3.0: 출처 표시) 또는 `world`(241개국, Equal Earth, 남극 제외) | data-source로 JSON 지정: `{"map":"korea-sido","values":{"서울":120,"영남권":40},"unit":"억 원","source":"…"}`. 시도는 서울·서울특별시·서울시·KR-11, 나라는 미국·US·USA·United States 모두 됨. 권역 이름은 소속 지역을 같은 값으로 칠함(지역 값이 우선): 수도권·충청권·호남권·영남권·동남권·대경권·비수도권 / 도심권·동북권·서북권·서남권·동남권·강남3구·한강 이남·한강 이북 / 아시아·유럽·북미·중남미·아프리카·오세아니아·아세안·EU·중동·G7·중화권. 지도 옆에 자리가 있으면 범례는 지도 밖 오른쪽에 선다. 세계 지도는 값이 있는 나라에만 이름을 달고, 자리가 없으면 범례에 맡긴다. 선택 키: `colors`[연한, 진한], `steps`(기본 5, 0이면 연속), `scale`(quantile 기본·equal), `labels`(both·name·value·none), `labelSize`, `legend:false`. 작은 시도 이름은 지시선과 함께 밖으로 나간다. 울릉도·독도는 오른쪽 위 상자, 서해5도 등 먼 섬은 생략 |
 | `data-pptx="chart"` | JSON → native chart (종류는 아래 표) | data-source로 JSON script id 지정. 같은 데이터로 HTML 시안 작성 |
 
 ## 차트
@@ -196,7 +196,8 @@ pptkit pivot sales.xlsx --rows 지역 --val 3분기 --where year=2026 --unit "�
 - `chart`: `<script type="application/json" data-pivot="…">` 한 줄과 배치할 `div` 예시. 행이 항목, 열이 계열이다
   (`--type line`이면 시간이 항목 축). 색·글자 크기 같은 키는 JSON에 더해도 갱신 때 남는다.
 - `table`: 머리글·합계 행이 있는 `data-pptx="table"`. 셀에 준 색·폭·정렬은 갱신 때 같은 위치의 셀이 이어받는다.
-- `map`: 행이 시도·나라(또는 권역)인 결과를 지도 JSON으로 낸다. 행 이름을 보고 한국·세계 지도를 고른다. `--where year=2026`처럼 한 시점을 고른다. 시도가 아닌 행(합계·기타)은
+- `map`: 행이 시도·자치구·나라(또는 권역)인 결과를 지도 JSON으로 낸다. 행 이름을 보고 한국·서울·세계 지도를 고른다.
+  서울 자치구 지도를 쓰면 장표 출처에 "geoBoundaries(CC BY 3.0)"를 함께 적는다. `--where year=2026`처럼 한 시점을 고른다. 시도가 아닌 행(합계·기타)은
   빠지고 주석으로 알려 준다. 갱신하면 값만 바뀐다.
 - `cell`: 문장 속 숫자 `<span data-pivot="…" data-cell="영남,2026">17.4</span>`. 단위·%는 span 밖에 쓴다.
   열이 하나인 결과(`--per`, `--minus`, `--cols` 없음)는 `--cell 서울`처럼 행만 쓴다. 열을 빼면 마지막 열을 쓴다.

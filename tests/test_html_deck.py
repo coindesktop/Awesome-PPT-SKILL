@@ -627,3 +627,18 @@ def test_brand_logos_become_filled_vector_shapes(tmp_path):
     assert 'custGeom' in xml and 'FFCD00' in xml and xml.count('<a:path ')==1  # one path keeps the holes in TALK
     assert logo._element.xpath('./*[1]/p:cNvPr')[0].get('descr')=='KakaoTalk'
     assert 'data-color="#1B2430"' in brands(['notion'],mono='#1B2430')
+
+
+def test_seoul_district_map_and_side_legend(tmp_path):
+    from pptkit import maps
+    assert maps.match('강남구','seoul-gu')=='Gangnam-gu' and maps.match('강남','seoul-gu')=='Gangnam-gu'
+    assert maps.match('강남3구','seoul-gu')=='group' and len(maps.load()['seoul-gu']['regions'])==25
+    assert maps.pick(['강남구','마포구','중구'])=='seoul-gu' and maps.pick(['서울','부산'])=='korea-sido'
+    spec={'map':'seoul-gu','values':{'강남3구':40,'마포구':30,'은평구':5},'unit':'곳'}
+    source=html(tmp_path,'<div data-pptx="map" data-source="m" style="position:absolute;left:0;top:0;width:1000px;height:560px"></div>'
+                '<script type="application/json" id="m">'+json.dumps(spec,ensure_ascii=False)+'</script>')
+    L=[e for e in html_deck._measure(source)['slides'][0]['entries'] if e['kind']=='map'][0]['layout']
+    fill={r['code']:r['fill'] for r in L['regions']}
+    assert fill['Gangnam-gu']==fill['Songpa-gu']==fill['Seocho-gu']!=fill['Mapo-gu']
+    right_of_map=L['ox']+1000*L['s']
+    assert min(i['x'] for i in L['legend'])>=right_of_map  # the legend stands beside the map, not on Gangnam
