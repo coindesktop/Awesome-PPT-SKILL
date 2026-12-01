@@ -315,7 +315,9 @@ def main(argv=None):
     hp.add_argument("--skin", help="1 (light) .. 5 (dark) or #hex")
     hp.add_argument("--hair", help="#hex")
     hp.add_argument("--clothing", help="#hex, e.g. the deck accent")
-    hp.add_argument("--glasses", help="glasses, glasses2 .. glasses5, or none")
+    hp.add_argument("--glasses", help="glasses, glasses2 .. glasses5 (notionists/lorelei: variant01 ..), or none")
+    hp.add_argument("--style", default="peeps", help="peeps (Open Peeps, colour) | notionists (노션 스타일 선화) | lorelei")
+    hp.add_argument("--beard", help="notionists/lorelei: variant01 .., or none")
     hp = hs.add_parser("refresh", help="data-pivot 바인딩을 새 자료로 다시 계산해 HTML의 차트·표·숫자를 갱신")
     hp.add_argument("input")
     hp.add_argument("--data", action="append", default=[], metavar="OLD=NEW",

@@ -821,3 +821,28 @@ def test_hand_drawn_marks_and_svg_paths_become_freeforms(tmp_path):
     bad=html(tmp_path,'<i data-pptx="vector" style="position:absolute;width:20px;height:20px;display:block"><svg viewBox="0 0 2 2"><circle cx="1" cy="1" r="1"/></svg></i>')
     with pytest.raises(ValueError,match='path만'):
         html_deck._measure(bad)
+
+
+def test_line_art_avatar_styles(tmp_path):
+    import re as _re
+    from pptkit.html_parts import avatar_svg, avatar_style, people, CALM
+    for style,mouth in (('notionists','lips'),('lorelei','mouth')):
+        a=avatar_svg(style,'김민준')
+        assert a==avatar_svg(style,'김민준')!=avatar_svg(style,'이서연') and '{{' not in a and 'C0FF' not in a
+        st=avatar_style(style); parts={}
+        for k,v in st['parts'][mouth].items():
+            for c in st['colors'].values(): v=v.replace(c['placeholder'],'#'+c['default'][0])
+            parts[k]=v
+        used={k for k,v in parts.items() for n in ('김민준','이서연','박지훈','최유나','정하늘','강도윤','윤서준','한지민') if v and v in avatar_svg(style,n)}
+        assert used and used<=set(CALM[style][mouth])  # no tongues or grimaces by default
+    assert avatar_svg('notionists','김민준',glasses='variant01')!=avatar_svg('notionists','김민준',glasses='')
+    assert '#164F46' in avatar_svg('lorelei','이서연',hair='#164F46')
+    with pytest.raises(ValueError,match='glasses'):
+        avatar_svg('lorelei','x',glasses='monocle')
+    deck=tmp_path/'d.html'; deck.write_text('',encoding='utf-8')
+    with pytest.raises(ValueError,match='스타일'):
+        people(['김민준'],deck,style='anime')
+    with pytest.raises(ValueError,match='peeps'):
+        people(['김민준'],deck,style='notionists',clothing='#000000')
+    tags=people(['김민준','이서연'],deck,style='노션',circle=True,size=80)
+    assert tags.count('<img')==2 and len(list((tmp_path/'people').glob('*.png')))==2

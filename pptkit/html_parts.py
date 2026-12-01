@@ -301,6 +301,53 @@ def person_svg(name, face='smile', head=None, skin=None, hair=None, clothing=Non
     return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{p["viewBox"]}" fill="none">{body}</svg>'
 
 
+STYLES = {'peeps': 'peeps', 'open-peeps': 'peeps', '피프스': 'peeps', 'notionists': 'notionists', 'notion': 'notionists',
+          '노션': 'notionists', 'lorelei': 'lorelei', '로렐라이': 'lorelei'}
+QUIET = {'notionists': {'bodyIcon': 0, 'gesture': 0}}  # no shirt symbols or waving hands on a business slide
+CALM = {  # mouths that suit a work slide (no tongues, grimaces, pouts or sad faces); --face any lifts it
+    'notionists': {'lips': ['variant03', 'variant04', 'variant13', 'variant14', 'variant17', 'variant18', 'variant19',
+                            'variant20', 'variant21', 'variant22', 'variant23', 'variant25']},
+    'lorelei': {'mouth': ['happy01', 'happy02', 'happy03', 'happy04', 'happy05', 'happy06', 'happy10', 'happy13', 'happy14']},
+}
+_AVATARS = {}
+
+
+def avatar_style(style):
+    if style not in _AVATARS:
+        import gzip
+        import json
+        _AVATARS[style] = json.loads(gzip.decompress((Path(__file__).parent / 'people' / f'{style}.json.gz').read_bytes()))
+    return _AVATARS[style]
+
+
+def avatar_svg(style, name, glasses=None, beard=None, hair=None, face='calm'):
+    """A line-art avatar (notionists, lorelei) for `name`: parts picked by a hash of the name, so the same name is the
+    same face; glasses/beard: a part name or '' for none; hair: #hex (lorelei); face 'any' allows every mouth."""
+    import hashlib
+    import random
+    st = avatar_style(style)
+    rng = random.Random(hashlib.sha256(f'{style}:{name}'.encode('utf-8')).hexdigest())
+    chosen = {}
+    for group, values in st['defaults'].items():
+        if face != 'any':
+            values = CALM.get(style, {}).get(group, values)
+        chance = QUIET.get(style, {}).get(group, st['probability'].get(group))
+        roll, pick = rng.random() * 100, rng.choice(values)  # always draw both, so fixing one part keeps the rest
+        chosen[group] = pick if chance is None or roll < chance else ''
+    for group, part in (('glasses', glasses), ('beard', beard)):
+        if part is not None:
+            if part and part not in st['parts'].get(group, {}):
+                raise ValueError(f"{group} '{part}'이 없습니다. 있는 것: {', '.join(st['parts'].get(group, {}))}")
+            chosen[group] = part
+    def fill(svg):
+        return re.sub(r'\{\{(\w+)\}\}', lambda m: fill(st['parts'][m[1]].get(chosen.get(m[1]) or '', '')), svg)
+    body = fill(st['template'])
+    for key, c in st['colors'].items():
+        colour = str(hair).lstrip('#') if key == 'hair' and hair else c['default'][0]
+        body = body.replace(c['placeholder'], f'#{colour}')
+    return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{st["viewBox"]}" fill="none">{body}</svg>'
+
+
 def _render_svgs(jobs, px):
     """[(svg markup, target png)] in one browser session, transparent background."""
     from playwright.sync_api import sync_playwright
@@ -314,16 +361,25 @@ def _render_svgs(jobs, px):
         browser.close()
 
 
-def people(names, deck, left=0, top=0, size=160, gap=24, across=False, circle=False, face='smile', **fixed):
-    """Render one Open Peeps person per name next to the deck and print img tags (on a tinted circle with --circle)."""
+def people(names, deck, left=0, top=0, size=160, gap=24, across=False, circle=False, face='smile', style='peeps', **fixed):
+    """Render one person per name next to the deck and print img tags (on a tinted circle with --circle). style: peeps
+    (Open Peeps, colour bust), notionists or lorelei (black line art, Notion-like)."""
     import hashlib
+    style = STYLES.get(str(style).lower())
+    if style is None:
+        raise ValueError('스타일은 peeps, notionists(노션), lorelei 중 하나입니다.')
+    if style != 'peeps':
+        unknown = set(fixed) - {'glasses', 'beard', 'hair'}
+        if unknown:
+            raise ValueError(f"{', '.join(sorted(unknown))}은 peeps 스타일에서만 씁니다.")
     deck = Path(deck)
     assets = deck.with_name(deck.stem + '.assets')
     folder = (assets if assets.is_dir() else deck.parent) / 'people'
     folder.mkdir(parents=True, exist_ok=True)
     jobs, out = [], []
     for i, name in enumerate(names):
-        svg = person_svg(name, face, **fixed)
+        svg = (person_svg(name, face, **fixed) if style == 'peeps'
+               else avatar_svg(style, name, face='any' if face == 'any' else 'calm', **fixed))
         target = folder / f"{hashlib.sha1(svg.encode('utf-8')).hexdigest()[:12]}.png"
         if not target.exists():
             jobs.append((svg, target))
@@ -332,9 +388,9 @@ def people(names, deck, left=0, top=0, size=160, gap=24, across=False, circle=Fa
         if circle:
             out.append(f'<div data-pptx="shape" style="position:absolute;left:{x:.0f}px;top:{y:.0f}px;width:{size:.0f}px;'
                        f'height:{size:.0f}px;background:#E9EEF4;border-radius:50%"></div>')
-        style = 'border-radius:50%' if circle else 'border-radius:0'
+        crop = 'border-radius:50%' if circle else 'border-radius:0'
         out.append(f'<img data-pptx="image" src="{escape(rel)}" alt="{escape(str(name))} 일러스트" style="position:absolute;'
-                   f'left:{x:.0f}px;top:{y:.0f}px;width:{size:.0f}px;height:{size:.0f}px;object-fit:contain;{style}">')
+                   f'left:{x:.0f}px;top:{y:.0f}px;width:{size:.0f}px;height:{size:.0f}px;object-fit:contain;{crop}">')
     if jobs:
         _render_svgs(jobs, int(size * 3))
     return '\n'.join(out)

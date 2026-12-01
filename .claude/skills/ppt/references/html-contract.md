@@ -212,6 +212,7 @@ Open Peeps(Pablo Stanley, CC0) 상반신을 이름으로 만든다. 같은 이�
 표정은 웃음(기본)·활짝·차분·설명·고민·피곤·진지·놀람·단호·만족·당황·의심. `--head`(short2·bun·long·grayShort 등),
 `--skin 1-5`, `--hair`, `--clothing "#164F46"`(덱 강조색), `--glasses none|glasses..glasses5`로 고정할 수 있다.
 `--circle`은 옅은 원 위에 원형으로 자른다. 실제 인물 사진이 아니라는 점을 장표에서 오해하지 않게 쓴다(가상 페르소나 등).
+`--style notionists`(노션 스타일 흑백 선화, Zoish, CC0)나 `--style lorelei`(Lisa Wischofsky, CC0)를 주면 선화 얼굴이 된다. 이 두 스타일은 보고 장표에 맞는 차분한 입 모양만 고르고(`--face any`면 전부), `--glasses`·`--beard`(variant01.. 또는 none), lorelei는 `--hair "#hex"`를 고정할 수 있다. 스타트업·서비스 소개처럼 가벼운 장표에는 선화, 교육·안내에는 Open Peeps가 어울린다.
 
 ## 국기
 

@@ -1130,8 +1130,10 @@ def run(args):
     if action=='person':
         from .html_parts import people
         fixed={k:getattr(args,k) for k in ('head','skin','hair','clothing') if getattr(args,k)}
-        if args.glasses: fixed['glasses']='' if args.glasses=='none' else args.glasses
-        return people(args.names,args.deck,args.left,args.top,args.size,args.gap,args.across,args.circle,args.face,**fixed)
+        for k in ('glasses','beard'):
+            if getattr(args,k,None): fixed[k]='' if getattr(args,k)=='none' else getattr(args,k)
+        return people(args.names,args.deck,args.left,args.top,args.size,args.gap,args.across,args.circle,args.face,
+                      args.style,**fixed)
     if action=='emoji':
         from .html_parts import emoji
         return emoji(args.words,args.deck,args.left,args.top,args.size,args.gap,args.across)
