@@ -312,6 +312,32 @@ def devices():
     return slides
 
 
+def schedule_org():
+    """추진 일정 and 추진 체계 from small tables (pptkit html gantt / org), on the strategy tokens."""
+    import pandas as pd
+    from pptkit.html_diagrams import gantt, org
+    plan=pd.DataFrame([
+        ['1단계 준비','요구사항 정리','2027-01-04','2027-01-29','기획팀',''],['1단계 준비','업체 선정','2027-01-18','2027-02-19','구매팀',''],
+        ['1단계 준비','착수 보고','2027-02-24','2027-02-24','PMO','Y'],['2단계 구축','시스템 설계','2027-03','2027-04','개발팀',''],
+        ['2단계 구축','개발·연동','2027-04-15','2027-07-31','개발팀',''],['2단계 구축','중간 보고','2027-06-10','2027-06-10','PMO','Y'],
+        ['3단계 확산','시범 운영','2027-08','2027-09','운영팀',''],['3단계 확산','전사 확산','2027-10','2027-12','운영팀',''],
+        ['3단계 확산','완료 보고','2027-12-15','2027-12-15','PMO','Y']],columns=['구분','과제','시작','종료','담당','마일스톤'])
+    team=pd.DataFrame([['김민준','추진단장(전무)',''],['기획분과','분과장 이서연','김민준'],['구축분과','분과장 박도윤','김민준'],
+        ['운영분과','분과장 최지우','김민준'],['품질분과','분과장 정하은','김민준'],['요구사항 관리','2명','기획분과'],
+        ['일정·위험 관리','1명','기획분과'],['설계','3명','구축분과'],['개발·연동','6명','구축분과'],['데이터 이관','2명','구축분과'],
+        ['교육·변화관리','2명','운영분과'],['현장 지원','4명','운영분과'],['테스트','3명','품질분과'],['보안 점검','1명','품질분과']],
+        columns=['이름','직책','상위'])
+    c=folio('PLAN / SCHEDULE',1,'pptkit html gantt plan.csv · 가상 일정 예시')
+    c+=t('1년 안에 준비·구축·확산을 마칩니다',64,92,1100,'title',tag='h2')
+    c+=gantt(plan,64,176,1152,470,today='2027-03-20',accent='#164F46')
+    slides=[slide('strategy',c,'구분별 색, 막대는 기간, 점은 마일스톤. 오늘 선은 --today로 넣는다. 날짜는 CSV에서 고친다.')]
+    c=folio('PLAN / GOVERNANCE',2,'pptkit html org team.csv · 가상 조직 예시')
+    c+=t('추진단 아래 4개 분과가 역할을 나눕니다',64,92,1100,'title',tag='h2')
+    c+=org(team,64,178,1152,470,accent='#164F46')
+    slides.append(slide('strategy',c,'맨 위 1명(조직), 분과는 가로, 팀원은 분과 아래 세로. 상위 열 이름이 목록에 있어야 한다.'))
+    return slides
+
+
 def main():
     compile_tokens()
     modes={'editorial':editorial(),'product':product(),'strategy':strategy()}
@@ -324,6 +350,8 @@ def main():
         '--accent:#C9F46A;--line:#42515E}</style></head>')
     (components/'working-artifacts.html').write_text(companion,encoding='utf-8')
     (components/'devices.html').write_text(document('devices',devices()),encoding='utf-8')
+    (components/'schedule-org.html').write_text(document('schedule-org',schedule_org()),encoding='utf-8')
+    print('Schedule and organisation examples: 2 slides')
     print('Device mockup examples: 2 slides')
     print('Studio specimens: '+', '.join(f'{key} {len(value)} slides' for key,value in modes.items()))
     print('Native working-artifact examples: 3 slides')

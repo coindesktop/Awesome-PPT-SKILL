@@ -216,6 +216,22 @@ def main(argv=None):
     hp.add_argument("--gap", type=float, default=12)
     hp.add_argument("--round", action="store_true", help="round 1:1 flags")
     hp.add_argument("--across", action="store_true", help="place side by side instead of one under another")
+    hp = hs.add_parser("gantt", help="추진 일정: CSV(과제·시작·종료[·담당·구분·마일스톤]) -> 편집형 간트 조각")
+    hp.add_argument("input")
+    for k, v in (("--left", 64), ("--top", 150), ("--width", 1152)):
+        hp.add_argument(k, type=float, default=v)
+    hp.add_argument("--height", type=float, help="space for the chart (default 520)")
+    hp.add_argument("--unit", choices=["week", "month", "quarter"], help="time columns (default: by span)")
+    hp.add_argument("--start", help="first month shown, e.g. 2027-01")
+    hp.add_argument("--end", help="last month shown")
+    hp.add_argument("--today", help="draw a today line at this date")
+    hp.add_argument("--accent", help="colour of the first group / all bars")
+    hp = hs.add_parser("org", help="조직도·추진 체계: CSV(이름[·직책]·상위) -> 편집형 조직도 조각")
+    hp.add_argument("input")
+    for k, v in (("--left", 64), ("--top", 150), ("--width", 1152)):
+        hp.add_argument(k, type=float, default=v)
+    hp.add_argument("--height", type=float, help="warn when the chart is taller than this")
+    hp.add_argument("--accent", default="#1F3A68", help="colour of the top box")
     hp = hs.add_parser("refresh", help="data-pivot 바인딩을 새 자료로 다시 계산해 HTML의 차트·표·숫자를 갱신")
     hp.add_argument("input")
     hp.add_argument("--data", action="append", default=[], metavar="OLD=NEW",

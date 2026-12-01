@@ -101,6 +101,21 @@ pptkit html device browser --left 64 --top 190 --size 700 --screen shots/web.png
 화면만 그림이다. 브라우저 창 높이는 스크린숏 비율을 따른다. 견본: `deck.assets/components/devices.html`
 (`assets/ui-dashboard.png`, `ui-mobile.png`은 견본용 가상 서비스 화면이므로 실제 화면으로 바꾼다).
 
+## 추진 일정·조직도
+
+```bash
+pptkit html gantt plan.csv --left 64 --top 176 --width 1152 --height 470 [--today 2027-03-20] [--unit week|month|quarter] [--accent "#164F46"]
+pptkit html org team.csv --left 64 --top 178 --width 1152 --height 470 [--accent "#164F46"]
+```
+
+- `gantt`: 열 이름은 과제·시작·종료(필수), 담당·구분·마일스톤(선택)이다. 날짜는 2027-03-15, 2027.3.15, 2027-03, 2027년 3월을
+  읽는다. 월만 쓰면 시작은 1일, 종료는 말일이다. 기간 길이로 주·월·분기 칸을 고르고, 구분마다 머리줄과 색을 준다.
+  시작=종료이거나 마일스톤 칸이 Y면 점과 날짜로 그린다.
+- `org`: 이름·상위(필수), 직책(선택). 상위가 빈 칸인 하나가 맨 위, 그 아래가 가로로 놓이는 분과·팀, 그 아래는 세로로 쌓는다.
+  상위에 적힌 이름이 목록에 없거나 맨 위가 둘 이상이면 멈춘다.
+- 출력은 도형·글 상자뿐이라 PowerPoint에서 막대 길이·이름을 바로 고칠 수 있다. 일정이 바뀌면 CSV를 고쳐 다시 출력한다.
+  견본: `deck.assets/components/schedule-org.html`.
+
 ## 국기
 
 ```bash

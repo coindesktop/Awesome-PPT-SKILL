@@ -615,6 +615,32 @@ def test_pivot_bindings_emit_and_refresh_from_new_data():
                                     "--cell", "구독,2026"]) == "a.xlsx#품목별 --rows 품목 --unit '억 원'"
 
 
+
+def test_gantt_and_org_generators():
+    import pandas as pd
+    from pptkit import html_diagrams as hd
+    plan = pd.DataFrame([["준비", "요구사항", "2027.01.04", "2027-01-29", "기획팀", ""],
+                         ["준비", "착수 보고", "2027-02-24", "2027-02-24", "PMO", "Y"],
+                         ["구축", "개발", "2027-03", "2027-06", "개발팀", ""]],
+                        columns=["구분", "과제", "시작", "종료", "담당", "마일스톤"])
+    g = hd.gantt(plan, today="2027-03-20", accent="#164F46")
+    assert "month, 2027-01-01..2027-06-30" in g and g.count(">1월<") == 1 and "오늘 3.20" in g
+    assert "준비 #164F46" in g and "구축 #1F3A68" in g  # accent first, then the palette without repeating it
+    assert hd._date("2027년 3월", end=True).isoformat() == "2027-03-31" and hd._date("27.1.5").isoformat() == "2027-01-05"
+    assert "week" in hd.gantt(plan.iloc[:2]) and "quarter" in hd.gantt(plan.assign(종료=["2028-12"] * 3))
+    team = pd.DataFrame([["단장", "전무", ""], ["A팀", "", "단장"], ["B팀", "", "단장"], ["설계", "2명", "A팀"], ["세부", "1명", "설계"]],
+                        columns=["이름", "직책", "상위"])
+    o = hd.org(team)
+    assert "1 + 2 teams + 2 members" in o and ">세부<" in o
+    for bad, msg in ((team.assign(상위=["", "단장", "단장", "C팀", "설계"]), "C팀"),
+                     (team.assign(상위=["", "", "단장", "A팀", "설계"]), "한 명")):
+        try:
+            hd.org(bad)
+            raise AssertionError(msg)
+        except ValueError as exc:
+            assert msg in str(exc)
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

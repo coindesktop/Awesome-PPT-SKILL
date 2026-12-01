@@ -561,3 +561,9 @@ def test_flags_resolve_copy_and_build(tmp_path):
     assert report['images']==3 and report['native_shapes']==3  # each flag sits on a hairline frame
     pics=[s for s in Presentation(out).slides[0].shapes if s.shape_type==MSO_SHAPE_TYPE.PICTURE]
     assert pics[-1]._element.spPr.find('{http://schemas.openxmlformats.org/drawingml/2006/main}prstGeom').get('prst')=='ellipse'
+
+
+@pytest.mark.parametrize('page',['devices','schedule-org','working-artifacts'])
+def test_component_pages_pass_the_contract(page):
+    data=html_deck._measure(html_deck.HERE/'system'/'components'/f'{page}.html')
+    assert data['slides'] and not html_deck.contrast_notes(data) and not html_deck.overlap_notes(data)
