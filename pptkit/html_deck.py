@@ -373,7 +373,10 @@ def _unstyle(shape):
 SHAPES_CSS = (HERE / 'system' / 'system.css').read_text(encoding='utf-8').split('/* data-shape:', 1)[-1].split('*/', 1)[-1]
 PRESETS = {'chevron': MSO_SHAPE.CHEVRON, 'arrow': MSO_SHAPE.PENTAGON, 'arrow-right': MSO_SHAPE.RIGHT_ARROW,
            'arrow-down': MSO_SHAPE.DOWN_ARROW, 'diamond': MSO_SHAPE.DIAMOND, 'triangle': MSO_SHAPE.ISOSCELES_TRIANGLE,
-           'trapezoid': MSO_SHAPE.TRAPEZOID, 'funnel': MSO_SHAPE.TRAPEZOID, 'hexagon': MSO_SHAPE.HEXAGON}
+           'trapezoid': MSO_SHAPE.TRAPEZOID, 'funnel': MSO_SHAPE.TRAPEZOID, 'hexagon': MSO_SHAPE.HEXAGON,
+           'pie-25': MSO_SHAPE.PIE, 'pie-50': MSO_SHAPE.PIE, 'pie-75': MSO_SHAPE.PIE, 'star': MSO_SHAPE.STAR_5_POINT}
+# the left half of PowerPoint's default star5 on a 24 x 24 box (no preset draws it)
+STAR_HALF = 'M12 0L12 18.334L4.584 24L7.416 14.833L0 9.167L9.167 9.167Z'
 
 
 def _preset(shape, entry):
@@ -385,12 +388,20 @@ def _preset(shape, entry):
         adj[0] = tip
     elif kind in ('arrow-right', 'arrow-down'):
         adj[0], adj[1] = 0.5, tip
+    elif kind.startswith('pie-'):  # a wedge from 12 o'clock, clockwise; python-pptx reads 60000ths of a degree / 100000
+        deg = lambda d: d * 60000 / 100000
+        adj[0], adj[1] = deg(270), deg({'pie-25': 0, 'pie-50': 90, 'pie-75': 180}[kind])
     if kind == 'funnel':  # the preset is wide at the bottom; a funnel is wide at the top
         shape._element.spPr.get_or_add_xfrm().set('flipV', '1')
 
 
 def _shape(slide, entry):
     box = entry['box']
+    if entry.get('preset') == 'star-half':
+        from . import icons
+        size = min(box['w'], box['h'])
+        return icons.add_path(slide, STAR_HALF, Inches(box['x'] / 96), Inches(box['y'] / 96), Inches(size / 96),
+                              entry['fill']['hex'].upper(), entry['name'])
     kind = (PRESETS[entry['preset']] if entry.get('preset') else MSO_SHAPE.OVAL if entry['ellipse']
             else MSO_SHAPE.ROUNDED_RECTANGLE if entry['radius'] else MSO_SHAPE.RECTANGLE)
     shape = _unstyle(slide.shapes.add_shape(kind, *_geometry(box)))
@@ -951,6 +962,17 @@ def run(args):
     if action=='flag':
         from .html_parts import flags
         return flags(args.names,args.deck,args.left,args.top,args.size,args.round,args.gap,args.across)
+    if action=='infographic':
+        from . import html_diagrams as hd
+        acc=args.accent
+        if args.kind=='pictogram':
+            return hd.pictogram(args.values[0],args.left,args.top,args.size or 44,10,args.cols,args.icon,acc or '#1F3A68',args.label)
+        if args.kind=='harvey':
+            return hd.harvey(args.values,args.left,args.top,args.size or 28,24,acc or '#1F3A68')
+        if args.kind=='rating':
+            return hd.rating(args.values[0],args.of,args.left,args.top,args.size or 32,6,acc or '#F2A900')
+        return hd.progress(args.values[0],args.left,args.top,args.width,18,acc or '#1F3A68',args.label,
+                           100 if args.of==5 else args.of)
     if action=='calendar':
         from .html_diagrams import calendar
         return calendar(args.month,args.events,args.left,args.top,args.width,args.height,args.accent,args.today)

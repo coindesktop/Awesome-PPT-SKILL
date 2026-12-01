@@ -23,7 +23,7 @@
 | 표시 | 지원 내용 | 주의 |
 |---|---|---|
 | `data-pptx="text"` | text box. 서체·크기·굵기·색·정렬·줄간격·자간·padding | 내부는 span/b/strong/i/em/u/br만. 블록 단락은 별도 요소 |
-| `data-pptx="shape"` | 단색 면, 실선 테두리, 같은 반경의 둥근 사각형, 원·타원, 바깥 그림자 하나, `data-shape` 기본 도형(chevron·arrow·arrow-right·arrow-down·diamond·triangle·trapezoid·funnel·hexagon, 뾰족한 깊이는 CSS 변수 `--tip`) | 색면·테두리·`box-shadow`는 이 요소에. 자식 글자는 별도 text |
+| `data-pptx="shape"` | 단색 면, 실선 테두리, 같은 반경의 둥근 사각형, 원·타원, 바깥 그림자 하나, `data-shape` 기본 도형(chevron·arrow·arrow-right·arrow-down·diamond·triangle·trapezoid·funnel·hexagon·pie-25·pie-50·pie-75·star·star-half, 뾰족한 깊이는 CSS 변수 `--tip`) | 색면·테두리·`box-shadow`는 이 요소에. 자식 글자는 별도 text |
 | `data-pptx="image"` | 로컬 img 또는 base64 이미지, object-fit:contain/cover/fill | 중앙 크롭을 native crop으로 반영. 다른 object-position은 미지원. 네 모서리가 같은 `border-radius`는 그림을 둥근 사각형으로, `50%`는 원으로 자른다(그림은 그대로). 이미지 속 글자는 편집 불가. `alt`는 대체 텍스트, `alt=""`는 장식 표시 |
 | `data-pptx="table"` | table → native table | `colspan`·`rowspan` 병합 셀 지원. 글자·색·폭·높이·padding·정렬·세로 정렬·테두리 반영 |
 | `data-pptx="icon"` | `<i data-pptx="icon" data-icon="users">` → 곡선이 살아 있는 벡터 도형 하나(Lucide 2,151개) | 크기는 width/height(정사각형으로 가운데 맞춤), 색은 CSS `color`, 선 굵기는 `data-stroke`(기본 2). `pptkit icons 매출`처럼 찾는다. 글 옆 아이콘은 장식으로 표시되고, 혼자 뜻을 전하면 `aria-label`을 쓴다 |
@@ -115,6 +115,19 @@ pptkit html diagram cycle    "계획|목표 설정" "실행|과제 추진" "점�
 공통 옵션은 `--left --top --width --height --accent`다. 항목은 `"라벨|설명"`(funnel은 `"라벨|값"`, matrix는 `"이름|가로 0-100|세로 0-100"`).
 안쪽 라벨은 색면 밝기에 따라 흰색이나 진한 색이 된다. 출력은 `data-shape` 도형과 글 상자뿐이라 PowerPoint에서 바로 고친다.
 견본: `deck.assets/components/diagrams.html`.
+
+## 인포그래픽 부품
+
+```bash
+pptkit html infographic pictogram 7/10 --size 52 --label "재방문 이용자 70%"     # 72%도 받는다, --icon user-round, --cols 10
+pptkit html infographic harvey 0 25 50 75 100 --size 36                         # 하비 볼, 25 단위로 반올림
+pptkit html infographic rating 4.5 --of 5 --size 36                             # 반 개 단위 별점과 "4.5 / 5"
+pptkit html infographic progress 72 --width 560 --label "목표 달성률"            # 트랙·채움 막대와 퍼센트
+```
+
+공통 옵션은 `--left --top --accent`다. 사람 아이콘은 Lucide 아이콘이라 PPT에서 하나씩 색을 바꿀 수 있다.
+하비 볼은 PowerPoint 원형(pie) 도형, 별은 별 도형이고 반쪽 별만 사용자 지정 도형이다.
+비교표 안에 하비 볼을 넣을 때는 칸마다 `harvey 값 --left .. --top ..`을 출력해 붙인다.
 
 ## 추진 일정·조직도
 

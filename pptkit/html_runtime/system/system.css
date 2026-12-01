@@ -47,3 +47,8 @@ th{font-weight:700;background:var(--panel);font-size:var(--label-size)}
 [data-shape=trapezoid]{clip-path:polygon(var(--tip) 0,calc(100% - var(--tip)) 0,100% 100%,0 100%)}
 [data-shape=funnel]{clip-path:polygon(0 0,100% 0,calc(100% - var(--tip)) 100%,var(--tip) 100%)}
 [data-shape=hexagon]{clip-path:polygon(var(--tip) 0,calc(100% - var(--tip)) 0,100% 50%,calc(100% - var(--tip)) 100%,var(--tip) 100%,0 50%)}
+[data-shape=pie-25]{border-radius:50%;clip-path:polygon(50% 50%,50% 0,100% 0,100% 50%)}
+[data-shape=pie-50]{border-radius:50%;clip-path:polygon(50% 0,100% 0,100% 100%,50% 100%)}
+[data-shape=pie-75]{border-radius:50%;clip-path:polygon(50% 50%,50% 0,100% 0,100% 100%,0 100%,0 50%)}
+[data-shape=star]{clip-path:polygon(50% 0,61.803% 38.197%,100% 38.197%,69.098% 61.803%,80.902% 100%,50% 76.393%,19.098% 100%,30.902% 61.803%,0 38.197%,38.197% 38.197%)}
+[data-shape=star-half]{clip-path:polygon(50% 0,50% 76.393%,19.098% 100%,30.902% 61.803%,0 38.197%,38.197% 38.197%)}

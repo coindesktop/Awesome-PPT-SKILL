@@ -36,7 +36,8 @@
     if (out.length) {out[0].text = out[0].text.trimStart(); out.at(-1).text = out.at(-1).text.trimEnd();}
     return out;
   };
-  const SHAPES = ['chevron','arrow','arrow-right','arrow-down','diamond','triangle','trapezoid','funnel','hexagon'];
+  const SHAPES = ['chevron','arrow','arrow-right','arrow-down','diamond','triangle','trapezoid','funnel','hexagon',
+    'pie-25','pie-50','pie-75','star','star-half'];
   if (!slides.length) errors.push('section.slide가 없습니다. pptkit html init으로 시작하세요.');
   for (const [index, slide] of slides.entries()) {
     const prefix = `S${index + 1}`;

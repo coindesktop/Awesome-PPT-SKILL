@@ -580,7 +580,7 @@ def test_preset_shapes_match_their_css(tmp_path):
     geoms=[s._element.spPr.find('{http://schemas.openxmlformats.org/drawingml/2006/main}prstGeom').get('prst') for s in shapes]
     assert geoms==['chevron','homePlate','rightArrow','diamond','trapezoid','hexagon']
     assert round(shapes[0].adjustments[0],2)==0.25 and shapes[4]._element.spPr.xfrm.get('flipV')=='1'
-    bad=html(tmp_path,'<div data-pptx="shape" data-shape="star" style="position:absolute;width:20px;height:20px;background:#000"></div>')
+    bad=html(tmp_path,'<div data-pptx="shape" data-shape="cloud" style="position:absolute;width:20px;height:20px;background:#000"></div>')
     with pytest.raises(ValueError,match='data-shape는'):
         html_deck._measure(bad)
 
@@ -669,3 +669,20 @@ def test_map_points_from_cities_coordinates_and_regions(tmp_path):
              '<script type="application/json" id="m">{"map":"korea-sido","points":{"아틀란티스":1}}</script>')
     with pytest.raises(ValueError,match='지도에 없는 지역·도시 이름: 아틀란티스'):
         html_deck._measure(bad)
+
+
+def test_infographic_parts_become_native_shapes(tmp_path):
+    from pptkit import html_diagrams as hd
+    body=(hd.pictogram('7/10',left=20,top=20,size=30)+hd.harvey([0,25,50,75,100],left=20,top=100,size=30)
+          +hd.rating(4.5,left=20,top=160,size=30)+hd.progress(72,left=20,top=240,width=400,label='달성률'))
+    assert body.count('data-pptx="icon"')==10 and body.count('#8C96A1')==3 and hd.pictogram('72%').count('#8C96A1')==3
+    data=html_deck._measure(html(tmp_path,body))
+    assert not html_deck.contrast_notes(data)
+    out=tmp_path/'i.pptx'
+    html_deck._assemble(data,out)
+    shapes=list(Presentation(out).slides[0].shapes)
+    A='{http://schemas.openxmlformats.org/drawingml/2006/main}'
+    pies=[s for s in shapes if s._element.spPr.find(A+'prstGeom') is not None and s._element.spPr.find(A+'prstGeom').get('prst')=='pie']
+    assert [round(p.adjustments[1]) for p in pies]==[0,54,108] and all(round(p.adjustments[0])==162 for p in pies)  # 12 o'clock, clockwise
+    stars=[s for s in shapes if s._element.spPr.find(A+'prstGeom') is not None and s._element.spPr.find(A+'prstGeom').get('prst')=='star5']
+    assert len(stars)==9 and sum('custGeom' in etree_str(s._element) for s in shapes if s.name.startswith('shape'))==1  # 5 pale + 4 full, 1 half

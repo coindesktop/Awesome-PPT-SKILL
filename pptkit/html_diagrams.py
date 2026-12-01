@@ -564,3 +564,75 @@ def calendar(month, events=(), left=64, top=170, width=1152, height=480, accent=
         out.append(_box(bx, by, (c1 - c0 + 1) * cw - 8, bh, fill, 4))
         out.append(_text(bx + 6, by, (c1 - c0 + 1) * cw - 20, bh, label, 12 if bh >= 18 else 10, _ink(fill), True))
     return '\n'.join(out)
+
+
+# ---------- small infographics: pictogram, Harvey balls, rating, progress ----------
+
+def _icon(x, y, size, name, color, stroke=2.0):
+    return (f'<i data-pptx="icon" data-icon="{name}" data-stroke="{stroke}" style="position:absolute;left:{x:.0f}px;'
+            f'top:{y:.0f}px;width:{size:.0f}px;height:{size:.0f}px;color:{color};display:block"></i>')
+
+
+def pictogram(spec, left=64, top=180, size=44, gap=10, cols=10, icon='person-standing', accent='#1F3A68', label=None):
+    """'7/10' (or '72%' -> 7 of 10): k coloured icons out of n. Muted icons keep 3:1 against white."""
+    s = str(spec).strip()
+    if s.endswith('%'):
+        k, n = round(float(s[:-1]) / 10), 10
+    else:
+        k, n = (int(v) for v in s.split('/'))
+    if not 0 <= k <= n <= 200:
+        raise ValueError('pictogram은 "7/10"처럼 쓰고 전체는 200개까지입니다.')
+    out = [f'<!-- pictogram {k}/{n} -->']
+    for i in range(n):
+        x, y = left + (i % cols) * (size + gap), top + (i // cols) * (size + gap)
+        out.append(_icon(x, y, size, icon, accent if i < k else '#8C96A1', 2.4))
+    if label:
+        rows = math.ceil(n / cols)
+        out.append(_text(left, top + rows * (size + gap) + 6, cols * (size + gap), 30, label, 18, '#1B2430', True))
+    return '\n'.join(out)
+
+
+def harvey(values, left=64, top=180, size=28, gap=24, accent='#1F3A68', across=True):
+    """Harvey balls for 0/25/50/75/100: a ring with a wedge from 12 o'clock (pie presets in PowerPoint)."""
+    out = [f'<!-- harvey balls {len(values)} -->']
+    for i, v in enumerate(values):
+        q = min(4, max(0, round(float(str(v).rstrip('%')) / 25)))
+        x, y = (left + i * (size + gap), top) if across else (left, top + i * (size + gap))
+        if q == 4:
+            out.append(_box(x, y, size, size, accent, size / 2))
+            continue
+        out.append(_box(x, y, size, size, '#FFFFFF', size / 2, f';border:2px solid {accent}'))
+        if q:
+            out.append(_shape(x, y, size, size, accent, f'pie-{q * 25}'))
+    return '\n'.join(out)
+
+
+def rating(value, of=5, left=64, top=180, size=32, gap=6, accent='#F2A900', show=True):
+    """Stars: full ones in the accent, a half star when the value ends in .5 or so, the rest pale."""
+    v = float(value)
+    out = [f'<!-- rating {v:g}/{of} -->']
+    for i in range(int(of)):
+        x = left + i * (size + gap)
+        out.append(_shape(x, top, size, size, '#DDE2E8', 'star'))
+        if v >= i + 0.75:
+            out.append(_shape(x, top, size, size, accent, 'star'))
+        elif v >= i + 0.25:
+            out.append(_shape(x, top, size, size, accent, 'star-half'))
+    if show:
+        out.append(_text(left + int(of) * (size + gap) + 8, top, 110, size, f'{v:g} / {of:g}', round(size * 0.55), '#1B2430', True))
+    return '\n'.join(out)
+
+
+def progress(value, left=64, top=180, width=420, height=18, accent='#1F3A68', label=None, goal=100):
+    """A rounded track with the share filled, the percentage at the right and an optional label above."""
+    v = float(str(value).rstrip('%'))
+    share = max(0.0, min(1.0, v / float(goal)))
+    out = [f'<!-- progress {v:g}/{goal:g} -->']
+    if label:
+        out.append(_text(left, top - 30, width - 80, 26, label, 16, '#1B2430', True))
+    out.append(_box(left, top, width - 80, height, '#E3E8EE', height / 2))
+    if share:
+        out.append(_box(left, top, max(height, (width - 80) * share), height, accent, height / 2))
+    out.append(_text(left + width - 72, top + height / 2 - 14, 72, 28, f'{v:g}%' if goal == 100 else f'{v:g}/{goal:g}',
+                     18, accent, True, 'right'))
+    return '\n'.join(out)

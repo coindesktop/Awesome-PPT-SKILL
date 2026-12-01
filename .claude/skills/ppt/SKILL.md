@@ -106,6 +106,7 @@ HTML/CSS와 로컬 에셋을 직접 작성할 수 있다.
 PPT에서 색을 바꿀 수 있는 벡터 도형이 된다. 장식으로 모든 제목에 붙이지 말고, 항목을 구별하거나 개념을 빨리 읽히게 할 때만 쓴다.
 단계·깔때기·연혁·피라미드·2×2 매트릭스·순환도는 `pptkit html diagram <종류> "라벨|설명" ...`이 출력한 조각을 쓴다.
 화살표·마름모가 필요하면 shape에 `data-shape="chevron"`처럼 기본 도형을 지정한다.
+비율(10명 중 7명)·충족도 비교(하비 볼)·평점·달성률은 `pptkit html infographic pictogram|harvey|rating|progress`를 쓴다.
 월간 일정은 `pptkit html calendar 2026-09 "9.14-9.18|교육 주간"`(공휴일 표시), 주 단위 일정은 `gantt --holidays`로 공휴일을 보인다.
 추진 일정과 추진 체계(조직도)는 손으로 배치하지 말고 `pptkit html gantt 일정.csv`, `pptkit html org 조직.csv`가 출력한 조각을 쓴다.
 앱·웹 화면은 `pptkit html device phone|laptop|browser --screen 스크린숏`이 출력한 기기 틀 조각에 담는다.

@@ -359,6 +359,20 @@ def diagrams():
         c+=t(title,64,92,1100,'title',tag='h2')
         c+=diagram(kind,items,accent=acc,**opt)
         slides.append(slide('strategy',c,f'{kind}: 항목은 "라벨|설명". 모든 요소가 PowerPoint 도형·글 상자다.'))
+    from pptkit.html_diagrams import pictogram, harvey, rating, progress
+    c=folio('DIAGRAM / INFOGRAPHIC',len(specs)+1,'pptkit html infographic · 가상 예시')
+    c+=t('이용자 10명 중 7명이 다시 찾습니다',64,92,1100,'title',tag='h2')
+    c+=pictogram('7/10',left=64,top=190,size=52,accent=acc,label='재방문 이용자 70%')
+    c+=t('기능 충족도',760,176,400,'label')
+    for i,(name,vals) in enumerate([('예약',[100,75]),('결제',[75,50]),('정산',[25,100])]):
+        c+=t(name,760,222+i*52,120,'body')
+        c+=harvey(vals,left=880,top=218+i*52,size=34,gap=30,accent=acc)
+    c+=t('당사 · 경쟁사',880,378,300,'caption')
+    c+=t('앱 평점',760,430,400,'label')
+    c+=rating(4.5,left=760,top=470,size=36)
+    c+=progress(72,left=64,top=360,width=560,accent=acc,label='목표 달성률')
+    c+=pictogram('3/20',left=64,top=550,size=30,cols=20,icon='user-round',accent='#B54034',label='20명 중 3명이 이탈')
+    slides.append(slide('strategy',c,'infographic: 사람 아이콘·하비 볼·별점·진행 막대. 모두 PowerPoint 도형·아이콘이다.'))
     return slides
 
 
@@ -376,7 +390,7 @@ def main():
     (components/'devices.html').write_text(document('devices',devices()),encoding='utf-8')
     (components/'schedule-org.html').write_text(document('schedule-org',schedule_org()),encoding='utf-8')
     (components/'diagrams.html').write_text(document('diagrams',diagrams()),encoding='utf-8')
-    print('Diagram examples: 6 slides')
+    print('Diagram examples: 7 slides')
     print('Schedule and organisation examples: 2 slides')
     print('Device mockup examples: 2 slides')
     print('Studio specimens: '+', '.join(f'{key} {len(value)} slides' for key,value in modes.items()))
