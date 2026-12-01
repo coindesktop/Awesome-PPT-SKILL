@@ -20,13 +20,6 @@ P = '{http://schemas.openxmlformats.org/presentationml/2006/main}'
 PX = 9525
 _MAPS = None
 
-GROUPS = {  # keep in step with scripts/map_renderer.js
-    '수도권': ['서울', '인천', '경기'], '충청권': ['대전', '세종', '충북', '충남'], '충청': ['대전', '세종', '충북', '충남'],
-    '호남권': ['광주', '전북', '전남'], '호남': ['광주', '전북', '전남'], '영남권': ['부산', '대구', '울산', '경북', '경남'],
-    '영남': ['부산', '대구', '울산', '경북', '경남'], '동남권': ['부산', '울산', '경남'], '대경권': ['대구', '경북'],
-    '강원권': ['강원'], '제주권': ['제주'],
-    '비수도권': ['부산', '대구', '광주', '대전', '울산', '세종', '강원', '충북', '충남', '전북', '전남', '경북', '경남', '제주'],
-}
 
 
 def load():
@@ -39,14 +32,22 @@ def load():
 
 
 def match(name, kind='korea-sido'):
-    """Region code for a name as reports write it (서울, 서울특별시, 서울시, Seoul, KR-11), a group name, or None."""
+    """Region code for a name as reports write it (서울, 서울특별시, 서울시, Seoul, KR-11 / 미국, US, USA), a group name
+    of that map ('group'), or None."""
     name = str(name).strip()
-    if name in GROUPS:
+    asset = load()[kind]
+    if name in asset.get('groups', {}):
         return 'group'
-    for r in load()[kind]['regions']:
+    for r in asset['regions']:
         if name in r['aliases'] or name == r['code']:
             return r['code']
     return None
+
+
+def pick(names):
+    """The map whose regions the row labels name most often (시도 -> korea-sido, 나라 -> world)."""
+    names = [str(n) for n in names]
+    return max(load(), key=lambda kind: (sum(match(n, kind) is not None for n in names), kind == 'korea-sido'))
 
 
 def _rings(d):
@@ -157,7 +158,7 @@ def draw(slide, entry):
                   [{'text': item['text'], 'size': item['size']}], font, item['color'], PP_ALIGN.LEFT)
     group.name = entry['name']
     valued = [f"{r['short']} {r['value']:g}" for r in L['regions'] if r.get('value') is not None]
-    group._element.nvGrpSpPr.cNvPr.set('descr', '대한민국 시도 지도' + (f" ({L['unit']})" if L['unit'] else '') + ': '
+    group._element.nvGrpSpPr.cNvPr.set('descr', L.get('title', '지도') + (f" ({L['unit']})" if L['unit'] else '') + ': '
                                        + ', '.join(valued) + (f" · 자료 {L['source']}" if L['source'] else ''))
     return group
 
@@ -167,10 +168,11 @@ def spec_from_pivot(pv, attrs, source_name):
     from .html_bind import _body, _plain
     body = _body(pv)
     col = body.columns[-1]
+    kind = pick(body.index)
     values, unknown = {}, []
     for idx, v in body[col].items():
-        if match(idx):
+        if match(idx, kind):
             values[str(idx)] = _plain(v)
         else:
             unknown.append(str(idx))
-    return {'map': 'korea-sido', 'values': values, 'source': attrs.get('source') or source_name}, unknown
+    return {'map': kind, 'values': values, 'source': attrs.get('source') or source_name}, unknown

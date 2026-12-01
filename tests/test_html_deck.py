@@ -528,3 +528,20 @@ def test_rounded_images_and_device_frames(tmp_path):
     uneven=html(tmp_path,'<img data-pptx="image" src="s.png" style="position:absolute;width:50px;height:50px;border-radius:8px 0 0 0">')
     with pytest.raises(ValueError,match='네 곳 모두 같은 반경'):
         html_deck._measure(uneven)
+
+
+def test_world_map_names_groups_and_auto_pick(tmp_path):
+    from pptkit import maps
+    import pandas as pd
+    assert maps.match('미국','world')=='USA' and maps.match('US','world')=='USA' and maps.match('호주','world')=='AUS'
+    assert maps.match('대만','world')=='TWN' and maps.match('아세안','world')=='group' and maps.match('서울','world') is None
+    assert maps.pick(['중국','미국','베트남'])=='world' and maps.pick(['서울','부산'])=='korea-sido'
+    spec,unknown=maps.spec_from_pivot(pd.DataFrame({'v':[3,2,1]},index=['중국','미국','기타']),{},'x.csv')
+    assert spec['map']=='world' and list(spec['values'])==['중국','미국'] and unknown==['기타']
+    spec={'map':'world','values':{'아세안':50,'베트남':120,'미국':300},'source':'가상'}
+    source=html(tmp_path,'<div data-pptx="map" data-source="m" style="position:absolute;left:0;top:0;width:1200px;height:640px"></div>'
+                '<script type="application/json" id="m">'+json.dumps(spec,ensure_ascii=False)+'</script>')
+    L=[e for e in html_deck._measure(source)['slides'][0]['entries'] if e['kind']=='map'][0]['layout']
+    fill={r['code']:r['fill'] for r in L['regions']}
+    assert fill['THA']==fill['SGP']!=fill['VNM'] and fill['FRA']==fill['BRA']  # 아세안 members share a colour; 베트남 has its own
+    assert {l['code'] for l in L['labels']}=={'USA','VNM'} and L['title']=='세계 지도'  # world maps label valued countries only

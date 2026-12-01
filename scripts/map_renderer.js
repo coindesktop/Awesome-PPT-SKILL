@@ -2,15 +2,10 @@
 // The layout (colours, label boxes, legend, inset boxes, in element px) is what the PPT builder draws, so the
 // preview and the editable PowerPoint map match. Spec keys: map, values, unit, colors [low, high], steps (0 =
 // continuous), scale ('quantile' default | 'equal'), labels ('both' | 'name' | 'value' | 'none'), labelSize,
-// legend, empty, stroke, source. Group names (수도권, 영남권 ...) colour every member region.
+// legend, empty, stroke, source. Group names from the map data (수도권, 영남권 / 아세안, EU, 중동 ...) colour every
+// member region; a region's own value wins over its group's.
 (function () {
   const NS = 'http://www.w3.org/2000/svg';
-  const GROUPS = {
-    '수도권': ['서울', '인천', '경기'], '충청권': ['대전', '세종', '충북', '충남'], '충청': ['대전', '세종', '충북', '충남'],
-    '호남권': ['광주', '전북', '전남'], '호남': ['광주', '전북', '전남'], '영남권': ['부산', '대구', '울산', '경북', '경남'],
-    '영남': ['부산', '대구', '울산', '경북', '경남'], '동남권': ['부산', '울산', '경남'], '대경권': ['대구', '경북'],
-    '강원권': ['강원'], '제주권': ['제주'], '비수도권': ['부산', '대구', '광주', '대전', '울산', '세종', '강원', '충북', '충남', '전북', '전남', '경북', '경남', '제주'],
-  };
   const rgb = c => [0, 2, 4].map(i => parseInt(c.replace('#', '').slice(i, i + 2), 16));
   const mix = (a, b, t) => '#' + rgb(a).map((v, i) => Math.round(v + (rgb(b)[i] - v) * t).toString(16).padStart(2, '0')).join('').toUpperCase();
   const lum = c => { const [r, g, b] = rgb(c).map(v => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
@@ -23,6 +18,7 @@
     const W = el.clientWidth, H = el.clientHeight, s = Math.min(W / asset.width, H / asset.height);
     const ox = (W - asset.width * s) / 2, oy = (H - asset.height * s) / 2;
     const font = getComputedStyle(el).fontFamily.split(',')[0].replace(/["']/g, '').trim();
+    const GROUPS = asset.groups || {};
     const index = {};
     asset.regions.forEach(r => r.aliases.concat([r.code]).forEach(a => { index[a] = r.code; }));
     const values = {}, unknown = [];
@@ -34,10 +30,14 @@
     const nums = Object.values(values).map(x => x.v).filter(v => v !== null && isFinite(v));
     const lo = nums.length ? Math.min(...nums) : 0, hi = nums.length ? Math.max(...nums) : 1;
     // classes: quantile (equal counts, shows the ranking even when one region dwarfs the rest) or equal intervals
-    const steps = Math.min(spec.steps ?? 5, new Set(nums).size), [c0, c1] = spec.colors || ['#DCE5F1', '#1F3A68'];
-    const sorted = [...nums].sort((a, b) => a - b);
+    // quantiles are taken over distinct values (a group value counted once, not once per member); with no more
+    // distinct values than classes, each value gets its own class
+    const uniq = [...new Set(nums)].sort((a, b) => a - b);
+    const steps = Math.min(spec.steps ?? 5, uniq.length), [c0, c1] = spec.colors || ['#DCE5F1', '#1F3A68'];
+    const exact = spec.scale !== 'equal' && uniq.length <= (spec.steps ?? 5);
     const breaks = spec.scale === 'equal' ? Array.from({length: steps + 1}, (_, i) => lo + (hi - lo) * i / steps)
-      : Array.from({length: steps + 1}, (_, i) => sorted[Math.min(sorted.length - 1, Math.round(i * (sorted.length - 1) / steps))]);
+      : exact ? uniq.concat([uniq[uniq.length - 1]])
+      : Array.from({length: steps + 1}, (_, i) => uniq[Math.round(i * (uniq.length - 1) / steps)]);
     const cls = v => { for (let i = steps - 1; i > 0; i--) if (v >= breaks[i]) return i; return 0; };
     const empty = spec.empty || '#D9DCE1';
     const missing = asset.regions.some(r => values[r.code] === undefined);
@@ -48,7 +48,7 @@
     const ink = spec.ink || '#1F2933', size = spec.labelSize || 13, mode = spec.labels || 'both';
     const ctx = document.createElement('canvas').getContext('2d');
     const width = (t, bold, px) => { ctx.font = `${bold ? 700 : 400} ${px}px "${font}"`; return ctx.measureText(t).width; };
-    const placed = [], labels = [];
+    const placed = [], labels = [], unlabeled = [];
     const paths = asset.regions.map(r => new Path2D(r.d));
     const under = (x, y) => {
       for (let i = paths.length - 1; i >= 0; i--) if (ctx.isPointInPath(paths[i], (x - ox) / s, (y - oy) / s)) return regions[i].fill;
@@ -61,13 +61,13 @@
     const legend = [];
     if (spec.legend !== false && steps && nums.length) {
       const row = size + 8, lw = 150, lh = (spec.unit ? row : 0) + (steps + (missing ? 1 : 0)) * row;
-      const lx = ox + asset.width * s - lw, ly = oy + asset.height * s - lh;
+      const lx = asset.legend === 'left' ? ox : ox + asset.width * s - lw, ly = oy + asset.height * s - lh;
       let y = ly;
       if (spec.unit) { legend.push({kind: 'text', x: lx, y, w: lw, h: row, text: `단위: ${spec.unit}`, size: size - 1, color: ink}); y += row; }
       for (let i = steps - 1; i >= 0; i--) {  // high values on top
         legend.push({kind: 'swatch', x: lx, y: y + 3, w: row - 8, h: row - 8, fill: mix(c0, c1, steps > 1 ? i / (steps - 1) : 1)});
         legend.push({kind: 'text', x: lx + row, y, w: lw - row, h: row, size: size - 1, color: ink,
-          text: breaks[i] === breaks[i + 1] ? fmt(breaks[i]) : `${fmt(breaks[i])} – ${fmt(breaks[i + 1])}`});
+          text: exact || breaks[i] === breaks[i + 1] ? fmt(breaks[i]) : `${fmt(breaks[i])} – ${fmt(breaks[i + 1])}`});
         y += row;
       }
       if (missing) {
@@ -79,6 +79,7 @@
     for (let i = 0; i < asset.regions.length; i++) {  // provinces first: a city label that collides moves out with a leader
       const r = asset.regions[i], reg = regions[i];
       if (mode === 'none') break;
+      if (!asset.labelAll && (values[r.code] === undefined || values[r.code].group)) continue;  // world: valued countries only
       const lines = [];
       if (mode !== 'value') lines.push({text: r.short, bold: true, size});
       if (mode !== 'name' && reg.value !== null && !values[r.code]?.group) lines.push({text: fmt(reg.value), bold: false, size: size - 1});
@@ -101,10 +102,14 @@
         const score = busy * 100 + k * 10 + cover;  // avoid dark fills first, then stay close
         if (!best || score < best.score) best = {bx, moved: true, score};
       }
+      if (!best && !asset.labelAll) { unlabeled.push(r.short); continue; }  // no free spot: leave it to the legend
       if (!best) best = {bx: {x: ax - w / 2, y: ay - h / 2, w, h}, moved: false};
       placed.push(best.bx);
-      const dark = samples(best.bx).filter(f => f && lum(f) < 0.3).length;  // what is actually behind the label
-      const color = dark >= 6 ? '#FFFFFF' : ink;
+      // white or ink, whichever keeps more contrast against everything actually behind the label (sea = white)
+      const behind = samples(best.bx).map(f => f || '#FFFFFF');
+      const ratio = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
+      const worst = c => Math.min(...behind.map(f => ratio(c, f)));
+      const color = worst('#FFFFFF') > worst(ink) ? '#FFFFFF' : ink;
       let leader = null;
       if (best.moved) {
         const cx = best.bx.x + w / 2, cy = best.bx.y + h / 2;
@@ -113,7 +118,7 @@
       }
       labels.push({...best.bx, lines, color, leader, code: r.code});
     }
-    return {s, ox, oy, font, regions, labels, legend, boxes, unknown, stroke: spec.stroke || '#FFFFFF',
+    return {s, ox, oy, font, regions, labels, legend, boxes, unknown, unlabeled, title: asset.title, stroke: spec.stroke || '#FFFFFF',
       strokeWidth: spec.strokeWidth ?? 1, map: spec.map || 'korea-sido', unit: spec.unit || '', source: spec.source || ''};
   }
 
