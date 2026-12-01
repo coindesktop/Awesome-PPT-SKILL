@@ -143,3 +143,109 @@ def shutil_copy(src, dst):
     import shutil
     if not dst.exists():
         shutil.copy(src, dst)
+
+
+# ---------- colour emoji (Fluent Emoji Flat, MIT; Korean words from Unicode CLDR) ----------
+
+_EMOJI = None
+
+
+def emoji_set():
+    global _EMOJI
+    if _EMOJI is None:
+        import gzip
+        import json
+        _EMOJI = json.loads(gzip.decompress((Path(__file__).parent / 'emoji' / 'fluent-flat.json.gz').read_bytes()))
+    return _EMOJI
+
+
+EMOJI_KO = {  # the emoji a business or school slide usually means by these words, ahead of every CLDR match
+    '축하': 'party-popper confetti-ball wrapped-gift', '감사': 'folded-hands bouquet', '돈': 'money-bag dollar-banknote coin',
+    '매출': 'money-bag chart-increasing', '수익': 'money-bag chart-increasing', '비용': 'money-with-wings receipt',
+    '투자': 'money-bag chart-increasing', '성장': 'chart-increasing seedling rocket', '증가': 'chart-increasing',
+    '감소': 'chart-decreasing', '하락': 'chart-decreasing', '목표': 'bullseye flag-in-hole', '1등': '1st-place-medal trophy',
+    '우승': 'trophy 1st-place-medal', '성과': 'trophy sports-medal', '아이디어': 'light-bulb',
+    '회의': 'busts-in-silhouette handshake spiral-calendar', '일정': 'spiral-calendar calendar tear-off-calendar',
+    '시간': 'alarm-clock hourglass-done', '마감': 'alarm-clock hourglass-not-done', '경고': 'warning',
+    '위험': 'warning police-car', '문제': 'red-exclamation-mark warning', '질문': 'red-question-mark',
+    '확인': 'check-mark-button', '완료': 'check-mark-button', '정답': 'check-mark-button', '오답': 'cross-mark',
+    '금지': 'prohibited cross-mark', '보안': 'locked shield', '열쇠': 'key', '문서': 'page-facing-up memo',
+    '보고서': 'bar-chart clipboard', '메일': 'e-mail envelope', '전화': 'telephone-receiver mobile-phone',
+    '고객': 'bust-in-silhouette busts-in-silhouette', '팀': 'busts-in-silhouette handshake', '협업': 'handshake',
+    '학습': 'books open-book graduation-cap', '교육': 'graduation-cap school books',
+    '연구': 'microscope magnifying-glass-tilted-left', '검색': 'magnifying-glass-tilted-left',
+    '데이터': 'bar-chart chart-increasing', '출시': 'rocket', '시작': 'rocket chequered-flag', '건강': 'stethoscope red-heart',
+    '병원': 'hospital', '환경': 'seedling recycling-symbol globe-showing-asia-australia', '에너지': 'high-voltage battery',
+    '여행': 'airplane', '배송': 'delivery-truck package', '쇼핑': 'shopping-cart', '음식': 'bento-box', '커피': 'hot-beverage',
+    '집': 'house', '회사': 'office-building', '공장': 'factory', '학교': 'school', '세계': 'globe-showing-asia-australia',
+    '좋아요': 'thumbs-up', '최고': 'hundred-points thumbs-up', '사랑': 'red-heart', '웃음': 'grinning-face-with-big-eyes',
+    '걱정': 'worried-face', '생각': 'thinking-face', '놀람': 'astonished-face', '환영': 'waving-hand clapping-hands',
+    '박수': 'clapping-hands', '선물': 'wrapped-gift', '생일': 'birthday-cake', '공지': 'megaphone loudspeaker', '알림': 'bell',
+    '설정': 'gear', '도구': 'hammer-and-wrench', '자동화': 'robot gear', 'ai': 'robot sparkles', '인공지능': 'robot',
+    '반짝': 'sparkles', '별': 'star glowing-star', '인기': 'fire', '불': 'fire', '계약': 'handshake memo', '법': 'balance-scale',
+    '정부': 'classical-building', '공공': 'classical-building', '농업': 'sheaf-of-rice tractor', '날씨': 'sun-behind-cloud',
+    '휴가': 'beach-with-umbrella', '행사': 'party-popper calendar', '안전': 'safety-vest shield',
+}
+
+
+def emoji_search(query, n=12):
+    """Emoji names for a Korean or English word ('축하', '돈', 'rocket') or the emoji itself ('🎉')."""
+    items = emoji_set()['emoji']
+    q = str(query).strip()
+    scored = {name: 200 - k for k, name in enumerate(EMOJI_KO.get(q.lower(), '').split()) if name in items}
+    for name, e in items.items():
+        words = e['words'].split()
+        s = (100 if q in (name, e['char'], e['char'].replace('️', '')) else 90 if q == e['ko'] else
+             70 if q in words else 50 if q in name.split('-') else 40 if q and q in e['ko'] else
+             30 if any(q in w for w in words) else 20 if len(q) > 2 and q in name else 0)
+        if s and name not in scored:
+            scored[name] = s
+    return sorted(scored, key=lambda k: (-scored[k], len(k)))[:n]
+
+
+def _render_emoji(jobs, px):
+    """[(name, target png)] rendered in one browser session, transparent background."""
+    from playwright.sync_api import sync_playwright
+    e = emoji_set()
+    size = e['size']
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        page = browser.new_page(viewport={'width': px, 'height': px})
+        for name, target in jobs:
+            page.set_content(f'<body style="margin:0;background:transparent"><svg xmlns="http://www.w3.org/2000/svg" '
+                             f'viewBox="0 0 {size} {size}" width="{px}" height="{px}">{e["emoji"][name]["svg"]}</svg></body>')
+            page.screenshot(path=str(target), omit_background=True)
+        browser.close()
+
+
+def emoji(words, deck=None, left=0, top=0, size=64, gap=16, across=False):
+    """Without a deck: the candidates for each word. With --deck: render the best match of each word to a PNG
+    next to the deck (3x the display size) and print img tags (alt = the Korean name)."""
+    items = emoji_set()['emoji']
+    if deck is None:
+        lines = []
+        for w in words:
+            found = emoji_search(w)
+            lines.append(f'{w}: ' + (' · '.join(f"{n} {items[n]['char']} {items[n]['ko']}" for n in found) or '없음'))
+        return '\n'.join(lines)
+    deck = Path(deck)
+    assets = deck.with_name(deck.stem + '.assets')
+    folder = (assets if assets.is_dir() else deck.parent) / 'emoji'
+    folder.mkdir(parents=True, exist_ok=True)
+    out, missing, picks = [], [], []
+    for w in words:
+        found = emoji_search(w, 1)
+        (picks.append((w, found[0])) if found else missing.append(w))
+    jobs = [(name, folder / f'{name}.png') for _, name in picks if not (folder / f'{name}.png').exists()]
+    if jobs:
+        _render_emoji(list(dict(jobs).items()), int(size * 3))
+    for i, (w, name) in enumerate(picks):
+        target = folder / f'{name}.png'
+        rel = target.relative_to(deck.parent).as_posix()
+        x, y = (left + i * (size + gap), top) if across else (left, top + i * (size + gap))
+        alt = items[name]['ko'] or name
+        out.append(f'<img data-pptx="image" src="{escape(rel)}" alt="{escape(alt)}" style="position:absolute;left:{x:.0f}px;'
+                   f'top:{y:.0f}px;width:{size:.0f}px;height:{size:.0f}px;object-fit:contain">')
+    if missing:
+        out.append(f'<!-- 이모지를 찾지 못함: {", ".join(missing)} (pptkit html emoji 단어 로 후보 확인) -->')
+    return '\n'.join(out)

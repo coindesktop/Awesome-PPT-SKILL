@@ -79,6 +79,7 @@ Claude Code에서 "이 CSV로 본부장 보고용 PPT 8장 만들어줘"처럼 �
 | 지도 | `pptkit pivot ... --rows 지역\|국가 --emit map` / HTML `data-pptx="map"` | 대한민국 17개 시도·세계 241개국 단계구분도, 권역(수도권·아세안·EU 등) 값, PPT에서는 지역별 편집형 도형 그룹 |
 | 실무 도식 | `pptkit html diagram process\|funnel\|timeline\|pyramid\|matrix\|cycle "라벨\|설명"` | 단계·깔때기(전환율 자동)·연혁·피라미드·2×2·순환도를 편집형 도형으로, 화살표·마름모 등 기본 도형(`data-shape`) |
 | 일정·조직도 | `pptkit html gantt plan.csv` / `pptkit html org team.csv` | CSV로 추진 일정(간트)·추진 체계를 편집형 도형으로, 구분별 색·마일스톤·오늘 선 |
+| 컬러 이모지 | `pptkit html emoji 축하 성장 --deck deck.html` | Fluent Emoji Flat 1,586개(MIT), 한국어 검색(CLDR), 쓰는 것만 투명 PNG로 렌더 |
 | 국기 | `pptkit html flag 미국 중국 --deck deck.html` | flag-icons 271개(MIT), 한국어·영어·ISO 이름, 쓰는 국기만 덱에 복사, 원형 가능 |
 | 기기 목업 | `pptkit html device phone\|laptop\|browser --screen shot.png` | 휴대폰·노트북·브라우저 틀을 편집형 도형으로, 화면만 그림(둥근 모서리 자르기) |
 | 숫자 바인딩 | `pptkit pivot ... --emit chart\|table\|cell` / `pptkit html refresh deck.html --data q3.xlsx=q4.xlsx` | 숫자를 옮겨 적지 않음, 다음 분기 자료로 차트·표·문장 숫자 갱신 |

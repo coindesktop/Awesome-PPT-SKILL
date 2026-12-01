@@ -583,3 +583,16 @@ def test_preset_shapes_match_their_css(tmp_path):
     bad=html(tmp_path,'<div data-pptx="shape" data-shape="star" style="position:absolute;width:20px;height:20px;background:#000"></div>')
     with pytest.raises(ValueError,match='data-shape는'):
         html_deck._measure(bad)
+
+
+def test_emoji_search_and_render(tmp_path):
+    from pptkit.html_parts import emoji, emoji_search
+    assert emoji_search('축하')[0]=='party-popper' and emoji_search('1등')[0]=='1st-place-medal'
+    assert emoji_search('🎉')[0]=='party-popper' and emoji_search('rocket')[0]=='rocket' and emoji_search('전구')[0]=='light-bulb'
+    assert '축하: party-popper 🎉 파티' in emoji(['축하'])
+    deck=tmp_path/'d.html'; deck.write_text('',encoding='utf-8')
+    tags=emoji(['축하','성장','없는말없는말'],deck,left=10,top=20,size=40,across=True)
+    assert (tmp_path/'emoji'/'party-popper.png').is_file() and 'alt="파티"' in tags and '찾지 못함: 없는말없는말' in tags
+    from PIL import Image
+    with Image.open(tmp_path/'emoji'/'party-popper.png') as im:
+        assert im.size==(120,120) and im.mode=='RGBA' and im.getpixel((0,0))[3]==0  # 3x, transparent corners

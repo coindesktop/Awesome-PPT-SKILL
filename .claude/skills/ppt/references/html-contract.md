@@ -131,6 +131,18 @@ pptkit html org team.csv --left 64 --top 178 --width 1152 --height 470 [--accent
 - 출력은 도형·글 상자뿐이라 PowerPoint에서 막대 길이·이름을 바로 고칠 수 있다. 일정이 바뀌면 CSV를 고쳐 다시 출력한다.
   견본: `deck.assets/components/schedule-org.html`.
 
+## 컬러 이모지
+
+```bash
+pptkit html emoji 축하 성장                                   # 후보 보기: party-popper 🎉 파티 · …
+pptkit html emoji 축하 1등 아이디어 --deck deck.html --left 120 --top 300 --size 96 --across
+```
+
+Fluent Emoji Flat(Microsoft, MIT) 1,586개를 SVG로 묶어 두었다. 한국어 이름·키워드는 유니코드 CLDR 주석이고, 업무에 자주 쓰는
+단어(축하·성장·목표·1등·회의·교육·보안 …)는 대표 이모지를 먼저 고른다. `--deck`을 주면 고른 이모지만 표시 크기의 3배 투명 PNG로
+렌더해 `deck.assets/emoji/`(없으면 덱 옆 `emoji/`)에 두고 `img` 조각을 출력한다. 대체 텍스트는 한국어 이름이다.
+교육·행사·사내 안내처럼 친근한 장표에 쓰고, 임원 보고·제안서에는 선 아이콘(`data-pptx="icon"`)을 쓴다.
+
 ## 국기
 
 ```bash
