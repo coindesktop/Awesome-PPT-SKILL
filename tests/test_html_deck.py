@@ -792,3 +792,32 @@ def test_qr_code_is_one_vector_shape_that_matches_the_matrix(tmp_path):
                 pt=op.find(A+'pt'); pts.append((int(pt.get('x')),int(pt.get('y'))))
         assert grid==rows and shape._element.xpath('./*[1]/p:cNvPr')[0].get('descr')=='QR 코드: '+text
     assert '설문 참여' in [s.text_frame.text for s in Presentation(out).slides[0].shapes if s.has_text_frame]
+
+
+def test_hand_drawn_marks_and_svg_paths_become_freeforms(tmp_path):
+    from pptkit.sketch import mark
+    assert mark('circle',100,100,200,80)==mark('circle',100,100,200,80)!=mark('circle',100,100,200,80,seed=7)
+    with pytest.raises(ValueError,match='표시 종류'):
+        mark('star',0,0,10,10)
+    body=(mark('highlight',60,200,300,40)+'<p data-pptx="text" style="position:absolute;left:64px;top:200px;width:400px">핵심 문장</p>'
+          +mark('circle',100,320,200,80)+mark('arrow',420,300,200,100,direction='up-right')+mark('box',700,300,300,100,color='#1F3A68')
+          +'<i data-pptx="vector" aria-label="물결" style="position:absolute;left:100px;top:500px;width:400px;height:100px;display:block;color:#164F46">'
+          '<svg viewBox="0 0 40 10"><path d="M0 5 Q10 0 20 5 T40 5 L40 10 L0 10 Z" fill="currentColor" fill-opacity="0.5"/></svg></i>')
+    data=html_deck._measure(html(tmp_path,body))
+    out=tmp_path/'m.pptx'
+    html_deck._assemble(data,out)
+    A='{http://schemas.openxmlformats.org/drawingml/2006/main}'
+    shapes=list(Presentation(out).slides[0].shapes)
+    kinds={s.name.split('-')[0]:s for s in shapes if s.name.startswith('vector')}
+    groups=[s for s in shapes if s.shape_type==MSO_SHAPE_TYPE.GROUP]
+    assert sorted(len(g.shapes) for g in groups)==[3,4]  # arrow: shaft and two head strokes; box: four sides
+    free=[s for s in shapes if s.shape_type!=MSO_SHAPE_TYPE.GROUP and s._element.spPr.find(A+'custGeom') is not None]
+    hl,loop,wave=free
+    assert hl._element.spPr.find(f'{A}solidFill/{A}srgbClr/{A}alpha').get('val')=='45000'
+    assert loop._element.find(f'.//{A}path').get('fill')=='none' and loop._element.spPr.find(A+'ln').get('cap')=='rnd'
+    assert round(int(loop._element.spPr.find(A+'ln').get('w'))/9525,1)==3.0  # 3 px stroke
+    assert abs(wave.width/9525-400)<1 and abs(wave.height/9525-100)<1 and wave._element.xpath('./*[1]/p:cNvPr')[0].get('descr')=='물결'
+    assert 'decorative' in etree_str(loop._element)
+    bad=html(tmp_path,'<i data-pptx="vector" style="position:absolute;width:20px;height:20px;display:block"><svg viewBox="0 0 2 2"><circle cx="1" cy="1" r="1"/></svg></i>')
+    with pytest.raises(ValueError,match='path만'):
+        html_deck._measure(bad)

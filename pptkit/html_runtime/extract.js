@@ -60,7 +60,7 @@
     }
     for (const el of [slide, ...slide.querySelectorAll('*')]) {
       if (el.closest('script,style,[data-notes]')) continue;
-      if (el.parentElement?.closest('[data-pptx="chart"],[data-pptx="table"],[data-pptx="icon"],[data-pptx="map"],[data-pptx="brand"],[data-pptx="connector"],[data-pptx="qr"]')) continue;
+      if (el.parentElement?.closest('[data-pptx="chart"],[data-pptx="table"],[data-pptx="icon"],[data-pptx="map"],[data-pptx="brand"],[data-pptx="connector"],[data-pptx="qr"],[data-pptx="vector"]')) continue;
       const s = getComputedStyle(el), rect = el.getBoundingClientRect();
       if (!rect.width || !rect.height || s.display === 'none' || s.visibility === 'hidden') continue;
       const label = `${prefix} ${el.id || el.tagName.toLowerCase()}`;
@@ -78,7 +78,7 @@
           errors.push(`${label}: ${pseudo} 대신 실제 HTML 요소를 사용하세요.`);
       }
       const owner = el.dataset.pptx;
-      const insideData = el.closest('[data-pptx="chart"],[data-pptx="table"],[data-pptx="icon"],[data-pptx="map"],[data-pptx="brand"],[data-pptx="connector"],[data-pptx="qr"]');
+      const insideData = el.closest('[data-pptx="chart"],[data-pptx="table"],[data-pptx="icon"],[data-pptx="map"],[data-pptx="brand"],[data-pptx="connector"],[data-pptx="qr"],[data-pptx="vector"]');
       const painted = cssColor(s.backgroundColor).alpha > 0 ||
         ['Top','Right','Bottom','Left'].some(side => parseFloat(s[`border${side}Width`]) > 0);
       if (el !== slide && painted && !insideData && owner !== 'shape')
@@ -199,6 +199,22 @@
         if (!el.dataset.brand) errors.push(`${label}: data-brand="로고 이름"이 필요합니다(pptkit html brand 이름).`);
         entries.push({kind,name,box,brand:el.dataset.brand||'',color:(el.dataset.color||'').replace('#',''),
           alt:el.getAttribute('aria-label') || el.getAttribute('title') || ''});
+      } else if (kind === 'vector') {
+        // <i data-pptx="vector"><svg viewBox="..."><path d="..."/></svg></i>: every path becomes a freeform
+        const svg = el.querySelector('svg'), vb = svg && svg.viewBox && svg.viewBox.baseVal;
+        if (!svg || !vb || !vb.width || !vb.height) errors.push(`${label}: <svg viewBox="...">와 그 안의 path가 필요합니다.`);
+        if (svg && svg.querySelector('*:not(path):not(g):not(title)'))
+          errors.push(`${label}: vector의 svg 안에는 path만 씁니다(원·사각형도 path로).`);
+        if (svg && [...svg.querySelectorAll('path,g')].some(n => n.getAttribute('transform')))
+          errors.push(`${label}: path의 transform은 지원하지 않습니다. 좌표에 반영하세요.`);
+        const paths = svg ? [...svg.querySelectorAll('path')].map(p => {
+          const ps = getComputedStyle(p);
+          return {d:p.getAttribute('d') || '', fill:ps.fill === 'none' ? null : cssColor(ps.fill), fillOpacity:parseFloat(ps.fillOpacity),
+            stroke:ps.stroke === 'none' ? null : cssColor(ps.stroke), strokeOpacity:parseFloat(ps.strokeOpacity),
+            width:parseFloat(ps.strokeWidth) || 0, cap:ps.strokeLinecap, join:ps.strokeLinejoin, dash:ps.strokeDasharray !== 'none'};
+        }) : [];
+        entries.push({kind,name,box,view:vb ? [vb.x, vb.y, vb.width, vb.height] : null,paths,
+          alt:el.getAttribute('aria-label') || '', mark:el.dataset.mark || ''});
       } else if (kind === 'qr') {
         if (!el.dataset.qr) errors.push(`${label}: data-qr="주소나 글"이 필요합니다(pptkit html qr).`);
         entries.push({kind,name,box,qr:el.dataset.qr || '',error:el.dataset.error || 'm',color:cssColor(s.color),

@@ -252,6 +252,16 @@ def main(argv=None):
         hp.add_argument(k, type=float, default=v)
     hp.add_argument("--height", type=float, help="warn when the chart is taller than this")
     hp.add_argument("--accent", default="#1F3A68", help="colour of the top box")
+    hp = hs.add_parser("mark", help="손그림 강조 표시: circle·underline·box·arrow·check·cross·highlight -> PPT 자유형 선")
+    hp.add_argument("kind", choices=["circle", "underline", "box", "arrow", "check", "cross", "highlight"])
+    for k, v in (("--left", 64), ("--top", 180), ("--width", 160), ("--height", 60)):
+        hp.add_argument(k, type=float, default=v)
+    hp.add_argument("--color", help="stroke colour (default #E64D2D; highlight #FFD43B at 45%%)")
+    hp.add_argument("--stroke", type=float, default=3.0)
+    hp.add_argument("--to", default="right", choices=["right", "left", "up", "down", "up-right", "down-right", "up-left", "down-left"],
+                    help="arrow direction inside the box")
+    hp.add_argument("--double", action="store_true", help="underline twice")
+    hp.add_argument("--seed", type=int, help="another hand (same box, different strokes)")
     hp = hs.add_parser("qr", help="QR 코드: 주소·글 -> PPT에서 색을 바꿀 수 있는 벡터 도형 하나(흰 여백 판 포함)")
     hp.add_argument("text", help="https://... 설문·신청·자료 주소")
     for k, v in (("--left", 64), ("--top", 180), ("--size", 140)):

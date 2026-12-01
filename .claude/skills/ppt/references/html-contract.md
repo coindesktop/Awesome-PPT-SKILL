@@ -29,6 +29,7 @@
 | `data-pptx="icon"` | `<i data-pptx="icon" data-icon="users">` → 곡선이 살아 있는 벡터 도형 하나(Lucide 2,151개) | 크기는 width/height(정사각형으로 가운데 맞춤), 색은 CSS `color`, 선 굵기는 `data-stroke`(기본 2). `pptkit icons 매출`처럼 찾는다. 글 옆 아이콘은 장식으로 표시되고, 혼자 뜻을 전하면 `aria-label`을 쓴다 |
 | `data-pptx="map"` | 단계구분도 → 지역별 편집형 도형·이름·범례를 묶은 그룹. `korea-sido`(17개 시도), `seoul-gu`(서울 25개 자치구, geoBoundaries CC BY 3.0: 출처 표시) 또는 `world`(241개국, Equal Earth, 남극 제외) | data-source로 JSON 지정: `{"map":"korea-sido","values":{"서울":120,"영남권":40},"unit":"억 원","source":"…"}`. 시도는 서울·서울특별시·서울시·KR-11, 나라는 미국·US·USA·United States 모두 됨. 권역 이름은 소속 지역을 같은 값으로 칠함(지역 값이 우선): 수도권·충청권·호남권·영남권·동남권·대경권·비수도권 / 도심권·동북권·서북권·서남권·동남권·강남3구·한강 이남·한강 이북 / 아시아·유럽·북미·중남미·아프리카·오세아니아·아세안·EU·중동·G7·중화권. 지도 옆에 자리가 있으면 범례는 지도 밖 오른쪽에 선다. 세계 지도는 값이 있는 나라에만 이름을 달고, 자리가 없으면 범례에 맡긴다. 선택 키: `colors`[연한, 진한], `steps`(기본 5, 0이면 연속), `scale`(quantile 기본·equal), `labels`(both·name·value·none), `labelSize`, `legend:false`. 작은 시도 이름은 지시선과 함께 밖으로 나간다. 울릉도·독도는 오른쪽 위 상자, 서해5도 등 먼 섬은 생략 |
 | `data-pptx="connector"` | `<div data-pptx="connector" data-from="a" data-to="b"></div>` → 두 도형에 붙은 PowerPoint 연결선(직선·꺾은선). 상자를 옮기면 화살표가 따라간다 | id는 같은 장의 요소. 방향은 자동(오른쪽→왼쪽, 아래→위), `data-from-side`·`data-to-side`(top·left·bottom·right)로 지정. `data-mid`는 가운데 꺾인 구간의 위치(px), `data-gap`은 U자 여유(기본 24), `data-width`(기본 1.5), `data-arrow`(end·both·none), `data-dash`, 색은 CSS `color`. 사각형·둥근 사각형·마름모에만 붙고 원 등은 떨어진 선이 된다. 브라우저에서는 `connectors.js`가 그린다 |
+| `data-pptx="vector"` | `<i data-pptx="vector"><svg viewBox="…"><path d="…"/></svg></i>` → path마다 PowerPoint 자유형(곡선 유지). 선 색·굵기·끝 모양·점선, 채움 색·투명도(`fill-opacity`) 반영. path가 여럿이면 요소 이름의 그룹 | svg 안에는 path만(원·사각형도 path로), transform 미지원. viewBox는 상자에 맞춰 가운데 정렬된다. 기본은 장식 표시, 뜻이 있으면 `aria-label` |
 | `data-pptx="qr"` | `<i data-pptx="qr" data-qr="https://…">` → QR 코드 한 개를 벡터 도형 하나로(모듈 격자 그대로, 색 변경 가능) | `pptkit html qr 주소 --label "설문 참여"`가 흰 여백 판과 설명 글까지 출력한다. 색은 CSS `color`(진한 색 유지), 오류 정정은 `data-error`(l·m·q·h, 기본 m). 인코더는 segno(BSD-3-Clause). 모듈 한 칸이 2.5px보다 작으면 경고 주석을 단다 |
 | `data-pptx="chart"` | JSON → native chart (종류는 아래 표) | data-source로 JSON script id 지정. 같은 데이터로 HTML 시안 작성 |
 
@@ -130,6 +131,18 @@ CSV 열은 단계(필수), 담당·다음·종류(선택)다. 담당마다 가�
 종류는 시작·끝(둥근 막대), 판단(마름모, 이름이 ?로 끝나도 판단), 그 밖은 작업 상자다. 앞 단계로 돌아가는 화살표(반려·보완)는
 상자 아래나 위로 돌아간다. 화살표는 모두 상자에 붙은 연결선이고 단계 이름은 상자 안 글이라, PowerPoint에서 상자를
 옮기거나 글을 고쳐도 흐름이 유지된다. 단계 열이 칸 폭 96px보다 좁아지면 오류로 알린다. 견본: `components/diagrams.html` 8장.
+
+## 손그림 강조 표시
+
+```bash
+pptkit html mark circle    --left 100 --top 350 --width 230 --height 90     # 대상 영역을 감싸는 동그라미
+pptkit html mark underline --left 178 --top 500 --width 126 --height 30 [--double]   # 글 상자 아래 가장자리를 따라
+pptkit html mark highlight --left 60 --top 214 --width 392 --height 44      # 형광펜: 글보다 앞(DOM 위쪽)에 둔다
+pptkit html mark arrow --to up-right | box | check | cross   [--color "#1F3A68"] [--stroke 3] [--seed 2]
+```
+
+상자는 표시할 대상의 영역이다. 선은 끝이 흔들리고 살짝 휘며, 같은 명령은 같은 선을 낸다(`--seed`로 다른 손).
+출력은 `data-pptx="vector"`라 PowerPoint에서 선 색·굵기를 바로 바꾼다. 발표·교육 장표에서 한 장에 한두 개만 쓴다.
 
 ## 인포그래픽 부품
 

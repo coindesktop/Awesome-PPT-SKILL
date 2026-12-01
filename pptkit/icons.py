@@ -370,3 +370,58 @@ def add_path(slide, d, left, top, size, color, label, box=24):
     etree.SubElement(etree.SubElement(spPr, f'{A}ln'), f'{A}noFill')
     shape.name = label
     return shape
+
+
+def add_vector(shapes, d, left, top, width, height, view, label, fill=None, fill_alpha=1.0, stroke=None, stroke_alpha=1.0,
+               weight=0.0, cap='round', join='round', dash=False):
+    """One SVG path as a freeform: `view` is the viewBox (x, y, w, h) that maps onto the shape's box, `weight` the
+    stroke width in EMU. Open strokes keep no fill (fill="none" on the path), closed areas fill."""
+    from pptx.enum.shapes import MSO_SHAPE
+    shape = shapes.add_shape(MSO_SHAPE.RECTANGLE, int(left), int(top), max(int(width), 1), max(int(height), 1))
+    sp = shape._element
+    style = sp.find(f'{P}style')
+    if style is not None:
+        sp.remove(style)
+    spPr = sp.spPr
+    geom = spPr.find(f'{A}prstGeom')
+    cust = etree.Element(f'{A}custGeom')
+    for tag in ('avLst', 'gdLst', 'ahLst', 'cxnLst'):
+        etree.SubElement(cust, f'{A}{tag}')
+    etree.SubElement(cust, f'{A}rect', l='l', t='t', r='r', b='b')
+    vx, vy, vw, vh = view
+    path = etree.SubElement(etree.SubElement(cust, f'{A}pathLst'), f'{A}path', w=str(round(vw * SCALE)), h=str(round(vh * SCALE)))
+    if fill is None:
+        path.set('fill', 'none')
+    for op in _path(d):
+        if op[0] == 'M':
+            _pt(etree.SubElement(path, f'{A}moveTo'), op[1] - vx, op[2] - vy)
+        elif op[0] == 'L':
+            _pt(etree.SubElement(path, f'{A}lnTo'), op[1] - vx, op[2] - vy)
+        elif op[0] == 'C':
+            bez = etree.SubElement(path, f'{A}cubicBezTo')
+            for k in (1, 3, 5):
+                _pt(bez, op[k] - vx, op[k + 1] - vy)
+        else:
+            etree.SubElement(path, f'{A}close')
+    geom.addprevious(cust)
+    spPr.remove(geom)
+    for old in spPr.findall(f'{A}solidFill') + spPr.findall(f'{A}noFill') + spPr.findall(f'{A}ln'):
+        spPr.remove(old)
+    def colour(parent, hex_, alpha):
+        clr = etree.SubElement(etree.SubElement(parent, f'{A}solidFill'), f'{A}srgbClr', val=hex_.upper())
+        if alpha < 1:
+            etree.SubElement(clr, f'{A}alpha', val=str(round(alpha * 100000)))
+    if fill:
+        colour(spPr, fill, fill_alpha)
+    else:
+        etree.SubElement(spPr, f'{A}noFill')
+    if stroke and weight > 0:
+        ln = etree.SubElement(spPr, f'{A}ln', w=str(round(weight)), cap={'round': 'rnd', 'square': 'sq'}.get(cap, 'flat'))
+        colour(ln, stroke, stroke_alpha)
+        if dash:
+            etree.SubElement(ln, f'{A}prstDash', val='dash')
+        etree.SubElement(ln, f'{A}round' if join == 'round' else f'{A}miter' if join == 'miter' else f'{A}bevel')
+    else:
+        etree.SubElement(etree.SubElement(spPr, f'{A}ln'), f'{A}noFill')
+    shape.name = label
+    return shape

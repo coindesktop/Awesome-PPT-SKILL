@@ -622,6 +622,35 @@ def _brand(slide, entry):
     return shape
 
 
+def _vector(slide, entry):
+    """data-pptx="vector": each SVG path a freeform in the box the browser drew it in (viewBox scaled to fit and
+    centred, as preserveAspectRatio's default does); several paths are grouped under the element's name."""
+    from . import icons
+    vx, vy, vw, vh = entry['view']
+    box = entry['box']
+    k = min(box['w'] / vw, box['h'] / vh)
+    x, y = box['x'] + (box['w'] - vw * k) / 2, box['y'] + (box['h'] - vh * k) / 2
+    paths = [p for p in entry['paths'] if p['d'].strip() and (p['fill'] or (p['stroke'] and p['width']))]
+    holder = slide.shapes.add_group_shape() if len(paths) > 1 else None
+    made = []
+    for i, p in enumerate(paths):
+        shape = icons.add_vector(holder.shapes if holder is not None else slide.shapes, p['d'], Inches(x / 96), Inches(y / 96),
+                                 Inches(vw * k / 96), Inches(vh * k / 96), entry['view'],
+                                 f"{entry['name']}-{i + 1}" if holder else entry['name'],
+                                 fill=p['fill']['hex'] if p['fill'] and p['fill']['alpha'] else None,
+                                 fill_alpha=(p['fill'] or {}).get('alpha', 1) * p['fillOpacity'],
+                                 stroke=p['stroke']['hex'] if p['stroke'] and p['stroke']['alpha'] else None,
+                                 stroke_alpha=(p['stroke'] or {}).get('alpha', 1) * p['strokeOpacity'],
+                                 weight=p['width'] * k * 9525, cap=p['cap'], join=p['join'], dash=p['dash'])
+        made.append(shape)
+    if holder is not None:
+        holder.name = entry['name']
+    target = holder if holder is not None else made[0] if made else None
+    if target is not None:
+        _describe(target, entry.get('alt', ''))  # marks and flourishes are decorative unless aria-label says otherwise
+    return target
+
+
 def _qr(slide, entry):
     from . import icons
     from .html_parts import qr_path
@@ -928,7 +957,7 @@ def _assemble(data, output, template=None):
                 made = _text(slide, entry, named.get(entry.get('into')))
             else:
                 made = {'shape':_shape,'image':_image,'table':_table,'chart':_chart,'icon':_icon,'map':_map,
-                        'brand':_brand,'connector':_connector,'qr':_qr}[entry['kind']](slide,entry)
+                        'brand':_brand,'connector':_connector,'qr':_qr,'vector':_vector}[entry['kind']](slide,entry)
             if entry['kind']=='shape': named[entry['name']] = made
             if entry['kind']=='connector': pending.append((made, entry))
             if entry['kind']=='text': expected_texts.append(''.join(r['text'] for r in entry['runs']))
@@ -948,7 +977,7 @@ def _assemble(data, output, template=None):
             raise RuntimeError('저장된 PPT에서 일부 편집형 텍스트를 찾지 못했습니다.')
         counts=Counter(e['kind'] for sl in data['slides'] for e in sl['entries'])
         report={'slides':len(saved.slides),'native_text':counts['text'],
-                'native_shapes':counts['shape']+counts['icon']+counts['brand']+counts['connector']+counts['qr'],
+                'native_shapes':counts['shape']+counts['icon']+counts['brand']+counts['connector']+counts['qr']+counts['vector'],
                 'native_tables':counts['table'],'native_charts':counts['chart'],'images':counts['image'],
                 **({'native_maps':counts['map']} if counts['map'] else {}),
                 'text_preservation':'passed','visual_review':'pending'}
@@ -1127,6 +1156,9 @@ def run(args):
         from .html_diagrams import diagram
         extra=dict(x_label=args.x_label,y_label=args.y_label,quadrants=args.quadrants) if args.kind=='matrix' else {}
         return diagram(args.kind,args.items,args.left,args.top,args.width,args.height,args.accent,**extra)
+    if action=='mark':
+        from .sketch import mark
+        return mark(args.kind,args.left,args.top,args.width,args.height,args.color,args.stroke,args.seed,args.to,args.double)
     if action=='qr':
         from .html_parts import qr
         return qr(args.text,args.left,args.top,args.size,args.color,args.label,args.error,not args.no_plate)
