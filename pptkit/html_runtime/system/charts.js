@@ -1,11 +1,17 @@
 // The same JSON is consumed by Chart.js for preview and python-pptx for export.
-// Types: column, bar, line, stacked-column, stacked-bar, percent-column, percent-bar, doughnut.
-window.pptkitReady=document.fonts.ready.then(()=>{
+// Types: column, bar, line, stacked-column, stacked-bar, percent-column, percent-bar, doughnut, combo, area, stacked-area.
+// combo: series with "as":"line" are lines, on a right-hand axis when one says "axis":"right".
+// Canvas text does not wait for a web font nobody has asked for yet: load the chart fonts, then draw.
+const pptkitChartFonts=[...new Set([...document.querySelectorAll('[data-pptx="chart"]')].map(el=>{
+  try{return JSON.parse(document.getElementById(el.dataset.source).textContent).font||'Pretendard'}catch(e){return 'Pretendard'}}))];
+window.pptkitReady=Promise.all(pptkitChartFonts.flatMap(f=>[`16px "${f}"`,`700 16px "${f}"`].map(q=>document.fonts.load(q).catch(()=>[]))))
+  .then(()=>document.fonts.ready).then(()=>{
   const palette=['#315EF5','#F28C28','#13A89E','#8E5CD9','#C9CED6'];
   for(const el of document.querySelectorAll('[data-pptx="chart"]')){
     const spec=JSON.parse(document.getElementById(el.dataset.source).textContent);
     const canvas=document.createElement('canvas');el.appendChild(canvas);
-    const type=spec.type, line=type==='line', donut=type==='doughnut';
+    const type=spec.type, line=type==='line', donut=type==='doughnut', combo=type==='combo', area=type.endsWith('area');
+    const asLine=s=>combo&&(s.as==='line'||s.line===true), right=combo&&spec.series.some(s=>asLine(s)&&(s.axis==='right'||s.axis==='secondary'));
     const horizontal=type.endsWith('bar'), stacked=/^(stacked|percent)/.test(type), percent=type.startsWith('percent');
     const colors=(spec.colors||palette).map(c=>c.startsWith('#')?c:'#'+c);
     const hex=c=>c&&!String(c).startsWith('#')?'#'+c:c;
@@ -15,30 +21,38 @@ window.pptkitReady=document.fonts.ready.then(()=>{
     const fmtCode=spec.labelFormat||(percent?'0"%"':spec.numberFormat||'#,##0');
     const decimals=((fmtCode.match(/0\.(0+)/)||[,''])[1]).length;
     const suffix=(fmtCode.match(/"([^"]*)"$/)||[,''])[1]+(spec.valueSuffix||'');
-    const fmt=v=>(fmtCode.includes(',')?v.toLocaleString('en-US',{minimumFractionDigits:decimals,maximumFractionDigits:decimals}):v.toFixed(decimals))+suffix;
+    const format=(code,extra='')=>{const d=((code.match(/0\.(0+)/)||[,''])[1]).length, tail=(code.match(/"([^"]*)"$/)||[,''])[1]+extra;
+      return v=>(code.includes(',')?v.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d}):v.toFixed(d))+tail;};
+    const fmt=format(fmtCode,spec.valueSuffix||'');
+    const lineSpec=spec.series.find(s=>asLine(s)&&(s.labelFormat||s.numberFormat));
+    const lineFmt=lineSpec?format(lineSpec.labelFormat||lineSpec.numberFormat):fmt, axisFmt=lineSpec&&lineSpec.numberFormat?format(lineSpec.numberFormat):format('#,##0.0');
     const inkOn=c=>{const h=String(c).replace('#','');const [r,g,b]=[0,2,4].map(k=>parseInt(h.slice(k,k+2),16)/255);
       return 0.2126*r+0.7152*g+0.0722*b<0.6?'#FFFFFF':'#1F2933'};
     const valueLabels={id:'pptkitValues',afterDatasetsDraw(chart){
-      if(spec.showValues===false)return;
+      if(spec.showValues===false||(area&&spec.showValues!==true))return;
       const g=chart.ctx;g.save();g.font=`${ticks.font.size}px ${ticks.font.family}`;
       chart.data.datasets.forEach((ds,di)=>chart.getDatasetMeta(di).data.forEach((el,i)=>{
         const v=ds.data[i];if(v==null)return;
         const fill=Array.isArray(ds.backgroundColor)?ds.backgroundColor[i]:ds.backgroundColor;
-        let x=el.x,y=el.y,text=fmt(v),color=ticks.color;g.textAlign='center';g.textBaseline='middle';
+        const lined=line||ds.type==='line';
+        let x=el.x,y=el.y,text=(ds.type==='line'&&combo?lineFmt:fmt)(v),color=ticks.color;g.textAlign='center';g.textBaseline='middle';
         if(donut){const total=ds.data.reduce((a,b)=>a+b,0)||1;const p=el.tooltipPosition();x=p.x;y=p.y;
           text=spec.showPercent===false?fmt(v):Math.round(v/total*100)+'%';color=inkOn(fill);}
         else if(stacked){x=horizontal?(el.x+el.base)/2:el.x;y=horizontal?el.y:(el.y+el.base)/2;color=inkOn(fill);
           if(Math.abs(horizontal?el.x-el.base:el.y-el.base)<ticks.font.size*1.2)return;}
-        else if(line){y=el.y-ticks.font.size;}
+        else if(lined){y=el.y-ticks.font.size;}
         else if(horizontal){x=el.x+8;g.textAlign='left';}
         else{y=el.y-ticks.font.size*0.8;}
+        if(combo&&ds.type==='line'){const w=g.measureText(text).width+8,h=ticks.font.size+4;  // the line crosses the bars
+          g.fillStyle=hex(spec.surface)||'#FFFFFF';g.fillRect(x-w/2,y-h/2,w,h);}
         g.fillStyle=color;g.fillText(text,x,y);
       }));g.restore();}};
     const valueScale={beginAtZero:true,stacked,max:percent?100:spec.maxValue,ticks:{...ticks,stepSize:percent?25:spec.majorUnit,
       callback:percent?(v=>v+'%'):undefined},
       afterBuildTicks:axis=>{if(spec.majorUnit&&!percent)axis.ticks=axis.ticks.filter(t=>Math.abs(t.value/spec.majorUnit-Math.round(t.value/spec.majorUnit))<1e-8)}};
     const legend={display:donut||spec.series.length>1,position:spec.legend||'bottom',
-      labels:{color:ticks.color,font:ticks.font,usePointStyle:true,boxWidth:8,padding:20}};
+      labels:{color:ticks.color,font:ticks.font,usePointStyle:true,boxWidth:8,padding:20,
+        sort:(a,b)=>a.datasetIndex-b.datasetIndex}};  // the series order, as in PowerPoint (draw order aside)
     if(donut){
       const s=spec.series[0];
       new Chart(canvas,{type:'doughnut',data:{labels:spec.categories,datasets:[{data:s.values,
@@ -47,18 +61,24 @@ window.pptkitReady=document.fonts.ready.then(()=>{
           plugins:{legend,tooltip:{enabled:false}}},plugins:[valueLabels]});
       continue;
     }
-    new Chart(canvas,{type:line?'line':'bar',data:{labels:spec.categories,datasets:spec.series.map((s,k)=>{
+    new Chart(canvas,{type:line||area?'line':'bar',data:{labels:spec.categories,datasets:spec.series.map((s,k)=>{
       const color=hex(s.color)||colors[k%colors.length];
+      if(asLine(s))return {type:'line',label:s.name,data:s.values,yAxisID:right?'y1':'y',borderColor:color,backgroundColor:color,borderWidth:3,
+        pointRadius:4.5,pointBackgroundColor:color,pointBorderColor:'#FFFFFF',pointBorderWidth:1.5,tension:0,order:0};  // Chart.js draws higher orders first: lines over bars
+      if(area)return {label:s.name,data:s.values,borderColor:color,backgroundColor:color,borderWidth:0,pointRadius:0,
+        fill:stacked?(k?'-1':'origin'):'origin',tension:0,order:1};
       return {label:s.name,data:percent?s.values.map((v,i)=>v/totals[i]*100):s.values,
         backgroundColor:s.colors?s.colors.map(hex):color,borderColor:color,borderWidth:line?3:0,
-        pointRadius:0,pointHoverRadius:0,tension:0,borderRadius:0,barPercentage:stacked?.75:.65,categoryPercentage:.8};
+        pointRadius:0,pointHoverRadius:0,tension:0,borderRadius:0,barPercentage:stacked?.75:.65,categoryPercentage:.8,order:1};
     })},options:{animation:false,responsive:true,maintainAspectRatio:false,indexAxis:horizontal?'y':'x',
       plugins:{legend,tooltip:{enabled:false}},
       layout:{padding:{top:spec.showValues===false?10:28,right:horizontal?56:16}},
       scales:{x:{ticks,stacked,offset:!horizontal,grid:{display:horizontal,color:spec.gridColor||'#DBE3DD',drawTicks:false},border:{display:false},
         ...(horizontal?valueScale:{})},
       y:{ticks,stacked,grid:{display:!horizontal,color:spec.gridColor||'#DBE3DD',drawTicks:false},border:{display:false},
-        ...(!horizontal?valueScale:{})}}
+        ...(!horizontal?valueScale:{})},
+      ...(right?{y1:{position:'right',beginAtZero:true,grid:{display:false,drawTicks:false},border:{display:false},
+        ticks:{...ticks,callback:v=>axisFmt(v)}}}:{})}
     },plugins:[valueLabels]});
   }
 });

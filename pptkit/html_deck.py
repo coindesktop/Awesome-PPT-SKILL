@@ -760,13 +760,14 @@ CHART_TYPES = {
     'column':XL_CHART_TYPE.COLUMN_CLUSTERED, 'bar':XL_CHART_TYPE.BAR_CLUSTERED, 'line':XL_CHART_TYPE.LINE,
     'stacked-column':XL_CHART_TYPE.COLUMN_STACKED, 'stacked-bar':XL_CHART_TYPE.BAR_STACKED,
     'percent-column':XL_CHART_TYPE.COLUMN_STACKED_100, 'percent-bar':XL_CHART_TYPE.BAR_STACKED_100,
-    'doughnut':XL_CHART_TYPE.DOUGHNUT,
+    'doughnut':XL_CHART_TYPE.DOUGHNUT, 'combo':XL_CHART_TYPE.COLUMN_CLUSTERED, 'area':XL_CHART_TYPE.AREA,
+    'stacked-area':XL_CHART_TYPE.AREA_STACKED,
 }
 
 
 CHART_NAMES = {'column':'세로 막대','bar':'가로 막대','line':'꺾은선','stacked-column':'누적 세로 막대',
                'stacked-bar':'누적 가로 막대','percent-column':'100% 누적 세로 막대','percent-bar':'100% 누적 가로 막대',
-               'doughnut':'도넛'}
+               'doughnut':'도넛','combo':'막대·꺾은선 혼합','area':'영역','stacked-area':'누적 영역'}
 
 
 def _chart_errors(result):
@@ -832,6 +833,52 @@ def _point_label(point, color, size, number_format=None, percent=None):
         el.find(_C+'showPercent').set('val', '1' if percent else '0')
 
 
+def _as_line(record):
+    return record.get('as') == 'line' or record.get('line') is True
+
+
+def _combo(chart, series, spec):
+    """combo: the series marked "as":"line" leave the clustered columns for a c:lineChart, on a second value axis at
+    the right when any of them says "axis":"right" (a share or growth rate next to amounts). New elements come from
+    python-pptx's parser so its formatting API works on them."""
+    from pptx.chart.axis import ValueAxis
+    from pptx.oxml import parse_xml
+    C = '{http://schemas.openxmlformats.org/drawingml/2006/chart}'
+    ns = 'xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"'
+    area = chart._chartSpace.find(f'.//{C}plotArea')
+    bars = area.find(C + 'barChart')
+    lines = [ser for ser, rec in zip(bars.findall(C + 'ser'), series) if _as_line(rec)]
+    right = any(rec.get('axis') in ('right', 'secondary') for rec in series if _as_line(rec))
+    ids = ['50050', '50051'] if right else [a.get('val') for a in bars.findall(C + 'axId')]
+    plot = parse_xml(f'<c:lineChart {ns}><c:grouping val="standard"/><c:varyColors val="0"/><c:marker val="1"/>'
+                     + ''.join(f'<c:axId val="{i}"/>' for i in ids) + '</c:lineChart>')
+    anchor = plot.find(C + 'varyColors')
+    for ser in lines:
+        bars.remove(ser)
+        for tag in ('invertIfNegative', 'pictureOptions', 'shape'):
+            for old in ser.findall(C + tag):
+                ser.remove(old)
+        marker = parse_xml(f'<c:marker {ns}><c:symbol val="circle"/><c:size val="7"/></c:marker>')
+        (ser.find(C + 'spPr') if ser.find(C + 'spPr') is not None else ser.find(C + 'tx')).addnext(marker)
+        ser.find(C + 'val').addnext(parse_xml(f'<c:smooth {ns} val="0"/>'))
+        anchor.addnext(ser)
+        anchor = ser
+    bars.addnext(plot)
+    if not right:
+        return None
+    cat = parse_xml(f'<c:catAx {ns}><c:axId val="{ids[0]}"/><c:scaling><c:orientation val="minMax"/></c:scaling>'
+                    f'<c:delete val="1"/><c:axPos val="b"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/>'
+                    f'<c:tickLblPos val="nextTo"/><c:crossAx val="{ids[1]}"/><c:crosses val="autoZero"/><c:auto val="1"/>'
+                    f'<c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>')
+    val = parse_xml(f'<c:valAx {ns}><c:axId val="{ids[1]}"/><c:scaling><c:orientation val="minMax"/></c:scaling>'
+                    f'<c:delete val="0"/><c:axPos val="r"/><c:numFmt formatCode="General" sourceLinked="0"/>'
+                    f'<c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/>'
+                    f'<c:crossAx val="{ids[0]}"/><c:crosses val="max"/><c:crossBetween val="between"/></c:valAx>')
+    area.findall(C + 'valAx')[-1].addnext(cat)
+    cat.addnext(val)
+    return ValueAxis(val)
+
+
 def _chart(slide, entry):
     spec = entry['data']
     kind = spec.get('type')
@@ -842,6 +889,8 @@ def _chart(slide, entry):
         raise ValueError('차트에는 categories, series, source가 필요합니다.')
     if kind=='doughnut' and len(series)!=1:
         raise ValueError('doughnut 차트는 계열 하나만 사용합니다. 여러 구성은 percent-bar로 비교하세요.')
+    if kind=='combo' and (all(_as_line(s_) for s_ in series) or not any(_as_line(s_) for s_ in series)):
+        raise ValueError('combo 차트는 막대 계열과 "as":"line" 계열이 함께 있어야 합니다.')
     data = CategoryChartData()
     data.categories = cats
     if kind.startswith('percent'):  # the workbook holds shares, so labels and edits read as %
@@ -857,6 +906,10 @@ def _chart(slide, entry):
         raise ValueError('doughnut 값은 0 이상이어야 합니다.')
     frame = slide.shapes.add_chart(CHART_TYPES[kind],*_geometry(entry['box']),data)
     frame.name = entry.get('name','chart')
+    right_axis = None
+    if kind=='combo':  # bars stay first, the lines follow: the order python-pptx lists the series in
+        right_axis = _combo(frame.chart, series, spec)
+        series = [s_ for s_ in series if not _as_line(s_)] + [s_ for s_ in series if _as_line(s_)]
     _describe(frame, spec.get('alt') or f"{CHART_NAMES[kind]} 차트: {', '.join(map(str, cats))} / "
               + ', '.join(str(s.get('name','')) for s in series) + f" · 자료 {spec['source']}")
     chart = frame.chart
@@ -898,12 +951,21 @@ def _chart(slide, entry):
         chart.value_axis.major_gridlines.format.line.width=Pt(0.5)
         chart.value_axis.tick_labels.number_format=('0%' if kind.startswith('percent') else number_format)
         chart.value_axis.tick_labels.number_format_is_linked=False
+        if right_axis is not None:
+            right_fmt = next((s_.get('numberFormat') for s_ in series if _as_line(s_) and s_.get('numberFormat')), '#,##0.0')
+            right_axis.tick_labels.font.name, right_axis.tick_labels.font.size = font_name, font_size
+            right_axis.tick_labels.font.color.rgb = label_color
+            right_axis.tick_labels.number_format, right_axis.tick_labels.number_format_is_linked = right_fmt, False
+            right_axis.has_major_gridlines = False
+            right_axis.format.line.fill.background()
+            low = min(min(s_['values']) for s_ in series if _as_line(s_))
+            right_axis.minimum_scale = min(0, low)
         if not kind.startswith('percent'):
             if spec.get('maxValue') is not None: chart.value_axis.maximum_scale=spec['maxValue']
             if spec.get('majorUnit') is not None: chart.value_axis.major_unit=spec['majorUnit']
             low = min(sum(v for v in col if v<0) if stacked else min(col) for col in zip(*[s['values'] for s in series]))
             chart.value_axis.minimum_scale = min(0, low)
-        if stacked:
+        if stacked and not kind.endswith('area'):
             chart.plots[0].overlap = 100
             chart.plots[0].gap_width = spec.get('gapWidth', 60)
     else:
@@ -920,10 +982,17 @@ def _chart(slide, entry):
     fills=[]
     for k,(native,record) in enumerate(zip(chart.series,series)):
         color = record.get('color', palette[k % len(palette)])
-        native.format.fill.solid()
-        native.format.fill.fore_color.rgb = _hex(color,'315EF5')
-        native.format.line.color.rgb = _hex(color,'315EF5') if kind!='doughnut' else _hex(spec.get('surface'),'FFFFFF')
-        if kind=='line': native.format.line.width=Pt(2.5)
+        drawn_as_line = kind=='line' or (kind=='combo' and _as_line(record))
+        if drawn_as_line:  # a line has no area: colour the stroke and the markers
+            native.format.line.color.rgb = _hex(color,'315EF5')
+            native.format.line.width = Pt(2.5)
+            if kind=='combo':
+                native.marker.format.fill.solid(); native.marker.format.fill.fore_color.rgb = _hex(color,'315EF5')
+                native.marker.format.line.color.rgb = _hex(spec.get('surface'),'FFFFFF')
+        else:
+            native.format.fill.solid()
+            native.format.fill.fore_color.rgb = _hex(color,'315EF5')
+            native.format.line.color.rgb = _hex(color,'315EF5') if kind!='doughnut' else _hex(spec.get('surface'),'FFFFFF')
         point_colors = record.get('colors') or (palette if kind=='doughnut' else None)
         if point_colors:  # one highlighted bar, or the slices of a doughnut
             for n,point in enumerate(native.points):
@@ -933,7 +1002,7 @@ def _chart(slide, entry):
                     point.format.line.color.rgb=_hex(spec.get('surface'),'FFFFFF'); point.format.line.width=Pt(1.5)
         fills.append(point_colors or [color]*len(cats))
     plot = chart.plots[0]
-    plot.has_data_labels = spec.get('showValues',True)
+    plot.has_data_labels = spec.get('showValues',not kind.endswith('area'))  # areas read by shape, not numbers
     if plot.has_data_labels:
         labels = plot.data_labels
         labels.font.size=font_size
@@ -943,11 +1012,27 @@ def _chart(slide, entry):
             labels.show_value, labels.show_percentage = not spec.get('showPercent',True), spec.get('showPercent',True)
             labels.number_format = '0%' if spec.get('showPercent',True) else label_format
             labels.position = XL_LABEL_POSITION.OUTSIDE_END if spec.get('labelsOutside') else XL_LABEL_POSITION.CENTER
+        elif kind in ('area','stacked-area'):
+            pass  # area labels take no position in PowerPoint
         elif stacked:
             labels.position = XL_LABEL_POSITION.CENTER
         else:
             labels.position = XL_LABEL_POSITION.OUTSIDE_END if kind!='line' else XL_LABEL_POSITION.ABOVE
-        if kind=='doughnut' or stacked:  # labels sit on the fill: pick a readable ink per segment
+        if kind=='combo':  # the line plot: its own format (a rate), above its points
+            line_plot = chart.plots[1]
+            line_plot.has_data_labels = True
+            line_labels = line_plot.data_labels
+            line_labels.font.size, line_labels.font.color.rgb = font_size, label_color
+            line_fmt = next((s_.get('labelFormat') or s_.get('numberFormat') for s_ in series
+                             if _as_line(s_) and (s_.get('labelFormat') or s_.get('numberFormat'))), label_format)
+            line_labels.number_format, line_labels.number_format_is_linked = line_fmt, False
+            line_labels.position = XL_LABEL_POSITION.ABOVE
+            from pptx.oxml import parse_xml  # a surface-coloured box: the line crosses the bars
+            back = parse_xml('<c:spPr xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" '
+                             'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:solidFill><a:srgbClr val="'
+                             + str(_hex(spec.get('surface'), 'FFFFFF')) + '"/></a:solidFill></c:spPr>')
+            line_labels._element.find(_C + 'txPr').addprevious(back)
+        if kind=='doughnut' or (stacked and not kind.endswith('area')):  # labels on the fill: a readable ink per segment
             pct = spec.get('showPercent',True) if kind=='doughnut' else None
             for native,colors in zip(chart.series,fills):
                 for n,point in enumerate(native.points):

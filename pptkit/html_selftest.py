@@ -125,16 +125,18 @@ def _slides(deck):
 
     # 8. charts and table
     c = _head(8, 'CHART', '차트와 표: PowerPoint 차트·표로 편집되어야 합니다')
-    c += _chart('st-col', 48, 160, 560, 300, {'type': 'column', 'categories': ['1분기', '2분기', '3분기', '4분기'],
-                                              'series': [{'name': '매출', 'values': [120, 135, 150, 171], 'color': acc}],
-                                              'font': 'Pretendard', 'fontSize': 14, 'showValues': True, 'source': '점검용 가상 값'})
+    c += _chart('st-col', 48, 160, 560, 300, {'type': 'combo', 'categories': ['1분기', '2분기', '3분기', '4분기'],
+                                              'series': [{'name': '매출', 'values': [120, 135, 150, 171], 'color': acc},
+                                                         {'name': '성장률', 'values': [8.1, 12.5, 11.1, 14.0], 'as': 'line',
+                                                          'axis': 'right', 'numberFormat': '0.0"%"', 'color': '#E64D2D'}],
+                                              'font': 'Pretendard', 'fontSize': 14, 'source': '점검용 가상 값', 'legend': 'top'})
     c += _chart('st-donut', 660, 160, 300, 300, {'type': 'doughnut', 'categories': ['국내', '해외'],
                                                  'series': [{'name': '비중', 'values': [62, 38]}], 'font': 'Pretendard', 'fontSize': 14, 'source': '점검용 가상 값'})
     c += ('<table data-pptx="table" style="left:64px;top:500px;width:1150px;height:150px;font-size:16px">'
           '<tr><th rowspan="2" style="background:#E8EEEA;padding:6px">구분</th><th colspan="2" style="background:#E8EEEA;padding:6px">2026</th></tr>'
           '<tr><th style="background:#F3F6F4;padding:6px">상반기</th><th style="background:#F3F6F4;padding:6px">하반기</th></tr>'
           '<tr><td style="padding:6px">매출</td><td style="padding:6px;text-align:right">255억</td><td style="padding:6px;text-align:right">321억</td></tr></table>')
-    s.append((c, '차트를 눌러 "데이터 편집"이 열리는가. 막대 위 숫자, 도넛 두 조각. 표의 "구분"은 두 행, "2026"은 두 열에 걸쳐 병합되었는가.'))
+    s.append((c, '차트를 눌러 "데이터 편집"이 열리는가. 왼쪽은 막대(매출)와 빨간 꺾은선(성장률)이 함께 있고 성장률 눈금이 오른쪽 축(%)에 있는가. 꺾은선 숫자가 흰 상자 위에 읽히는가. 도넛 두 조각. 표의 "구분"은 두 행, "2026"은 두 열에 걸쳐 병합되었는가.'))
 
     # 9. map
     c = _head(9, 'MAP', '지도: 시도별 색칠과 지점 버블')

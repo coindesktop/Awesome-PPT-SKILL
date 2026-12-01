@@ -8,6 +8,7 @@ import shutil
 import pytest
 from PIL import Image
 from pptx import Presentation
+from pptx.enum.chart import XL_CHART_TYPE
 from pptx.enum.shapes import MSO_SHAPE_TYPE
 
 from pptkit import html_deck
@@ -929,3 +930,27 @@ def test_selftest_deck_lists_what_to_check(tmp_path):
     assert len(prs.slides)==10 and all(s.notes_slide.notes_text_frame.text.startswith('확인할 것:') for s in prs.slides)
     checklist=(tmp_path/'st'/'selftest-checklist.md').read_text(encoding='utf-8')
     assert checklist.count('\n10. ')==1 and '상자를 아래로 끌어' in checklist and '글꼴' in msg
+
+
+def test_combo_and_area_charts(tmp_path):
+    spec={'type':'combo','categories':['2024','2025','2026'],'source':'가상',
+          'series':[{'name':'성장률','values':[12.5,10.2,11.0],'as':'line','axis':'right','numberFormat':'0.0"%"'},
+                    {'name':'매출','values':[1080,1190,1321]}]}
+    area={'type':'stacked-area','categories':['1월','2월'],'source':'가상','series':[{'name':'앱','values':[20,24]},{'name':'웹','values':[15,16]}]}
+    body=''.join(f'<div data-pptx="chart" data-source="{k}" style="position:absolute;left:{x}px;top:60px;width:500px;height:300px"></div>'
+                 f'<script type="application/json" id="{k}">{json.dumps(v,ensure_ascii=False)}</script>'
+                 for k,v,x in (('c1',spec,40),('c2',area,640)))
+    data=html_deck._measure(html(tmp_path,body))
+    out=tmp_path/'c.pptx'
+    html_deck._assemble(data,out)
+    combo,stack=[s.chart for s in Presentation(out).slides[0].shapes if s.has_chart]
+    C='{http://schemas.openxmlformats.org/drawingml/2006/chart}'
+    area_el=combo._chartSpace.find(f'.//{C}plotArea')
+    assert [p.tag.split('}')[1] for p in area_el if p.tag.endswith('Chart')]==['barChart','lineChart']
+    assert [s.name for s in combo.plots[0].series]==['매출'] and [s.name for s in combo.plots[1].series]==['성장률']
+    axes=area_el.findall(C+'valAx')
+    assert len(axes)==2 and axes[1].find(C+'axPos').get('val')=='r' and axes[1].find(C+'numFmt').get('formatCode')=='0.0"%"'
+    assert combo.plots[1].data_labels.number_format=='0.0"%"' and combo.plots[1]._element.find(C+'marker').get('val')=='1'
+    assert stack.chart_type==XL_CHART_TYPE.AREA_STACKED and not stack.plots[0].has_data_labels  # areas read by shape
+    with pytest.raises(ValueError,match='combo'):
+        html_deck._chart(None,{'data':{**spec,'series':spec['series'][:1]},'box':{}})

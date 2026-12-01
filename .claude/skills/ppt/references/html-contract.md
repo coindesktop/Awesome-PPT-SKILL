@@ -55,6 +55,8 @@
 | `stacked-column` / `stacked-bar` | 합계와 구성을 함께 | 값 라벨은 각 조각 가운데 |
 | `percent-column` / `percent-bar` | 항목별 구성비 | 값을 비율(%)로 바꿔 저장한다. 축과 라벨이 % |
 | `doughnut` | 한 합계의 구성(6개 이하) | 계열 하나만. 라벨은 비율, `showPercent: false`면 값. `hole`(기본 60), `legend: right` |
+| `combo` | 금액과 비율을 한 장에(매출 막대 + 성장률 꺾은선) | 꺾은선이 될 계열에 `"as":"line"`, 오른쪽 보조 축이면 `"axis":"right"`와 `"numberFormat":"0.0\"%\""`. 꺾은선 라벨은 바탕색 상자 위에 놓인다. 단위가 같으면 보조 축 없이 쓴다 |
+| `area` / `stacked-area` | 추세의 크기·누적 구성 | 값 라벨은 기본으로 끈다(`showValues: true`로 켬). 여러 계열의 `area`는 앞 계열을 가리므로 `stacked-area`를 우선 |
 
 막대 하나만 강조하려면 계열에 `colors`(항목 수만큼의 색 배열)를 준다. 값 라벨 형식은 `labelFormat`(엑셀 서식,
 예: `"0.0"`)과 `valueSuffix`(예: `"%"`, `"억"`), 축 형식은 `numberFormat`이다. 도넛·여러 계열 차트의 색 순서는
