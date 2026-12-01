@@ -19,6 +19,10 @@ COLS = {
     'name': ['이름', '성명', '조직', '부서', '팀', 'name', '명칭'],
     'title': ['직책', '직위', '역할', 'title', 'role', '직급'],
     'parent': ['상위', '상위조직', '보고', '소속', 'parent', 'reports_to', 'manager'],
+    'step': ['단계', '업무', '활동', '작업', '절차', 'step', 'task', 'activity'],
+    'lane': ['담당', '담당자', '담당부서', '부서', '주체', '수행', '역할', 'lane', 'owner', 'actor'],
+    'next': ['다음', '다음단계', '다음 단계', '연결', '이동', '후속', 'next', 'to'],
+    'type': ['종류', '유형', '형태', 'type', 'kind', 'shape'],
 }
 
 
@@ -635,4 +639,161 @@ def progress(value, left=64, top=180, width=420, height=18, accent='#1F3A68', la
         out.append(_box(left, top, max(height, (width - 80) * share), height, accent, height / 2))
     out.append(_text(left + width - 72, top + height / 2 - 14, 72, 28, f'{v:g}%' if goal == 100 else f'{v:g}/{goal:g}',
                      18, accent, True, 'right'))
+    return '\n'.join(out)
+
+
+FLOW_KINDS = {'시작': 'start', 'start': 'start', '끝': 'end', '종료': 'end', '완료': 'end', 'end': 'end',
+              '판단': 'decision', '결정': 'decision', '분기': 'decision', '조건': 'decision', 'decision': 'decision'}
+
+
+def _flow_rows(df):
+    st, la, nx, ty = _col(df, 'step'), _col(df, 'lane', False), _col(df, 'next', False), _col(df, 'type', False)
+    cell = lambda r, c: '' if c is None or str(r[c]).strip() in ('', 'nan') else str(r[c]).strip()
+    rows = [dict(label=cell(r, st), lane=cell(r, la), next=cell(r, nx), kind=cell(r, ty)) for _, r in df.iterrows()]
+    return [r for r in rows if r['label']]
+
+
+def _wrap(text, per_line):
+    """Greedy line breaks at spaces (a word longer than a line keeps its own line)."""
+    lines = []
+    for word in str(text).split():
+        if lines and len(lines[-1]) + 1 + len(word) <= per_line:
+            lines[-1] += ' ' + word
+        else:
+            lines.append(word)
+    return lines or ['']
+
+
+def flow(rows, left=64, top=170, width=1152, height=470, accent='#1F3A68'):
+    """Swimlane flowchart: one lane per 담당, steps left to right in the order of the list, 판단 as diamonds, and
+    every arrow a connector glued to its boxes. 다음 names the following step(s): "승인", "예:결재, 아니오:보완";
+    empty means the next row. A step that points back (보완 -> 신청) gets a return arrow below the boxes."""
+    import zlib
+    if hasattr(rows, 'iterrows'):
+        rows = _flow_rows(rows)
+    if not rows:
+        raise ValueError('단계가 없습니다.')
+    labels = [r['label'] for r in rows]
+    if len(set(labels)) != len(labels):
+        raise ValueError('단계 이름이 겹칩니다: ' + ', '.join(sorted({l for l in labels if labels.count(l) > 1})))
+    index = {l: i for i, l in enumerate(labels)}
+    steps = []
+    for i, r in enumerate(rows):
+        kind = FLOW_KINDS.get(r['kind'].lower(), 'task') if r['kind'] else ('decision' if r['label'].endswith('?') else 'task')
+        exits = []
+        for part in re.split(r'[,;\n]', r['next']):
+            part = part.strip().replace('：', ':')
+            if not part:
+                continue
+            cond, _, target = part.rpartition(':') if ':' in part else ('', '', part)
+            exits.append((cond.strip(), target.strip()))
+        if not exits and kind != 'end' and i + 1 < len(rows):
+            exits = [('', labels[i + 1])]
+        unknown = [t for _, t in exits if t not in index]
+        if unknown:
+            raise ValueError(f"'{r['label']}'의 다음 단계가 목록에 없습니다: {', '.join(unknown)}")
+        steps.append(dict(label=r['label'], lane=r['lane'], kind=kind, exits=[(c, index[t]) for c, t in exits]))
+    lanes = list(dict.fromkeys(s['lane'] for s in steps))
+    for s in steps:
+        s['row'] = lanes.index(s['lane'])
+    # columns: one past the furthest step that leads here going forward; a lane holds one step per column
+    taken = set()
+    for i, s in enumerate(steps):
+        preds = [steps[u]['col'] for u in range(i) for _, v in steps[u]['exits'] if v == i]
+        col = max(preds) + 1 if preds else (steps[i - 1]['col'] + 1 if i else 0)
+        while (s['row'], col) in taken:
+            col += 1
+        s['col'] = col
+        taken.add((s['row'], col))
+    ncol, nrow = max(s['col'] for s in steps) + 1, len(lanes)
+    head = 104 if any(lanes) else 0
+    colw, lh = (width - head) / ncol, height / nrow
+    if colw < 96:
+        raise ValueError(f'단계 열이 {ncol}개라 칸이 좁습니다(폭 {colw:.0f}px). 단계를 묶거나 --width를 키우세요.')
+    size = 14 if colw >= 130 else 13
+    bw, bh = min(160, colw - 34), min(52, lh - 34)
+    dw, dh = min(150, colw - 26), min(84, lh - 22)
+    tl = round(size * 1.35)
+    prefix = f"flow{zlib.crc32('|'.join(labels).encode()) % 100000}"
+    line, ink, soft = '#6B7682', '#1B2430', _mix('#FFFFFF', accent, 0.14)
+    out = [f'<!-- flow: {len(steps)} steps, {nrow} lanes, {ncol} columns -->']
+    # lanes: a tinted header cell, hairlines between lanes
+    if head:
+        for k, name in enumerate(lanes):
+            y = top + k * lh
+            out.append(_box(left, y, head, lh, soft))
+            names = _wrap(name or '-', 6)
+            hl = round(15 * 1.35)
+            out.append(f'<p data-pptx="text" style="position:absolute;margin:0;left:{left + 8:.0f}px;top:{y + (lh - hl * len(names)) / 2:.0f}px;'
+                       f'width:{head - 16:.0f}px;height:{hl * len(names)}px;font-size:15px;line-height:{hl}px;color:{_mix(ink, accent, 0.5)};'
+                       f'font-weight:700;text-align:center">{"<br>".join(escape(n) for n in names)}</p>')
+        for k in range(nrow + 1):
+            out.append(_box(left, top + k * lh - (1 if k == nrow else 0), width, 1, '#C9D1D9'))
+        out.append(_box(left + head, top, 1, height, '#C9D1D9'))
+    geo = []
+    for i, s in enumerate(steps):
+        cx, cy = left + head + colw * (s['col'] + 0.5), top + lh * (s['row'] + 0.5)
+        w = dw if s['kind'] == 'decision' else bw
+        per = max(3, int((w * 0.56 if s['kind'] == 'decision' else w - 14 - (10 if s['kind'] in ('start', 'end') else 0))
+                         / (size * 0.98)))
+        parts = _wrap(s['label'], per)
+        h = dh if s['kind'] == 'decision' else min(max(bh, tl * len(parts) + 16), lh - 16)
+        x, y = cx - w / 2, cy - h / 2
+        sid = f'{prefix}-{i + 1}'
+        geo.append(dict(x=x, y=y, w=w, h=h, cx=cx, cy=cy))
+        if s['kind'] == 'decision':
+            out.append(f'<div data-pptx="shape" data-shape="diamond" id="{sid}" style="position:absolute;left:{x:.0f}px;top:{y:.0f}px;'
+                       f'width:{w:.0f}px;height:{h:.0f}px;background:{soft}"></div>')
+            color, bold = ink, False
+        elif s['kind'] in ('start', 'end'):
+            out.append(_box(x, y, w, h, accent, h / 2).replace('<div ', f'<div id="{sid}" ', 1))
+            color, bold = _ink(accent), True
+        else:
+            out.append(_box(x, y, w, h, '#FFFFFF', 6, f';border:1.5px solid {accent}').replace('<div ', f'<div id="{sid}" ', 1))
+            color, bold = ink, False
+        weight = 'font-weight:700;' if bold else ''
+        out.append(f'<p data-pptx="text" data-in="{sid}" style="position:absolute;margin:0;left:{x + 4:.0f}px;'
+                   f'top:{cy - tl * len(parts) / 2:.0f}px;width:{w - 8:.0f}px;height:{tl * len(parts)}px;font-size:{size}px;'
+                   f'line-height:{tl}px;color:{color};{weight}text-align:center">{"<br>".join(escape(t) for t in parts)}</p>')
+    # arrows
+    def blocked(row, c0, c1):
+        return any(t['row'] == row and c0 < t['col'] < c1 for t in steps)
+    n = 0
+    for u, s in enumerate(steps):
+        g = geo[u]
+        plans = []
+        for k, (cond, v) in enumerate(s['exits']):
+            t, gt = steps[v], geo[v]
+            mid = None
+            if t['col'] > s['col'] and t['row'] == s['row'] and not blocked(s['row'], s['col'], t['col']):
+                sides = ('right', 'left')
+            elif t['col'] > s['col'] and t['row'] != s['row']:
+                sides = ('right', 'left')
+                mid = g['cx'] + colw / 2  # the vertical leg runs in the gutter right after this step
+            elif t['row'] == s['row']:  # back to an earlier step, or forward past a busy lane: a U under the boxes
+                sides, mid = ('bottom', 'bottom'), top + lh * (s['row'] + 1) - min(16, (lh - max(g['h'], gt['h'])) / 4)
+            elif t['row'] < s['row']:
+                sides, mid = ('top', 'bottom'), gt['y'] + gt['h'] + (top + lh * (t['row'] + 1) - gt['y'] - gt['h']) / 2
+            else:
+                sides, mid = ('bottom', 'top'), gt['y'] - (gt['y'] - top - lh * t['row']) / 2
+            plans.append([cond, v, sides, mid])
+        # a decision leaves by one side per answer: the first forward answer keeps the right side
+        if s['kind'] == 'decision':
+            rights = [p for p in plans if p[2][0] == 'right']
+            for p in rights[1:]:
+                t, gt = steps[p[1]], geo[p[1]]
+                down = t['row'] >= s['row']
+                p[2], p[3] = ('bottom' if down else 'top', 'left'), None
+                if t['row'] == s['row']:
+                    p[2], p[3] = ('bottom', 'bottom'), top + lh * (s['row'] + 1) - min(16, (lh - max(g['h'], gt['h'])) / 4)
+        for cond, v, (sa, sb), mid in plans:
+            n += 1
+            extra = f' data-mid="{mid:.1f}"' if mid is not None else ''
+            out.append(f'<div data-pptx="connector" id="{prefix}-a{n}" data-from="{prefix}-{u + 1}" data-to="{prefix}-{v + 1}" '
+                       f'data-from-side="{sa}" data-to-side="{sb}" data-width="1.5"{extra} style="color:{line}"></div>')
+            if cond:
+                ax = {'right': g['x'] + g['w'], 'left': g['x'] - 60, 'top': g['cx'], 'bottom': g['cx']}[sa]
+                ay = {'right': g['cy'] - 22, 'left': g['cy'] - 22, 'top': g['y'] - 22, 'bottom': g['y'] + g['h'] + 2}[sa]
+                dx = 6 if sa in ('right', 'top', 'bottom') else 0
+                out.append(_text(ax + dx, ay, 56, 20, cond, 12, '#4E5968', True, 'right' if sa == 'left' else 'left'))
     return '\n'.join(out)

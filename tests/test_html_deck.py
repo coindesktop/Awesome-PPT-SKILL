@@ -1,4 +1,5 @@
 """Browser-to-PPT tests for observable editability and fail-closed export behavior."""
+import math
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -686,3 +687,78 @@ def test_infographic_parts_become_native_shapes(tmp_path):
     assert [round(p.adjustments[1]) for p in pies]==[0,54,108] and all(round(p.adjustments[0])==162 for p in pies)  # 12 o'clock, clockwise
     stars=[s for s in shapes if s._element.spPr.find(A+'prstGeom') is not None and s._element.spPr.find(A+'prstGeom').get('prst')=='star5']
     assert len(stars)==9 and sum('custGeom' in etree_str(s._element) for s in shapes if s.name.startswith('shape'))==1  # 5 pale + 4 full, 1 half
+
+
+def _drawn(line):
+    """Where PowerPoint draws a connector: the preset path in its box, flipped, then turned about the box centre."""
+    A='{http://schemas.openxmlformats.org/drawingml/2006/main}'
+    sp=line._element.spPr; x=sp.find(A+'xfrm'); geom=sp.find(A+'prstGeom')
+    ox,oy=(int(x.find(A+'off').get(k))/9525 for k in ('x','y')); w,h=(int(x.find(A+'ext').get(k))/9525 for k in ('cx','cy'))
+    gd=geom.find(A+'avLst').find(A+'gd')
+    a=int(gd.get('fmla').split()[1])/100000*w if gd is not None else w/2
+    local={'straightConnector1':[(0,0),(w,h)],'bentConnector2':[(0,0),(w,0),(w,h)],
+           'bentConnector3':[(0,0),(a,0),(a,h),(w,h)]}[geom.get('prst')]
+    r=math.radians(int(x.get('rot','0'))/60000); c,s=math.cos(r),math.sin(r)
+    out=[]
+    for px,py in local:
+        px=w-px if x.get('flipH')=='1' else px; py=h-py if x.get('flipV')=='1' else py
+        dx,dy=px-w/2,py-h/2
+        out.append((ox+w/2+dx*c-dy*s, oy+h/2+dx*s+dy*c))
+    return out
+
+
+def test_connectors_follow_the_preview_route_and_glue_to_their_boxes(tmp_path):
+    box=lambda i,x,y,extra='':(f'<div data-pptx="shape" id="{i}" style="position:absolute;left:{x}px;top:{y}px;width:120px;height:56px;'
+                               f'background:#fff;border:2px solid #1F3A68{extra}"></div>')
+    body=(box('a',80,80)+'<p data-pptx="text" data-in="a" style="position:absolute;left:84px;top:94px;width:112px;height:28px;'
+          'font-size:18px;line-height:28px;text-align:center">시작 단계</p>'+box('b',320,80)+box('c',560,220)
+          +'<div data-pptx="shape" data-shape="diamond" id="d" style="position:absolute;left:800px;top:200px;width:140px;height:96px;background:#DCE6F2"></div>'
+          +box('f',800,460)+box('g',320,460)+'<div data-pptx="shape" id="o" style="position:absolute;left:1100px;top:500px;width:60px;height:60px;border-radius:50%;background:#333"></div>')
+    links=[('ab','a','b',''),('bc','b','c',''),('cd','c','d',''),('df','d','f','data-from-side="bottom" data-to-side="top"'),
+           ('fg','f','g','data-from-side="bottom" data-to-side="bottom" data-dash'),('gc','g','c','data-from-side="top" data-to-side="left"'),
+           ('fb','f','b','data-from-side="left" data-to-side="bottom" data-arrow="both"'),('ga','g','a','data-from-side="left" data-to-side="left"'),
+           ('fo','f','o','')]
+    body+=''.join(f'<div data-pptx="connector" id="{n}" data-from="{a}" data-to="{b}" {x}></div>' for n,a,b,x in links)
+    data=html_deck._measure(html(tmp_path,body))
+    routes={e['name']:e['route'] for e in data['slides'][0]['entries'] if e['kind']=='connector'}
+    assert routes['ab']['points']==[[200,108],[320,108]] and len(routes['bc']['points'])==4 and len(routes['gc']['points'])==3
+    assert routes['fg']['points'][1][1]==540 and routes['ga']['points'][1][0]==56  # U turns 24px past the lower / outer box
+    out=tmp_path/'c.pptx'
+    html_deck._assemble(data,out)
+    shapes={s.name:s for s in Presentation(out).slides[0].shapes}
+    for name,route in routes.items():
+        drawn=_drawn(shapes[name])
+        assert all(abs(p-q)<1.5 for a,b in zip(drawn,route['points']) for p,q in zip(a,b)), (name,drawn,route['points'])
+    A='{http://schemas.openxmlformats.org/drawingml/2006/main}'
+    cnv=lambda n:shapes[n]._element.nvCxnSpPr.cNvCxnSpPr
+    assert (cnv('df').find(A+'stCxn').get('id'),cnv('df').find(A+'stCxn').get('idx'))==(str(shapes['d'].shape_id),'2')
+    assert cnv('df').find(A+'endCxn').get('idx')=='0' and cnv('fo').find(A+'endCxn') is None  # ovals stay unglued
+    assert 'tailEnd' in etree_str(shapes['ab']._element) and 'headEnd' in etree_str(shapes['fb']._element)
+    assert 'prstDash' in etree_str(shapes['fg']._element) and shapes['a'].text_frame.text=='시작 단계' and '시작 단계' not in [
+        s.text_frame.text for s in shapes.values() if s.name!='a' and s.has_text_frame]
+    bad=html(tmp_path,'<div data-pptx="connector" data-from="x" data-to="y"></div>')
+    with pytest.raises(ValueError,match='data-from'):
+        html_deck._measure(bad)
+
+
+def test_flow_generator_lanes_decisions_and_return_arrows(tmp_path):
+    from pptkit.html_diagrams import flow
+    rows=[dict(label='요청 시작',lane='신청자',next='',kind='시작'),dict(label='요청서 작성',lane='신청자',next='',kind=''),
+          dict(label='검토',lane='팀장',next='',kind=''),
+          dict(label='예산 안인가?',lane='팀장',next='예:구매, 아니오：재무 검토',kind=''),
+          dict(label='재무 검토',lane='재무팀',next='승인:구매, 반려:요청서 작성',kind='판단'),
+          dict(label='구매',lane='구매팀',next='',kind=''),dict(label='완료',lane='구매팀',next='',kind='끝')]
+    frag=flow(rows,top=150,height=480)
+    assert frag.count('data-shape="diamond"')==2 and frag.count('data-pptx="connector"')==8 and '>재무팀<' in frag
+    assert 'data-from-side="top" data-to-side="bottom"' in frag  # 반려 goes back up to 요청서 작성
+    assert '>아니오<' in frag and 'data-from-side="bottom" data-to-side="left"' in frag  # the second answer leaves downward
+    with pytest.raises(ValueError,match='목록에 없습니다'):
+        flow([dict(label='A',lane='',next='B',kind='')])
+    data=html_deck._measure(html(tmp_path,frag))
+    assert not html_deck.overlap_notes(data) and not html_deck.contrast_notes(data)
+    out=tmp_path/'f.pptx'
+    html_deck._assemble(data,out)
+    A='{http://schemas.openxmlformats.org/drawingml/2006/main}'
+    lines=[s for s in Presentation(out).slides[0].shapes if s.shape_type==MSO_SHAPE_TYPE.LINE and s.name.startswith('flow')]
+    glued=[l for l in lines if l._element.nvCxnSpPr.cNvCxnSpPr.find(A+'stCxn') is not None]
+    assert len(lines)==8 and len(glued)==8

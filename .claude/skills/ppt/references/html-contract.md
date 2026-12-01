@@ -22,12 +22,13 @@
 
 | 표시 | 지원 내용 | 주의 |
 |---|---|---|
-| `data-pptx="text"` | text box. 서체·크기·굵기·색·정렬·줄간격·자간·padding | 내부는 span/b/strong/i/em/u/br만. 블록 단락은 별도 요소 |
+| `data-pptx="text"` | text box. 서체·크기·굵기·색·정렬·줄간격·자간·padding | 내부는 span/b/strong/i/em/u/br만. 블록 단락은 별도 요소 `data-in="도형 id"`를 주면 글이 그 도형 안에 들어가 PowerPoint에서 도형과 함께 움직인다(세로 가운데) |
 | `data-pptx="shape"` | 단색 면, 실선 테두리, 같은 반경의 둥근 사각형, 원·타원, 바깥 그림자 하나, `data-shape` 기본 도형(chevron·arrow·arrow-right·arrow-down·diamond·triangle·trapezoid·funnel·hexagon·pie-25·pie-50·pie-75·star·star-half, 뾰족한 깊이는 CSS 변수 `--tip`) | 색면·테두리·`box-shadow`는 이 요소에. 자식 글자는 별도 text |
 | `data-pptx="image"` | 로컬 img 또는 base64 이미지, object-fit:contain/cover/fill | 중앙 크롭을 native crop으로 반영. 다른 object-position은 미지원. 네 모서리가 같은 `border-radius`는 그림을 둥근 사각형으로, `50%`는 원으로 자른다(그림은 그대로). 이미지 속 글자는 편집 불가. `alt`는 대체 텍스트, `alt=""`는 장식 표시 |
 | `data-pptx="table"` | table → native table | `colspan`·`rowspan` 병합 셀 지원. 글자·색·폭·높이·padding·정렬·세로 정렬·테두리 반영 |
 | `data-pptx="icon"` | `<i data-pptx="icon" data-icon="users">` → 곡선이 살아 있는 벡터 도형 하나(Lucide 2,151개) | 크기는 width/height(정사각형으로 가운데 맞춤), 색은 CSS `color`, 선 굵기는 `data-stroke`(기본 2). `pptkit icons 매출`처럼 찾는다. 글 옆 아이콘은 장식으로 표시되고, 혼자 뜻을 전하면 `aria-label`을 쓴다 |
 | `data-pptx="map"` | 단계구분도 → 지역별 편집형 도형·이름·범례를 묶은 그룹. `korea-sido`(17개 시도), `seoul-gu`(서울 25개 자치구, geoBoundaries CC BY 3.0: 출처 표시) 또는 `world`(241개국, Equal Earth, 남극 제외) | data-source로 JSON 지정: `{"map":"korea-sido","values":{"서울":120,"영남권":40},"unit":"억 원","source":"…"}`. 시도는 서울·서울특별시·서울시·KR-11, 나라는 미국·US·USA·United States 모두 됨. 권역 이름은 소속 지역을 같은 값으로 칠함(지역 값이 우선): 수도권·충청권·호남권·영남권·동남권·대경권·비수도권 / 도심권·동북권·서북권·서남권·동남권·강남3구·한강 이남·한강 이북 / 아시아·유럽·북미·중남미·아프리카·오세아니아·아세안·EU·중동·G7·중화권. 지도 옆에 자리가 있으면 범례는 지도 밖 오른쪽에 선다. 세계 지도는 값이 있는 나라에만 이름을 달고, 자리가 없으면 범례에 맡긴다. 선택 키: `colors`[연한, 진한], `steps`(기본 5, 0이면 연속), `scale`(quantile 기본·equal), `labels`(both·name·value·none), `labelSize`, `legend:false`. 작은 시도 이름은 지시선과 함께 밖으로 나간다. 울릉도·독도는 오른쪽 위 상자, 서해5도 등 먼 섬은 생략 |
+| `data-pptx="connector"` | `<div data-pptx="connector" data-from="a" data-to="b"></div>` → 두 도형에 붙은 PowerPoint 연결선(직선·꺾은선). 상자를 옮기면 화살표가 따라간다 | id는 같은 장의 요소. 방향은 자동(오른쪽→왼쪽, 아래→위), `data-from-side`·`data-to-side`(top·left·bottom·right)로 지정. `data-mid`는 가운데 꺾인 구간의 위치(px), `data-gap`은 U자 여유(기본 24), `data-width`(기본 1.5), `data-arrow`(end·both·none), `data-dash`, 색은 CSS `color`. 사각형·둥근 사각형·마름모에만 붙고 원 등은 떨어진 선이 된다. 브라우저에서는 `connectors.js`가 그린다 |
 | `data-pptx="chart"` | JSON → native chart (종류는 아래 표) | data-source로 JSON script id 지정. 같은 데이터로 HTML 시안 작성 |
 
 ## 차트
@@ -115,6 +116,19 @@ pptkit html diagram cycle    "계획|목표 설정" "실행|과제 추진" "점�
 공통 옵션은 `--left --top --width --height --accent`다. 항목은 `"라벨|설명"`(funnel은 `"라벨|값"`, matrix는 `"이름|가로 0-100|세로 0-100"`).
 안쪽 라벨은 색면 밝기에 따라 흰색이나 진한 색이 된다. 출력은 `data-shape` 도형과 글 상자뿐이라 PowerPoint에서 바로 고친다.
 견본: `deck.assets/components/diagrams.html`.
+
+## 업무 흐름도
+
+```bash
+pptkit html flow flow.csv --top 170 --height 470 [--accent "#164F46"]
+pptkit html flow "신청|신청자" "검토?|팀장|승인:결재, 반려:신청" "결재|본부장"     # 단계|담당|다음|종류
+```
+
+CSV 열은 단계(필수), 담당·다음·종류(선택)다. 담당마다 가로 레인이 생기고 단계는 목록 순서대로 왼쪽에서 오른쪽으로
+놓인다. 다음이 비면 다음 행으로 이어진다. `조건:단계`를 쉼표로 나열하면 판단 분기가 되고, 조건 글이 화살표 옆에 붙는다.
+종류는 시작·끝(둥근 막대), 판단(마름모, 이름이 ?로 끝나도 판단), 그 밖은 작업 상자다. 앞 단계로 돌아가는 화살표(반려·보완)는
+상자 아래나 위로 돌아간다. 화살표는 모두 상자에 붙은 연결선이고 단계 이름은 상자 안 글이라, PowerPoint에서 상자를
+옮기거나 글을 고쳐도 흐름이 유지된다. 단계 열이 칸 폭 96px보다 좁아지면 오류로 알린다. 견본: `components/diagrams.html` 8장.
 
 ## 인포그래픽 부품
 

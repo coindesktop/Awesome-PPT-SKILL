@@ -252,6 +252,11 @@ def main(argv=None):
         hp.add_argument(k, type=float, default=v)
     hp.add_argument("--height", type=float, help="warn when the chart is taller than this")
     hp.add_argument("--accent", default="#1F3A68", help="colour of the top box")
+    hp = hs.add_parser("flow", help="업무 흐름도: CSV(단계[·담당·다음·종류]) 또는 \"단계|담당|다음|종류\" -> 담당별 레인, 도형에 붙은 화살표")
+    hp.add_argument("items", nargs="+", help='flow.csv / "신청서 작성|신청자" "검토?|팀장|승인:결재, 반려:보완|판단"')
+    for k, v in (("--left", 64), ("--top", 170), ("--width", 1152), ("--height", 470)):
+        hp.add_argument(k, type=float, default=v)
+    hp.add_argument("--accent", default="#1F3A68")
     hp = hs.add_parser("diagram", help="실무 도식: process·funnel·timeline·pyramid·matrix·cycle (항목 \"라벨|설명\")")
     hp.add_argument("kind", choices=["process", "funnel", "timeline", "pyramid", "matrix", "cycle"])
     hp.add_argument("items", nargs="+", help='"조사|현황 분석" / funnel "방문|12000" / timeline "2019|창업" / matrix "A|80|70"')

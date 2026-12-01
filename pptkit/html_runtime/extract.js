@@ -60,7 +60,7 @@
     }
     for (const el of [slide, ...slide.querySelectorAll('*')]) {
       if (el.closest('script,style,[data-notes]')) continue;
-      if (el.parentElement?.closest('[data-pptx="chart"],[data-pptx="table"],[data-pptx="icon"],[data-pptx="map"],[data-pptx="brand"]')) continue;
+      if (el.parentElement?.closest('[data-pptx="chart"],[data-pptx="table"],[data-pptx="icon"],[data-pptx="map"],[data-pptx="brand"],[data-pptx="connector"]')) continue;
       const s = getComputedStyle(el), rect = el.getBoundingClientRect();
       if (!rect.width || !rect.height || s.display === 'none' || s.visibility === 'hidden') continue;
       const label = `${prefix} ${el.id || el.tagName.toLowerCase()}`;
@@ -78,7 +78,7 @@
           errors.push(`${label}: ${pseudo} 대신 실제 HTML 요소를 사용하세요.`);
       }
       const owner = el.dataset.pptx;
-      const insideData = el.closest('[data-pptx="chart"],[data-pptx="table"],[data-pptx="icon"],[data-pptx="map"],[data-pptx="brand"]');
+      const insideData = el.closest('[data-pptx="chart"],[data-pptx="table"],[data-pptx="icon"],[data-pptx="map"],[data-pptx="brand"],[data-pptx="connector"]');
       const painted = cssColor(s.backgroundColor).alpha > 0 ||
         ['Top','Right','Bottom','Left'].some(side => parseFloat(s[`border${side}Width`]) > 0);
       if (el !== slide && painted && !insideData && owner !== 'shape')
@@ -95,6 +95,10 @@
     for (const el of nodes) {
       if (el.parentElement?.closest('[data-pptx="text"],[data-pptx="table"],[data-pptx="chart"]')) continue;
       const kind = el.dataset.pptx, s = getComputedStyle(el), rect = el.getBoundingClientRect();
+      if (kind === 'connector' && !el.pptkitRoute) {
+        errors.push(`${prefix} ${el.id || 'connector'}: data-from·data-to가 같은 장에 있는 요소의 id를 가리켜야 합니다.`);
+        continue;
+      }
       if (!rect.width || !rect.height || s.visibility === 'hidden' || s.display === 'none') continue;
       const box = {x:rect.left-base.left, y:rect.top-base.top, w:rect.width, h:rect.height};
       const name = el.id || `${kind}-${entries.length+1}`;
@@ -121,7 +125,7 @@
           w:Math.max(...lines.map(r=>r.right))-Math.min(...lines.map(r=>r.left)),
           h:Math.max(...lines.map(r=>r.bottom))-Math.min(...lines.map(r=>r.top))} : box;
         entries.push({kind,name,box,ink,style:textStyle(el),runs:runs(el),padding,
-          heading:/^H[12]$/.test(el.tagName), titleMark:el.hasAttribute('data-title'),
+          heading:/^H[12]$/.test(el.tagName), titleMark:el.hasAttribute('data-title'), into:el.dataset.in || null,
           singleLine:!el.querySelector('br') && rect.height-padding[0]-padding[2] <= textStyle(el).lineHeight+1});
       } else if (kind === 'shape') {
         const sides = ['Top','Right','Bottom','Left'].map(side => ({width:parseFloat(s[`border${side}Width`]),
@@ -202,6 +206,9 @@
         if (spec && !el.pptkitMap) errors.push(`${label}: 지도가 그려지지 않았습니다(maps.js).`);
         if (el.pptkitMap?.unknown?.length) errors.push(`${label}: 지도에 없는 지역·도시 이름: ${el.pptkitMap.unknown.join(', ')} (지점은 {"name":…,"lat":…,"lon":…}로 좌표를 줄 수 있습니다)`);
         entries.push({kind,name,box,data:spec,layout:el.pptkitMap || null});
+      } else if (kind === 'connector') {
+        entries.push({kind,name,box,route:el.pptkitRoute,color:cssColor(s.color),width:parseFloat(el.dataset.width || '1.5'),
+          arrow:el.dataset.arrow || 'end',dash:el.hasAttribute('data-dash')});
       } else if (kind === 'chart') {
         try {
           const data = JSON.parse(document.getElementById(el.dataset.source).textContent);

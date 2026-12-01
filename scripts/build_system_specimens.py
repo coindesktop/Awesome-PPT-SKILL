@@ -64,7 +64,7 @@ def slide(mode,content,notes='',extra=''):
 def document(mode,slides):
     return f'''<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>PPTKIT Studio · {mode}</title><link rel="stylesheet" href="../tokens.css"><link rel="stylesheet" href="../system.css"></head>
-<body>{''.join(slides)}<script src="../chart.umd.js"></script><script src="../charts.js"></script><script src="../icons.js"></script></body></html>'''
+<body>{''.join(slides)}<script src="../chart.umd.js"></script><script src="../charts.js"></script><script src="../icons.js"></script><script src="../connectors.js"></script></body></html>'''
 
 
 def editorial():
@@ -373,6 +373,15 @@ def diagrams():
     c+=progress(72,left=64,top=360,width=560,accent=acc,label='목표 달성률')
     c+=pictogram('3/20',left=64,top=550,size=30,cols=20,icon='user-round',accent='#B54034',label='20명 중 3명이 이탈')
     slides.append(slide('strategy',c,'infographic: 사람 아이콘·하비 볼·별점·진행 막대. 모두 PowerPoint 도형·아이콘이다.'))
+    from pptkit.html_diagrams import flow
+    rows=[('요청 시작','신청자','','시작'),('구매 요청서 작성','신청자','',''),('요청 검토','팀장','',''),
+          ('예산 범위 안인가?','팀장','예:구매 진행, 아니오:재무 검토','판단'),
+          ('재무 검토','재무팀','승인:구매 진행, 반려:구매 요청서 작성','판단'),
+          ('구매 진행','구매팀','',''),('납품 검수','신청자','',''),('완료','구매팀','','끝')]
+    c=folio('DIAGRAM / FLOW',len(specs)+2,'pptkit html flow · 가상 예시')
+    c+=t('구매 요청은 네 부서를 거쳐 완료됩니다',64,92,1100,'title',tag='h2')
+    c+=flow([dict(zip(('label','lane','next','kind'),r)) for r in rows],top=176,height=470,accent=acc)
+    slides.append(slide('strategy',c,'flow: CSV(단계·담당·다음·종류). 화살표는 상자에 붙은 연결선이라 PowerPoint에서 상자를 옮기면 따라온다.'))
     return slides
 
 
@@ -390,7 +399,7 @@ def main():
     (components/'devices.html').write_text(document('devices',devices()),encoding='utf-8')
     (components/'schedule-org.html').write_text(document('schedule-org',schedule_org()),encoding='utf-8')
     (components/'diagrams.html').write_text(document('diagrams',diagrams()),encoding='utf-8')
-    print('Diagram examples: 7 slides')
+    print('Diagram examples: 8 slides')
     print('Schedule and organisation examples: 2 slides')
     print('Device mockup examples: 2 slides')
     print('Studio specimens: '+', '.join(f'{key} {len(value)} slides' for key,value in modes.items()))

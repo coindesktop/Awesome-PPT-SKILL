@@ -57,6 +57,7 @@ def _measure(source, previews=None):
                 page.add_style_tag(content=SHAPES_CSS)
             _draw_icons(page)  # decks that did not load icons.js still preview their icons
             _draw_maps(page)
+            _draw_connectors(page)
             result = page.evaluate((HERE / "extract.js").read_text(encoding="utf-8"))
             if previews:
                 previews = Path(previews)
@@ -91,6 +92,15 @@ def _draw_maps(page):
     if not page.evaluate("() => !!window.pptkitDrawMaps"):
         page.add_script_tag(path=str(HERE / 'system' / 'maps.js'))
     page.evaluate("() => window.pptkitDrawMaps()")
+
+
+def _draw_connectors(page):
+    """Connectors are routed by connectors.js after everything else is laid out (icons, maps, fonts)."""
+    if not page.evaluate("() => !!document.querySelector('[data-pptx=\"connector\"]')"):
+        return
+    if not page.evaluate("() => !!window.pptkitDrawConnectors"):
+        page.add_script_tag(path=str(HERE / 'system' / 'connectors.js'))
+    page.evaluate("() => window.pptkitDrawConnectors()")
 
 
 def overlap_notes(data):
@@ -289,7 +299,9 @@ def _font(font, style):
     font._rPr.append(east)
 
 
-def _text(slide, entry):
+def _text(slide, entry, holder=None):
+    if holder is not None:
+        return _text_inside(holder, entry)
     shape = slide.shapes.add_textbox(*_geometry(entry['box']))
     shape.name = entry['name']
     tf = shape.text_frame
@@ -298,6 +310,32 @@ def _text(slide, entry):
     tf.vertical_anchor = MSO_ANCHOR.TOP
     top,right,bottom,left = entry['padding']
     tf.margin_top,tf.margin_right,tf.margin_bottom,tf.margin_left = [Inches(v/96) for v in (top,right,bottom,left)]
+    _paragraph(tf, entry)
+    if entry.get('title'):
+        _as_title(shape)
+    return shape
+
+
+def _text_inside(shape, entry):
+    """data-in="<shape id>": the label lives in the shape's own text frame, so it moves and resizes with the box
+    (flowchart steps). Centred vertically; the sides keep the gap the text box had inside the shape."""
+    tf = shape.text_frame
+    tf.clear()
+    prst = shape._element.spPr.find('{http://schemas.openxmlformats.org/drawingml/2006/main}prstGeom')
+    prst = prst.get('prst') if prst is not None else ''
+    # PowerPoint writes text inside a diamond's inner half only; keep the lines the browser broke instead
+    tf.word_wrap, tf.auto_size = (False if prst == 'diamond' else not entry['singleLine']), MSO_AUTO_SIZE.NONE
+    tf.vertical_anchor = MSO_ANCHOR.MIDDLE
+    sb, tb = (shape.left/9525, shape.top/9525, shape.width/9525, shape.height/9525), entry['box']
+    inset = 0 if prst == 'diamond' else 0.29289 * shape.adjustments[0] * min(sb[2], sb[3]) if prst == 'roundRect' else 0
+    left, right = max(0, tb['x'] - sb[0] - inset), max(0, sb[0] + sb[2] - tb['x'] - tb['w'] - inset)
+    tf.margin_left, tf.margin_right = Inches(left/96), Inches(right/96)
+    tf.margin_top = tf.margin_bottom = 0
+    _paragraph(tf, entry)
+    return shape
+
+
+def _paragraph(tf, entry):
     p = tf.paragraphs[0]
     p.alignment = {'center':PP_ALIGN.CENTER,'right':PP_ALIGN.RIGHT,'end':PP_ALIGN.RIGHT}.get(entry['style']['align'],PP_ALIGN.LEFT)
     p.line_spacing = Pt(entry['style']['lineHeight']*0.75)
@@ -310,9 +348,6 @@ def _text(slide, entry):
                 r = p.add_run()
                 r.text = text
                 _font(r.font, record)
-    if entry.get('title'):
-        _as_title(shape)
-    return shape
 
 
 def _as_title(shape):
@@ -427,6 +462,84 @@ def _shape(slide, entry):
                 line.shadow.inherit = False
                 _fill(line.line.fill,border['color'])
                 line.line.width = Pt(border['width']*0.75)
+    return shape
+
+
+GLUE ={'top': 0, 'left': 1, 'bottom': 2, 'right': 3}  # connection sites of rect, roundRect and diamond
+GLUABLE = {'rect', 'roundRect', 'diamond'}
+
+
+def _connector(slide, entry):
+    """The browser's route as a PowerPoint connector: two points a straight one, three an elbow with one bend
+    (bentConnector2), four an elbow with two (bentConnector3). A route whose first leg runs vertically is the
+    same connector turned 90 degrees, so its local x axis points down and its local y axis points left."""
+    from lxml import etree
+    A = '{http://schemas.openxmlformats.org/drawingml/2006/main}'
+    pts = [(x * 9525, y * 9525) for x, y in entry['route']['points']]
+    (x0, y0), (xe, ye), n = pts[0], pts[-1], len(pts)
+    rot, adj = 0, None
+    across = n == 2 or abs(pts[1][1] - y0) < 1  # first leg horizontal
+    if across:
+        w, h, flip_h, flip_v = abs(xe - x0), abs(ye - y0), xe < x0, ye < y0
+    else:
+        w, h, flip_h, flip_v, rot = abs(ye - y0), abs(xe - x0), ye < y0, xe > x0, 5400000
+    prst = {2: 'straightConnector1', 3: 'bentConnector2', 4: 'bentConnector3'}[n]
+    if n == 4:
+        w = max(w, 12700)  # a U turn between two points level with each other still needs a box to scale against
+        leg = (pts[1][0] - x0) if across else (pts[1][1] - y0)
+        adj = round(leg * (-1 if flip_h else 1) / w * 100000)
+    line = _unstyle(slide.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, 0, 0, 1, 1))
+    line.name = entry['name']
+    sp = line._element
+    xfrm = sp.spPr.find(A + 'xfrm')
+    for key in ('rot', 'flipH', 'flipV'):
+        xfrm.attrib.pop(key, None)
+    if rot:
+        xfrm.set('rot', str(rot))
+    if flip_h:
+        xfrm.set('flipH', '1')
+    if flip_v:
+        xfrm.set('flipV', '1')
+    cx, cy = (x0 + xe) / 2, (y0 + ye) / 2
+    xfrm.find(A + 'off').attrib.update({'x': str(round(cx - w / 2)), 'y': str(round(cy - h / 2))})
+    xfrm.find(A + 'ext').attrib.update({'cx': str(round(w)), 'cy': str(round(h))})
+    geom = sp.spPr.find(A + 'prstGeom')
+    geom.set('prst', prst)
+    av = geom.find(A + 'avLst')
+    if av is None:
+        av = etree.SubElement(geom, A + 'avLst')
+    for gd in list(av):
+        av.remove(gd)
+    if adj is not None:
+        etree.SubElement(av, A + 'gd', name='adj1', fmla=f'val {adj}')
+    _fill(line.line.fill, entry['color'])
+    line.line.width = Pt(entry['width'] * 0.75)
+    if entry.get('dash'):
+        from pptx.enum.dml import MSO_LINE
+        line.line.dash_style = MSO_LINE.DASH
+    ln = sp.spPr.find(A + 'ln')
+    if entry['arrow'] == 'both':
+        etree.SubElement(ln, A + 'headEnd', type='triangle', w='med', len='med')
+    if entry['arrow'] in ('end', 'both'):
+        etree.SubElement(ln, A + 'tailEnd', type='triangle', w='med', len='med')
+    return line
+
+
+def _glue(slide, pending):
+    """stCxn/endCxn: tie each connector to the shapes it joins, so PowerPoint reroutes it when a box moves.
+    Only shapes with the four side sites (rect, round rect, diamond) are glued; others keep a free connector."""
+    from lxml import etree
+    A = '{http://schemas.openxmlformats.org/drawingml/2006/main}'
+    named = {}
+    for shape in slide.shapes:
+        named.setdefault(shape.name, shape)
+    for line, entry in pending:
+        cnv = line._element.nvCxnSpPr.cNvCxnSpPr
+        for tag, key, side in (('stCxn', 'from', entry['route']['sides'][0]), ('endCxn', 'to', entry['route']['sides'][1])):
+            target = named.get(entry['route'][key])
+            geom = target._element.find(f'.//{A}prstGeom') if target is not None else None
+            if geom is not None and geom.get('prst') in GLUABLE:
+                etree.SubElement(cnv, A + tag, id=str(target.shape_id), idx=str(GLUE[side]))
 
 
 def _image(slide, entry):
@@ -783,10 +896,17 @@ def _assemble(data, output, template=None):
         else:
             slide = prs.slides.add_slide(prs.slide_layouts[6])
             _fill(slide.background.fill,record['background'])
+        named, pending = {}, []
         for entry in record['entries']:
-            {'text':_text,'shape':_shape,'image':_image,'table':_table,'chart':_chart,'icon':_icon,'map':_map,
-             'brand':_brand}[entry['kind']](slide,entry)
+            if entry['kind']=='text':
+                made = _text(slide, entry, named.get(entry.get('into')))
+            else:
+                made = {'shape':_shape,'image':_image,'table':_table,'chart':_chart,'icon':_icon,'map':_map,
+                        'brand':_brand,'connector':_connector}[entry['kind']](slide,entry)
+            if entry['kind']=='shape': named[entry['name']] = made
+            if entry['kind']=='connector': pending.append((made, entry))
             if entry['kind']=='text': expected_texts.append(''.join(r['text'] for r in entry['runs']))
+        _glue(slide, pending)
         slide.notes_slide.notes_text_frame.text = record['notes']
     output=Path(output).resolve()
     output.parent.mkdir(parents=True,exist_ok=True)
@@ -801,7 +921,8 @@ def _assemble(data, output, template=None):
         if needed-texts:
             raise RuntimeError('저장된 PPT에서 일부 편집형 텍스트를 찾지 못했습니다.')
         counts=Counter(e['kind'] for sl in data['slides'] for e in sl['entries'])
-        report={'slides':len(saved.slides),'native_text':counts['text'],'native_shapes':counts['shape']+counts['icon']+counts['brand'],
+        report={'slides':len(saved.slides),'native_text':counts['text'],
+                'native_shapes':counts['shape']+counts['icon']+counts['brand']+counts['connector'],
                 'native_tables':counts['table'],'native_charts':counts['chart'],'images':counts['image'],
                 **({'native_maps':counts['map']} if counts['map'] else {}),
                 'text_preservation':'passed','visual_review':'pending'}
@@ -980,6 +1101,15 @@ def run(args):
         from .html_diagrams import diagram
         extra=dict(x_label=args.x_label,y_label=args.y_label,quadrants=args.quadrants) if args.kind=='matrix' else {}
         return diagram(args.kind,args.items,args.left,args.top,args.width,args.height,args.accent,**extra)
+    if action=='flow':
+        from .html_diagrams import flow
+        if len(args.items)==1 and Path(args.items[0]).is_file():
+            from . import data
+            rows=data.load(args.items[0])
+        else:
+            keys=('label','lane','next','kind')
+            rows=[dict(zip(keys,[p.strip() for p in item.split('|')]+['']*4)) for item in args.items]
+        return flow(rows,args.left,args.top,args.width,args.height,args.accent)
     if action in ('gantt','org'):
         from . import data, html_diagrams
         df=data.load(args.input)
