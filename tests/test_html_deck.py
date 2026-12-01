@@ -545,3 +545,19 @@ def test_world_map_names_groups_and_auto_pick(tmp_path):
     fill={r['code']:r['fill'] for r in L['regions']}
     assert fill['THA']==fill['SGP']!=fill['VNM'] and fill['FRA']==fill['BRA']  # 아세안 members share a colour; 베트남 has its own
     assert {l['code'] for l in L['labels']}=={'USA','VNM'} and L['title']=='세계 지도'  # world maps label valued countries only
+
+
+def test_flags_resolve_copy_and_build(tmp_path):
+    from pptkit.html_parts import flag_code, flags
+    assert [flag_code(n) for n in ('미국','US','대만','홍콩','EU','잉글랜드','kr','아틀란티스')]==['us','us','tw','hk','eu','gb-eng','kr',None]
+    deck=html(tmp_path,'')
+    snippet=flags(['일본','대만','없는나라'],deck,left=40,top=40,size=30)+flags(['중국'],deck,left=300,top=40,size=48,round_=True)
+    assert (tmp_path/'flags'/'4x3'/'jp.png').is_file() and (tmp_path/'flags'/'1x1'/'cn.png').is_file()
+    assert '국기를 찾지 못함: 없는나라' in snippet and 'alt="대만 국기"' in snippet
+    deck.write_text(deck.read_text(encoding='utf-8').replace('</section>',snippet+'</section>'),encoding='utf-8')
+    data=html_deck._measure(deck)
+    out=tmp_path/'f.pptx'
+    report=html_deck._assemble(data,out)
+    assert report['images']==3 and report['native_shapes']==3  # each flag sits on a hairline frame
+    pics=[s for s in Presentation(out).slides[0].shapes if s.shape_type==MSO_SHAPE_TYPE.PICTURE]
+    assert pics[-1]._element.spPr.find('{http://schemas.openxmlformats.org/drawingml/2006/main}prstGeom').get('prst')=='ellipse'

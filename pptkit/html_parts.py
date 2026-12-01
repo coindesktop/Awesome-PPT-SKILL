@@ -79,3 +79,67 @@ def frame(kind, left, top, size, src=None, alt=None, url=None, height=None):
                     height = size * im.height / im.width + 30
         return browser(left, top, size, height, src, alt or '웹 화면', url or 'example.com')
     raise ValueError(f'기기 종류는 {", ".join(FRAMES)} 중 하나입니다.')
+
+
+FLAG_EXTRA = {'eu': ['EU', '유럽연합', 'European Union'], 'un': ['UN', '유엔', '국제연합'],
+              'gb-eng': ['잉글랜드', 'England'], 'gb-sct': ['스코틀랜드', 'Scotland'], 'gb-wls': ['웨일스', 'Wales']}
+
+
+def flag_code(name):
+    """flag-icons code for a country name as reports write it (미국, US, USA, United States, 유럽연합 ...)."""
+    import json
+    name = str(name).strip()
+    folder = Path(__file__).parent / 'flags'
+    if (folder / '4x3' / f'{name.lower()}.png').is_file():
+        return name.lower()
+    for code, names in FLAG_EXTRA.items():
+        if name in names:
+            return code
+    from . import maps
+    code = maps.match(name, 'world')
+    if code and code != 'group':
+        region = next(r for r in maps.load()['world']['regions'] if r['code'] == code)
+        iso2 = region.get('iso2', '').lower()
+        if (folder / '4x3' / f'{iso2}.png').is_file():
+            return iso2
+    names = json.loads((folder / 'index.json').read_text(encoding='utf-8'))['names']
+    for code, english in names.items():
+        if english.lower() == name.lower():
+            return code
+    return None
+
+
+def flags(names, deck, left=0, top=0, size=48, round_=False, gap=12, across=False):
+    """Copy the flags a deck uses next to it and print their img tags (with a hairline frame so white flags keep
+    their edge on a white slide). size = height px (4:3 width follows; round flags are size x size)."""
+    deck = Path(deck)
+    assets = deck.with_name(deck.stem + '.assets')
+    folder = (assets if assets.is_dir() else deck.parent) / 'flags'
+    ratio = '1x1' if round_ else '4x3'
+    h = size
+    w = size if round_ else round(size * 4 / 3)
+    out, missing = [], []
+    for i, name in enumerate(names):
+        code = flag_code(name)
+        if not code:
+            missing.append(name)
+            continue
+        src = Path(__file__).parent / 'flags' / ratio / f'{code}.png'
+        (folder / ratio).mkdir(parents=True, exist_ok=True)
+        shutil_copy(src, folder / ratio / src.name)
+        rel = (folder / ratio / src.name).relative_to(deck.parent).as_posix()
+        x, y = (left + i * (w + gap), top) if across else (left, top + i * (h + gap))
+        radius = '50%' if round_ else '2px'
+        out.append(f'<div data-pptx="shape" style="position:absolute;left:{x - 1:.0f}px;top:{y - 1:.0f}px;width:{w + 2:.0f}px;'
+                   f'height:{h + 2:.0f}px;background:#D5D9DF;border-radius:{radius}"></div>')
+        out.append(f'<img data-pptx="image" src="{escape(rel)}" alt="{escape(str(name))} 국기" style="position:absolute;'
+                   f'left:{x:.0f}px;top:{y:.0f}px;width:{w:.0f}px;height:{h:.0f}px;object-fit:cover;border-radius:{radius}">')
+    if missing:
+        out.append(f'<!-- 국기를 찾지 못함: {", ".join(missing)} (나라 이름·ISO 코드로 다시) -->')
+    return '\n'.join(out)
+
+
+def shutil_copy(src, dst):
+    import shutil
+    if not dst.exists():
+        shutil.copy(src, dst)

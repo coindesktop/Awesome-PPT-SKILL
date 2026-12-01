@@ -101,6 +101,16 @@ pptkit html device browser --left 64 --top 190 --size 700 --screen shots/web.png
 화면만 그림이다. 브라우저 창 높이는 스크린숏 비율을 따른다. 견본: `deck.assets/components/devices.html`
 (`assets/ui-dashboard.png`, `ui-mobile.png`은 견본용 가상 서비스 화면이므로 실제 화면으로 바꾼다).
 
+## 국기
+
+```bash
+pptkit html flag 중국 미국 베트남 --deck deck.html --left 64 --top 170 --size 48 [--gap 12] [--across] [--round]
+```
+
+flag-icons(MIT) 271개를 PNG로 묶어 두었다. 덱이 쓰는 국기만 `deck.assets/flags/`(없으면 덱 옆 `flags/`)로 복사하고
+`img` 조각을 출력한다. 이름은 세계 지도와 같은 별칭(미국·US·USA·United States)에 EU·유엔·잉글랜드를 더해 찾는다.
+흰 바탕 국기도 경계가 보이도록 1px 테두리 도형을 뒤에 둔다. `--round`는 1:1 국기를 원으로 자른다.
+
 ## 자료 바인딩
 
 숫자를 옮겨 적지 않는다. `pptkit pivot`이 HTML 조각을 바로 출력한다.

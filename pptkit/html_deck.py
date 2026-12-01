@@ -891,6 +891,9 @@ def run(args):
     if action=='device':
         from .html_parts import frame
         return frame(args.kind,args.left,args.top,args.size,args.screen,args.alt,args.url,args.height)
+    if action=='flag':
+        from .html_parts import flags
+        return flags(args.names,args.deck,args.left,args.top,args.size,args.round,args.gap,args.across)
     if action=='refresh':
         from .html_bind import refresh
         swaps=[tuple(x.split('=',1)) for x in args.data]

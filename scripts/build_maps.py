@@ -193,7 +193,7 @@ def world(src):
                 continue
             total += a
             paths.append(path(simplify(ring, 0.35)))
-        iso2 = p['ISO_A2'] if p['ISO_A2'] not in ('-99', None) else p['ISO_A2_EH']
+        iso2 = p['ISO_A2'] if p['ISO_A2'] not in ('-99', None) and '-' not in p['ISO_A2'] else p['ISO_A2_EH']  # CN-TW -> TW
         short = SHORT.get(code, p['NAME_KO'] or p['NAME'])
         aliases = [short, p['NAME_KO'], p['NAME'], p['NAME_LONG'], p['ISO_A3'], iso2] + EXTRA.get(code, [])
         regions.append({'code': code, 'iso2': iso2 if iso2 and iso2 != '-99' else '', 'name': p['NAME_KO'] or p['NAME'],
