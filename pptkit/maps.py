@@ -204,7 +204,7 @@ def spec_from_pivot(pv, attrs, source_name):
         else:
             unknown.append(str(idx))
     spec = {'map': kind}
-    if len(points) > len(values):  # rows are branches or offices in cities: bubbles, not coloured regions
+    if points:  # any row is a city (a branch, a plant, an office): bubbles, with regions at their centres
         spec['points'] = {**points, **values}
     else:
         spec['values'] = values

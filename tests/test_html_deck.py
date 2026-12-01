@@ -505,7 +505,7 @@ def test_korea_map_from_pivot_values_and_groups(tmp_path):
     assert '서울 120' in group._element.nvGrpSpPr.cNvPr.get('descr')
     bad=html(tmp_path,'<div data-pptx="map" data-source="m" style="position:absolute;width:300px;height:400px"></div>'
              '<script type="application/json" id="m">{"map":"korea-sido","values":{"서울":1,"평양":2}}</script>')
-    with pytest.raises(ValueError,match='지도에 없는 지역 이름: 평양'):
+    with pytest.raises(ValueError,match='지도에 없는 지역·도시 이름: 평양'):
         html_deck._measure(bad)
 
 
