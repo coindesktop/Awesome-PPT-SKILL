@@ -33,7 +33,7 @@ FILLER = r"""
     svg.style.display = 'block';
     el.appendChild(svg);
   }
-  const run = () => document.querySelectorAll('[data-icon]').forEach(draw);
+  const run = () => document.querySelectorAll('[data-icon]:not([data-weight])').forEach(draw);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run); else run();
 })();
 """

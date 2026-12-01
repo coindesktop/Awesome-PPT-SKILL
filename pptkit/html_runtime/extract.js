@@ -193,7 +193,7 @@
         entries.push({kind,name,box,cells,colW,rowH,nrows,ncols});
       } else if (kind === 'icon') {
         if (!el.dataset.icon) errors.push(`${label}: data-icon="아이콘 이름"이 필요합니다(pptkit icons 검색어).`);
-        entries.push({kind,name,box,icon:el.dataset.icon||'',color:cssColor(s.color),
+        entries.push({kind,name,box,icon:el.dataset.icon||'',weight:el.dataset.weight||'',color:cssColor(s.color),
           stroke:parseFloat(el.dataset.stroke || '2'), alt:el.getAttribute('aria-label') || el.getAttribute('title') || ''});
       } else if (kind === 'brand') {
         if (!el.dataset.brand) errors.push(`${label}: data-brand="로고 이름"이 필요합니다(pptkit html brand 이름).`);

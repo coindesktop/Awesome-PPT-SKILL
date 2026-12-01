@@ -846,3 +846,24 @@ def test_line_art_avatar_styles(tmp_path):
         people(['김민준'],deck,style='notionists',clothing='#000000')
     tags=people(['김민준','이서연'],deck,style='노션',circle=True,size=80)
     assert tags.count('<img')==2 and len(list((tmp_path/'people').glob('*.png')))==2
+
+
+def test_solid_icons_fill_and_duotone(tmp_path):
+    from pptkit import icons
+    assert icons.solid_search('원화')[0]=='currency-krw' and icons.solid_resolve('trending-up')=='trend-up'
+    assert all(icons.solid_search(k,1) for k in icons.KO)  # every Korean keyword reaches a solid icon too
+    i=lambda name,w,x:(f'<i data-pptx="icon" data-icon="{name}" data-weight="{w}" style="position:absolute;left:{x}px;top:100px;'
+                       'width:48px;height:48px;display:block;color:#164F46"></i>')
+    body=i('calendar','fill',100)+i('currency-krw','duotone',200)+'<i data-pptx="icon" data-icon="calendar" style="position:absolute;left:300px;top:100px;width:48px;height:48px;display:block"></i>'
+    data=html_deck._measure(html(tmp_path,body))  # no inline SVG: the converter draws them for the preview
+    out=tmp_path/'s.pptx'
+    html_deck._assemble(data,out)
+    A='{http://schemas.openxmlformats.org/drawingml/2006/main}'
+    fill,duo,line=list(Presentation(out).slides[0].shapes)
+    assert len(fill._element.findall(f'.//{A}path'))==1 and fill._element.find(f'.//{A}path').get('fill') is None  # holes in one path
+    assert duo.shape_type==MSO_SHAPE_TYPE.GROUP and len(duo.shapes)==2
+    assert duo.shapes[0]._element.spPr.find(f'{A}solidFill/{A}srgbClr/{A}alpha').get('val')=='20000'
+    assert line._element.find(f'.//{A}path').get('fill')=='none'  # the Lucide line icon is unchanged
+    for bad,msg in ((i('calendar','bold',100),'fill 또는 duotone'),(i('no-such-icon','fill',100),'Phosphor')):
+        with pytest.raises(ValueError,match=msg):
+            html_deck._measure(html(tmp_path,bad))

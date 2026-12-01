@@ -79,11 +79,19 @@ def _measure(source, previews=None):
 
 def _draw_icons(page):
     from . import icons
-    names = page.evaluate("() => [...new Set([...document.querySelectorAll('[data-pptx=\"icon\"]')].map(e => e.dataset.icon || ''))]")
-    markup = {n: icons.svg(icons.resolve(n)) for n in names if icons.resolve(n)}
+    names = page.evaluate("""() => [...new Set([...document.querySelectorAll('[data-pptx="icon"]')]
+        .map(e => (e.dataset.weight || '') + ':' + (e.dataset.icon || '')))]""")
+    markup = {}
+    for key in names:
+        weight, name = key.split(':', 1)
+        if not weight and icons.resolve(name):
+            markup[key] = icons.svg(icons.resolve(name))
+        elif weight in icons.WEIGHTS and icons.solid_resolve(name):
+            markup[key] = icons.solid_svg(name, weight)
     if markup:
         page.evaluate("""(m) => document.querySelectorAll('[data-pptx="icon"]').forEach(e => {
-            if (!e.querySelector('svg') && m[e.dataset.icon]) e.insertAdjacentHTML('beforeend', m[e.dataset.icon]); })""", markup)
+            const k = (e.dataset.weight || '') + ':' + (e.dataset.icon || '');
+            if (!e.querySelector('svg') && m[k]) e.insertAdjacentHTML('beforeend', m[k]); })""", markup)
 
 
 def _draw_qr(page):
@@ -603,8 +611,12 @@ def _icon(slide, entry):
     box = entry['box']
     size = min(box['w'], box['h'])
     x, y = box['x'] + (box['w'] - size) / 2, box['y'] + (box['h'] - size) / 2
-    shape = icons.add(slide, entry['icon'], Inches(x / 96), Inches(y / 96), Inches(size / 96),
-                      entry['color']['hex'].upper(), entry.get('stroke', 2), label=entry['name'])
+    if entry.get('weight'):  # Phosphor fill / duotone: filled freeforms
+        shape = icons.add_solid(slide, entry['icon'], entry['weight'], Inches(x / 96), Inches(y / 96), Inches(size / 96),
+                                entry['color']['hex'].upper(), entry['name'])
+    else:
+        shape = icons.add(slide, entry['icon'], Inches(x / 96), Inches(y / 96), Inches(size / 96),
+                          entry['color']['hex'].upper(), entry.get('stroke', 2), label=entry['name'])
     _describe(shape, entry.get('alt', ''))  # usually beside a label: decorative unless aria-label says otherwise
     return shape
 
@@ -768,7 +780,14 @@ def _chart_errors(result):
                 if e['brand'] not in brand_set():
                     near = brand_find(e['brand'], 3)
                     errors.append(f"S{n} {e['name']}: 로고 '{e['brand']}'이 없습니다." + (f" 비슷한 이름: {', '.join(near)}" if near else ''))
-            if e['kind'] == 'icon' and e['icon'] and not icons.resolve(e['icon']):
+            if e['kind'] == 'icon' and e.get('weight'):
+                if e['weight'] not in icons.WEIGHTS:
+                    errors.append(f"S{n} {e['name']}: data-weight는 fill 또는 duotone입니다(선 아이콘은 생략).")
+                elif e['icon'] and not icons.solid_resolve(e['icon']):
+                    near = icons.solid_suggest(e['icon'])
+                    errors.append(f"S{n} {e['name']}: {e['weight']} 아이콘 '{e['icon']}'이 없습니다(Phosphor)."
+                                  + (f" 비슷한 이름: {', '.join(near)}" if near else ''))
+            elif e['kind'] == 'icon' and e['icon'] and not icons.resolve(e['icon']):
                 near = icons.suggest(e['icon'])
                 errors.append(f"S{n} {e['name']}: 아이콘 '{e['icon']}'이 없습니다." + (f" 비슷한 이름: {', '.join(near)}" if near else ''))
             if e['kind'] != 'chart':
@@ -1158,6 +1177,24 @@ def run(args):
         from .html_diagrams import diagram
         extra=dict(x_label=args.x_label,y_label=args.y_label,quadrants=args.quadrants) if args.kind=='matrix' else {}
         return diagram(args.kind,args.items,args.left,args.top,args.width,args.height,args.accent,**extra)
+    if action=='icon':
+        from . import icons
+        from html import escape
+        out,missing=[],[]
+        for i,name in enumerate(args.names):
+            solid=args.weight!='line'
+            real=(icons.solid_resolve(name) or (icons.solid_search(name,1) or [None])[0]) if solid else \
+                 (icons.resolve(name) or (icons.search(name,1) or [None])[0])
+            if not real:
+                missing.append(name); continue
+            x,y=(args.left,args.top+i*(args.size+args.gap)) if args.down else (args.left+i*(args.size+args.gap),args.top)
+            svg=icons.solid_svg(real,args.weight) if solid else icons.svg(real)
+            weight=f' data-weight="{args.weight}"' if solid else ''
+            out.append(f'<i data-pptx="icon" data-icon="{real}"{weight} style="position:absolute;left:{x:.0f}px;top:{y:.0f}px;'
+                       f'width:{args.size:.0f}px;height:{args.size:.0f}px;display:block;color:{escape(args.color)}">{svg}</i>'
+                       +(f' <!-- {escape(name)} -> {real} -->' if real!=name else ''))
+        if missing: out.append(f'<!-- 아이콘을 찾지 못함: {", ".join(missing)} -->')
+        return '\n'.join(out)
     if action=='mark':
         from .sketch import mark
         return mark(args.kind,args.left,args.top,args.width,args.height,args.color,args.stroke,args.seed,args.to,args.double)

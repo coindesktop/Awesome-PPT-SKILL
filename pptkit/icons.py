@@ -425,3 +425,95 @@ def add_vector(shapes, d, left, top, width, height, view, label, fill=None, fill
         etree.SubElement(etree.SubElement(spPr, f'{A}ln'), f'{A}noFill')
     shape.name = label
     return shape
+
+
+# ---------- solid icons: Phosphor (MIT), fill and duotone ----------
+
+WEIGHTS = ('fill', 'duotone')
+_SOLID = None
+SOLID_ALIASES = {  # Lucide names reports already use -> the Phosphor name
+    'trending-up': 'trend-up', 'trending-down': 'trend-down', 'chart-column': 'chart-bar', 'badge-check': 'seal-check',
+    'circle-check': 'check-circle', 'circle-alert': 'warning-circle', 'triangle-alert': 'warning', 'mail': 'envelope',
+    'settings': 'gear', 'search': 'magnifying-glass', 'home': 'house', 'house': 'house', 'building-2': 'buildings',
+    'dollar-sign': 'currency-dollar', 'won': 'currency-krw', 'badge-korean-won': 'currency-krw', 'phone': 'phone',
+    'message-circle': 'chat-circle', 'calendar-days': 'calendar-dots', 'lightbulb': 'lightbulb', 'rocket': 'rocket-launch',
+    'target': 'target', 'shield-check': 'shield-check', 'clock': 'clock', 'map-pin': 'map-pin', 'zap': 'lightning',
+}
+
+
+KO_SOLID = {  # Korean words whose Lucide icons Phosphor lacks or names differently (searched first)
+    '원화': 'currency-krw', '원': 'currency-krw', '매출': 'chart-line-up trend-up currency-krw money',
+    '돈': 'money coins wallet', '비용': 'receipt wallet calculator', '브랜드': 'tag seal-check', '서비스': 'storefront handshake',
+    '재고': 'package archive', '계획': 'clipboard-text calendar-check', '절차': 'list-checks path', '로봇': 'robot',
+    '모바일': 'device-mobile', '공유': 'share-network', '저장': 'floppy-disk', '삭제': 'trash', '지도': 'map-trifold',
+    '여행': 'airplane-tilt suitcase-rolling', '건강': 'heartbeat', '장애': 'wheelchair', '식품': 'fork-knife',
+    '매장': 'storefront', '정부': 'bank', '규정': 'scales gavel', '정책': 'scales', '선거': 'check-square',
+    '투표': 'check-square', '시민': 'users-three', '민원': 'megaphone chats', '음악': 'music-notes', '진행': 'spinner',
+    '통합': 'puzzle-piece', '비교': 'arrows-left-right scales', '질문': 'question', '도움': 'lifebuoy question',
+    '키': 'key', '열쇠': 'key', '전략': 'strategy target', '목표': 'target flag', '성과': 'trophy medal',
+}
+
+
+def solid():
+    global _SOLID
+    if _SOLID is None:
+        import gzip
+        _SOLID = json.loads(gzip.decompress((HERE / 'phosphor' / 'phosphor.json.gz').read_bytes()))
+    return _SOLID
+
+
+def solid_resolve(name):
+    name = str(name).strip()
+    icons = solid()['icons']
+    if name in icons:
+        return name
+    alias = SOLID_ALIASES.get(name) or SOLID_ALIASES.get(resolve(name) or '')
+    return alias if alias in icons else None
+
+
+def solid_search(query, n=24):
+    """Phosphor names for a query in English or Korean: Korean words go through the Lucide list (KO), whose names
+    are mostly Phosphor names too, then names and tags are matched."""
+    words = [w for w in re.split(r'[\s,]+', str(query).lower()) if w]
+    icons, tags = solid()['icons'], solid()['tags']
+    scored = {}
+    for w in words:
+        terms = ([(w, 1.0)] + [(t, 1.0 - rank * 0.05) for rank, t in enumerate(KO_SOLID.get(w, '').split())]
+                 + [(t, 0.9 - rank * 0.05) for rank, t in enumerate(KO.get(w, '').split())])
+        for term, weight in terms:
+            exact = solid_resolve(term)
+            if exact and term != w:
+                scored[exact] = scored.get(exact, 0) + 100 * weight
+            for name in icons:
+                s = 60 if term == name else 30 if term in name.split('-') else 15 if term in name else \
+                    10 if term in tags.get(name, '').split() else 0
+                if s:
+                    scored[name] = scored.get(name, 0) + s * weight
+    return [k for k, _ in sorted(scored.items(), key=lambda kv: (-kv[1], len(kv[0]), kv[0]))][:n]
+
+
+def solid_suggest(name, n=3):
+    import difflib
+    return difflib.get_close_matches(str(name), list(solid()['icons']), n=n) or solid_search(name, n)
+
+
+def solid_svg(name, weight='fill'):
+    paths = solid()['icons'][solid_resolve(name)][weight]
+    body = ''.join(f'<path d="{d}"' + (f' opacity="{o:g}"' if o < 1 else '') + '/>' for d, o in paths)
+    return f'<svg viewBox="0 0 256 256" fill="currentColor" width="100%" height="100%" style="display:block">{body}</svg>'
+
+
+def add_solid(slide, name, weight, left, top, size, color, label):
+    """A Phosphor icon as filled freeforms: fill is one shape (all subpaths in one path, holes kept); duotone groups
+    the 20 % tint under the outline."""
+    real = solid_resolve(name)
+    paths = solid()['icons'][real][weight]
+    if weight == 'fill' or len(paths) == 1:
+        d = ' '.join(p[0] for p in paths)
+        shape = add_vector(slide.shapes, d, left, top, size, size, (0, 0, 256, 256), label, fill=color)
+        return shape
+    group = slide.shapes.add_group_shape()
+    for i, (d, opacity) in enumerate(paths):
+        add_vector(group.shapes, d, left, top, size, size, (0, 0, 256, 256), f'{label}-{i + 1}', fill=color, fill_alpha=opacity)
+    group.name = label
+    return group

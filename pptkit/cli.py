@@ -150,6 +150,7 @@ def main(argv=None):
     p = sub.add_parser("icons", help="find Lucide line icons (Korean or English): `pptkit icons 매출`")
     p.add_argument("query", nargs="*", help="words, e.g. 매출 / chart up / 보안")
     p.add_argument("-n", type=int, default=24, help="how many names to print")
+    p.add_argument("--weight", choices=["fill", "duotone"], help="search the solid set (Phosphor) instead")
 
     p = sub.add_parser("data", help="summarize csv/xlsx files (several at once)")
     p.add_argument("files", nargs="+")
@@ -252,6 +253,13 @@ def main(argv=None):
         hp.add_argument(k, type=float, default=v)
     hp.add_argument("--height", type=float, help="warn when the chart is taller than this")
     hp.add_argument("--accent", default="#1F3A68", help="colour of the top box")
+    hp = hs.add_parser("icon", help="아이콘 조각: 선(Lucide) 또는 --weight fill·duotone(Phosphor) -> SVG를 담은 <i data-pptx=icon>")
+    hp.add_argument("names", nargs="+", help="chart-bar users 매출 (Korean words pick the best match)")
+    for k, v in (("--left", 64), ("--top", 180), ("--size", 48), ("--gap", 24)):
+        hp.add_argument(k, type=float, default=v)
+    hp.add_argument("--weight", choices=["line", "fill", "duotone"], default="line")
+    hp.add_argument("--color", default="#1F3A68")
+    hp.add_argument("--down", action="store_true", help="stack vertically (default: side by side)")
     hp = hs.add_parser("mark", help="손그림 강조 표시: circle·underline·box·arrow·check·cross·highlight -> PPT 자유형 선")
     hp.add_argument("kind", choices=["circle", "underline", "box", "arrow", "check", "cross", "highlight"])
     for k, v in (("--left", 64), ("--top", 180), ("--width", 160), ("--height", 60)):
@@ -411,10 +419,11 @@ def main(argv=None):
     elif a.cmd == "icons":
         from . import icons
         if not a.query:
-            print(f"{len(icons.load())} Lucide icons. Search: pptkit icons 매출 | 보안 | chart up. "
-                  "HTML: <i data-pptx=\"icon\" data-icon=\"name\"></i>; deck.md: icon: name")
+            print(f"{len(icons.load())} Lucide line icons, {len(icons.solid()['icons'])} Phosphor solid icons (fill, duotone). "
+                  "Search: pptkit icons 매출 [--weight fill]. "
+                  "HTML: <i data-pptx=\"icon\" data-icon=\"name\" [data-weight=\"fill|duotone\"]></i>; deck.md: icon: name")
         else:
-            names = icons.search(" ".join(a.query), a.n)
+            names = (icons.solid_search if a.weight else icons.search)(" ".join(a.query), a.n)
             print(" ".join(names) if names else "없음: 다른 말로 찾아보세요(영어 단어도 됩니다)")
     elif a.cmd == "data":
         print("\n\n".join(data.summary(f) for f in a.files))
