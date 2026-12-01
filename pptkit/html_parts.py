@@ -249,3 +249,91 @@ def emoji(words, deck=None, left=0, top=0, size=64, gap=16, across=False):
     if missing:
         out.append(f'<!-- 이모지를 찾지 못함: {", ".join(missing)} (pptkit html emoji 단어 로 후보 확인) -->')
     return '\n'.join(out)
+
+
+# ---------- people (Open Peeps by Pablo Stanley, CC0) ----------
+
+_PEEPS = None
+HEADS = ['bangs', 'bangs2', 'bun', 'bun2', 'long', 'longBangs', 'medium1', 'medium2', 'medium3', 'mediumBangs',
+         'mediumBangs2', 'mediumBangs3', 'mediumStraight', 'short1', 'short2', 'short3', 'short4', 'short5', 'pomp',
+         'flatTop', 'noHair1', 'grayShort', 'grayMedium', 'grayBun']  # office-everyday hairstyles for the default pick
+FACES = {'웃음': 'smile', '활짝': 'smileBig', '차분': 'calm', '설명': 'explaining', '고민': 'concerned', '걱정': 'concerned',
+         '피곤': 'tired', '진지': 'serious', '놀람': 'awe', '단호': 'driven', '만족': 'cute', '당황': 'hectic', '의심': 'suspicious'}
+SKINS = ['FFDBB4', 'EDB98A', 'D08B5B', 'AE5D29', '694D3D']
+HAIRS = ['1E1E1E', '2C1B18', '4A312C', '724133', 'A55728', 'B58143', 'D6B370', 'E8E1E1']
+CLOTHES = ['1F3A68', '164F46', 'E64D2D', '5B4B8A', '2F6F9F', '8A5A00', '3C4F5C', 'C0485F']
+
+
+def peeps():
+    global _PEEPS
+    if _PEEPS is None:
+        import gzip
+        import json
+        _PEEPS = json.loads(gzip.decompress((Path(__file__).parent / 'people' / 'open-peeps.json.gz').read_bytes()))
+    return _PEEPS
+
+
+def person_svg(name, face='smile', head=None, skin=None, hair=None, clothing=None, glasses=None, beard=None):
+    """An Open Peeps bust for `name`: the same name always draws the same person; any part can be fixed."""
+    import hashlib
+    p = peeps()
+    h = hashlib.sha256(str(name).encode('utf-8')).digest()
+    pick = lambda options, k: options[h[k] % len(options)]
+    head = head or pick(HEADS, 0)
+    face = FACES.get(face, face)
+    skin = (SKINS[int(skin) - 1] if str(skin).isdigit() and 1 <= int(skin) <= 5 else str(skin).lstrip('#')) if skin else pick(SKINS[:2], 1)
+    hair = str(hair).lstrip('#') if hair else ('9AA0A6' if head.startswith('gray') else pick(HAIRS[:3], 2))
+    clothing = str(clothing).lstrip('#') if clothing else pick(CLOTHES, 3)
+    if glasses is None:
+        glasses = pick(['glasses', 'glasses2', 'glasses3', 'glasses4', 'glasses5'], 4) if h[5] % 10 < 3 else ''
+    if beard is None:
+        beard = pick(['moustache1', 'moustache2', 'goatee1', 'chin'], 6) if h[7] % 10 == 0 else ''
+    for group, part in (('head', head), ('face', face), ('facialHair', beard), ('accessories', glasses)):
+        if part and part not in p['parts'][group]:
+            raise ValueError(f"{group} '{part}'이 없습니다. 있는 것: {', '.join(p['parts'][group])}")
+    body = p['template']
+    body = body.replace('{{head}}', p['parts']['head'][head]).replace('{{face}}', p['parts']['face'][face])
+    body = body.replace('{{facialHair}}', p['parts']['facialHair'].get(beard, '') if beard else '')
+    body = body.replace('{{accessories}}', p['parts']['accessories'].get(glasses, '') if glasses else '').replace('{{mask}}', '')
+    for placeholder, colour in (('010203', skin), ('040506', clothing), ('070809', hair)):
+        body = body.replace(f'#{placeholder}', f'#{colour}')
+    return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{p["viewBox"]}" fill="none">{body}</svg>'
+
+
+def _render_svgs(jobs, px):
+    """[(svg markup, target png)] in one browser session, transparent background."""
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        page = browser.new_page(viewport={'width': px, 'height': px})
+        for svg, target in jobs:
+            page.set_content('<body style="margin:0;background:transparent">'
+                             + svg.replace('<svg ', f'<svg width="{px}" height="{px}" ', 1) + '</body>')
+            page.screenshot(path=str(target), omit_background=True)
+        browser.close()
+
+
+def people(names, deck, left=0, top=0, size=160, gap=24, across=False, circle=False, face='smile', **fixed):
+    """Render one Open Peeps person per name next to the deck and print img tags (on a tinted circle with --circle)."""
+    import hashlib
+    deck = Path(deck)
+    assets = deck.with_name(deck.stem + '.assets')
+    folder = (assets if assets.is_dir() else deck.parent) / 'people'
+    folder.mkdir(parents=True, exist_ok=True)
+    jobs, out = [], []
+    for i, name in enumerate(names):
+        svg = person_svg(name, face, **fixed)
+        target = folder / f"{hashlib.sha1(svg.encode('utf-8')).hexdigest()[:12]}.png"
+        if not target.exists():
+            jobs.append((svg, target))
+        x, y = (left + i * (size + gap), top) if across else (left, top + i * (size + gap))
+        rel = target.relative_to(deck.parent).as_posix()
+        if circle:
+            out.append(f'<div data-pptx="shape" style="position:absolute;left:{x:.0f}px;top:{y:.0f}px;width:{size:.0f}px;'
+                       f'height:{size:.0f}px;background:#E9EEF4;border-radius:50%"></div>')
+        style = 'border-radius:50%' if circle else 'border-radius:0'
+        out.append(f'<img data-pptx="image" src="{escape(rel)}" alt="{escape(str(name))} 일러스트" style="position:absolute;'
+                   f'left:{x:.0f}px;top:{y:.0f}px;width:{size:.0f}px;height:{size:.0f}px;object-fit:contain;{style}">')
+    if jobs:
+        _render_svgs(jobs, int(size * 3))
+    return '\n'.join(out)

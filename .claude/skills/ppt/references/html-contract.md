@@ -143,6 +143,17 @@ Fluent Emoji Flat(Microsoft, MIT) 1,586개를 SVG로 묶어 두었다. 한국어
 렌더해 `deck.assets/emoji/`(없으면 덱 옆 `emoji/`)에 두고 `img` 조각을 출력한다. 대체 텍스트는 한국어 이름이다.
 교육·행사·사내 안내처럼 친근한 장표에 쓰고, 임원 보고·제안서에는 선 아이콘(`data-pptx="icon"`)을 쓴다.
 
+## 사람 일러스트
+
+```bash
+pptkit html person 김민준 이서연 박도윤 --deck deck.html --left 64 --top 160 --size 180 --across [--circle] [--face 고민]
+```
+
+Open Peeps(Pablo Stanley, CC0) 상반신을 이름으로 만든다. 같은 이름은 항상 같은 사람이라 페르소나·담당자를 여러 장에서 일관되게 쓴다.
+표정은 웃음(기본)·활짝·차분·설명·고민·피곤·진지·놀람·단호·만족·당황·의심. `--head`(short2·bun·long·grayShort 등),
+`--skin 1-5`, `--hair`, `--clothing "#164F46"`(덱 강조색), `--glasses none|glasses..glasses5`로 고정할 수 있다.
+`--circle`은 옅은 원 위에 원형으로 자른다. 실제 인물 사진이 아니라는 점을 장표에서 오해하지 않게 쓴다(가상 페르소나 등).
+
 ## 국기
 
 ```bash

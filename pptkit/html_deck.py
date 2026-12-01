@@ -915,6 +915,11 @@ def run(args):
     if action=='device':
         from .html_parts import frame
         return frame(args.kind,args.left,args.top,args.size,args.screen,args.alt,args.url,args.height)
+    if action=='person':
+        from .html_parts import people
+        fixed={k:getattr(args,k) for k in ('head','skin','hair','clothing') if getattr(args,k)}
+        if args.glasses: fixed['glasses']='' if args.glasses=='none' else args.glasses
+        return people(args.names,args.deck,args.left,args.top,args.size,args.gap,args.across,args.circle,args.face,**fixed)
     if action=='emoji':
         from .html_parts import emoji
         return emoji(args.words,args.deck,args.left,args.top,args.size,args.gap,args.across)

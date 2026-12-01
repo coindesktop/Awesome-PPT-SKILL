@@ -596,3 +596,15 @@ def test_emoji_search_and_render(tmp_path):
     from PIL import Image
     with Image.open(tmp_path/'emoji'/'party-popper.png') as im:
         assert im.size==(120,120) and im.mode=='RGBA' and im.getpixel((0,0))[3]==0  # 3x, transparent corners
+
+
+def test_people_are_stable_per_name_and_render(tmp_path):
+    from pptkit.html_parts import person_svg, people
+    a,b=person_svg('김민준'),person_svg('김민준')
+    assert a==b and a!=person_svg('이서연') and '#010203' not in a and person_svg('김민준','고민')!=a
+    assert '#164F46' in person_svg('김민준',clothing='#164F46') and '#694D3D' in person_svg('김민준',skin='5')
+    with pytest.raises(ValueError,match="head 'helmet'"):
+        person_svg('x',head='helmet')
+    deck=tmp_path/'d.html'; deck.write_text('',encoding='utf-8')
+    tags=people(['김민준','이서연'],deck,size=60,across=True,circle=True)
+    assert len(list((tmp_path/'people').glob('*.png')))==2 and tags.count('border-radius:50%')==4 and 'alt="이서연 일러스트"' in tags
