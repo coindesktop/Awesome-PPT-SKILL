@@ -333,3 +333,40 @@ def add(slide, name, left, top, size, color, weight=2.0, label=None):
     etree.SubElement(ln, f'{A}round')
     shape.name = label or f'icon:{real}'
     return shape
+
+
+def add_path(slide, d, left, top, size, color, label, box=24):
+    """A filled SVG path (one brand logo) as one custom-geometry shape. Every subpath goes into the same
+    <a:path>, so the holes in letters and rings stay holes."""
+    from pptx.enum.shapes import MSO_SHAPE
+    shape = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, int(left), int(top), int(size), int(size))
+    sp = shape._element
+    style = sp.find(f'{P}style')
+    if style is not None:
+        sp.remove(style)
+    spPr = sp.spPr
+    geom = spPr.find(f'{A}prstGeom')
+    cust = etree.Element(f'{A}custGeom')
+    for tag in ('avLst', 'gdLst', 'ahLst', 'cxnLst'):
+        etree.SubElement(cust, f'{A}{tag}')
+    etree.SubElement(cust, f'{A}rect', l='l', t='t', r='r', b='b')
+    path = etree.SubElement(etree.SubElement(cust, f'{A}pathLst'), f'{A}path', w=str(box * SCALE), h=str(box * SCALE))
+    for op in _path(d):
+        if op[0] == 'M':
+            _pt(etree.SubElement(path, f'{A}moveTo'), op[1], op[2])
+        elif op[0] == 'L':
+            _pt(etree.SubElement(path, f'{A}lnTo'), op[1], op[2])
+        elif op[0] == 'C':
+            bez = etree.SubElement(path, f'{A}cubicBezTo')
+            for k in (1, 3, 5):
+                _pt(bez, op[k], op[k + 1])
+        else:
+            etree.SubElement(path, f'{A}close')
+    geom.addprevious(cust)
+    spPr.remove(geom)
+    for old in spPr.findall(f'{A}solidFill') + spPr.findall(f'{A}noFill') + spPr.findall(f'{A}ln'):
+        spPr.remove(old)
+    etree.SubElement(etree.SubElement(spPr, f'{A}solidFill'), f'{A}srgbClr', val=color)
+    etree.SubElement(etree.SubElement(spPr, f'{A}ln'), f'{A}noFill')
+    shape.name = label
+    return shape

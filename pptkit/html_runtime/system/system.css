@@ -6,7 +6,8 @@ body{background:#D3D6D1;font-family:var(--font);color:var(--ink)}
 .slide{width:1280px;height:720px;position:relative;margin:0 auto 24px;overflow:hidden;background:var(--surface);color:var(--ink)}
 p,h1,h2,h3{margin:0;font-weight:var(--weight-regular)}
 [data-pptx=text]{position:absolute;line-height:var(--body-leading);letter-spacing:var(--body-tracking);font-size:var(--body-size)}
-[data-pptx=shape],[data-pptx=image],[data-pptx=chart],[data-pptx=icon],[data-pptx=map],table[data-pptx]{position:absolute}
+[data-pptx=shape],[data-pptx=image],[data-pptx=chart],[data-pptx=icon],[data-pptx=map],[data-pptx=brand],table[data-pptx]{position:absolute}
+[data-pptx=brand]{display:block}
 [data-pptx=icon]{display:block}
 [data-pptx=image]{object-fit:cover}
 [data-notes]{display:none}

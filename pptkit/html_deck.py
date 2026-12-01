@@ -471,6 +471,19 @@ def _icon(slide, entry):
     return shape
 
 
+def _brand(slide, entry):
+    from . import icons
+    from .html_parts import brand_set
+    b = brand_set()[entry['brand']]
+    box = entry['box']
+    size = min(box['w'], box['h'])
+    shape = icons.add_path(slide, b['d'], Inches((box['x'] + (box['w'] - size) / 2) / 96),
+                           Inches((box['y'] + (box['h'] - size) / 2) / 96), Inches(size / 96),
+                           (entry.get('color') or b['hex']).upper(), f"logo:{entry['brand']}")
+    _describe(shape, entry.get('alt') or f"{b['title']} 로고")  # a logo says who: it keeps its alt text
+    return shape
+
+
 def _map(slide, entry):
     from . import maps
     return maps.draw(slide, entry)
@@ -571,6 +584,11 @@ def _chart_errors(result):
     errors = []
     for n, slide in enumerate(result['slides'], 1):
         for e in slide['entries']:
+            if e['kind'] == 'brand' and e['brand']:
+                from .html_parts import brand_find, brand_set
+                if e['brand'] not in brand_set():
+                    near = brand_find(e['brand'], 3)
+                    errors.append(f"S{n} {e['name']}: 로고 '{e['brand']}'이 없습니다." + (f" 비슷한 이름: {', '.join(near)}" if near else ''))
             if e['kind'] == 'icon' and e['icon'] and not icons.resolve(e['icon']):
                 near = icons.suggest(e['icon'])
                 errors.append(f"S{n} {e['name']}: 아이콘 '{e['icon']}'이 없습니다." + (f" 비슷한 이름: {', '.join(near)}" if near else ''))
@@ -755,7 +773,8 @@ def _assemble(data, output, template=None):
             slide = prs.slides.add_slide(prs.slide_layouts[6])
             _fill(slide.background.fill,record['background'])
         for entry in record['entries']:
-            {'text':_text,'shape':_shape,'image':_image,'table':_table,'chart':_chart,'icon':_icon,'map':_map}[entry['kind']](slide,entry)
+            {'text':_text,'shape':_shape,'image':_image,'table':_table,'chart':_chart,'icon':_icon,'map':_map,
+             'brand':_brand}[entry['kind']](slide,entry)
             if entry['kind']=='text': expected_texts.append(''.join(r['text'] for r in entry['runs']))
         slide.notes_slide.notes_text_frame.text = record['notes']
     output=Path(output).resolve()
@@ -771,7 +790,7 @@ def _assemble(data, output, template=None):
         if needed-texts:
             raise RuntimeError('저장된 PPT에서 일부 편집형 텍스트를 찾지 못했습니다.')
         counts=Counter(e['kind'] for sl in data['slides'] for e in sl['entries'])
-        report={'slides':len(saved.slides),'native_text':counts['text'],'native_shapes':counts['shape']+counts['icon'],
+        report={'slides':len(saved.slides),'native_text':counts['text'],'native_shapes':counts['shape']+counts['icon']+counts['brand'],
                 'native_tables':counts['table'],'native_charts':counts['chart'],'images':counts['image'],
                 **({'native_maps':counts['map']} if counts['map'] else {}),
                 'text_preservation':'passed','visual_review':'pending'}
@@ -915,6 +934,12 @@ def run(args):
     if action=='device':
         from .html_parts import frame
         return frame(args.kind,args.left,args.top,args.size,args.screen,args.alt,args.url,args.height)
+    if action=='brand':
+        from .html_parts import brand_find, brand_set, brands
+        if args.find:
+            return '\n'.join(f"{w}: " + (' · '.join(f"{s} ({brand_set()[s]['title']} #{brand_set()[s]['hex']})" for s in brand_find(w)) or '없음')
+                             for w in args.names)
+        return brands(args.names,args.left,args.top,args.size,args.gap,not args.down,args.mono)
     if action=='person':
         from .html_parts import people
         fixed={k:getattr(args,k) for k in ('head','skin','hair','clothing') if getattr(args,k)}

@@ -143,6 +143,18 @@ Fluent Emoji Flat(Microsoft, MIT) 1,586개를 SVG로 묶어 두었다. 한국어
 렌더해 `deck.assets/emoji/`(없으면 덱 옆 `emoji/`)에 두고 `img` 조각을 출력한다. 대체 텍스트는 한국어 이름이다.
 교육·행사·사내 안내처럼 친근한 장표에 쓰고, 임원 보고·제안서에는 선 아이콘(`data-pptx="icon"`)을 쓴다.
 
+## 브랜드 로고
+
+```bash
+pptkit html brand --find 카카오톡 "google cloud"                       # 후보 보기
+pptkit html brand 카카오톡 네이버 노션 --left 100 --top 200 --size 72 --gap 110 [--down] [--mono "#1B2430"]
+```
+
+Simple Icons 3,476개(모음은 CC0, 일부 아이콘은 자체 라이선스)를 묶어 두었다. 출력은 `<i data-pptx="brand">` 안에 SVG가 든 조각이라
+스크립트 없이 미리보기가 되고, PPT에서는 브랜드 색으로 채운 벡터 도형 하나가 된다. `--mono`는 모든 로고를 한 색으로(어두운 띠 위면 #FFFFFF).
+로고는 각 회사의 상표다. 연동·도입·기술 스택처럼 사실을 밝히는 데만 쓰고, 고객사 로고는 동의를 받은 경우만 쓴다.
+Slack·Microsoft·AWS처럼 회사 요청으로 빠진 로고는 없다고 알려 준다. 겹치는 경로를 쓰는 일부 로고는 PowerPoint에서 겹친 부분이 비어 보일 수 있다.
+
 ## 사람 일러스트
 
 ```bash

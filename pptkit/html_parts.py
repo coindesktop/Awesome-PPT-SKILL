@@ -3,6 +3,7 @@
 Each frame is printed as plain contract HTML (shapes, a rounded screenshot, a text box), so it previews in the
 browser and becomes editable PowerPoint shapes with the screenshot as a picture - no image of a device.
 """
+import re
 from html import escape
 from pathlib import Path
 
@@ -336,4 +337,64 @@ def people(names, deck, left=0, top=0, size=160, gap=24, across=False, circle=Fa
                    f'left:{x:.0f}px;top:{y:.0f}px;width:{size:.0f}px;height:{size:.0f}px;object-fit:contain;{style}">')
     if jobs:
         _render_svgs(jobs, int(size * 3))
+    return '\n'.join(out)
+
+
+# ---------- brand logos (Simple Icons; trademarks of their owners) ----------
+
+_BRANDS = None
+
+
+def brand_set():
+    global _BRANDS
+    if _BRANDS is None:
+        import gzip
+        import json
+        _BRANDS = json.loads(gzip.decompress((Path(__file__).parent / 'brands' / 'simple-icons.json.gz').read_bytes()))['brands']
+    return _BRANDS
+
+
+def brand_find(query, n=8):
+    """Brand slugs for a name as people write it (카카오톡, Notion, google cloud, kakaotalk)."""
+    q = str(query).strip()
+    key = lambda s: re.sub(r'[^0-9a-z가-힣]', '', s.lower())
+    k = key(q)
+    scored = {}
+    for slug, b in brand_set().items():
+        names = [slug, b['title']] + b['aliases']
+        keys = [key(x) for x in names]
+        s = 100 if k in keys else 60 if any(x.startswith(k) for x in keys) else 30 if len(k) > 2 and any(k in x for x in keys) else 0
+        if s:
+            scored[slug] = s
+    return sorted(scored, key=lambda s: (-scored[s], len(s)))[:n]
+
+
+def brand_svg(slug, color=None):
+    b = brand_set()[slug]
+    return (f'<svg viewBox="0 0 24 24" width="100%" height="100%" style="display:block"><path fill="#{(color or b["hex"]).lstrip("#")}" '
+            f'd="{b["d"]}"/></svg>')
+
+
+def brands(names, left=0, top=0, size=48, gap=24, across=True, mono=None):
+    """img-free logo snippets: <i data-pptx="brand"> with the SVG inside, so the deck previews with no script."""
+    out, missing, notes = [], [], []
+    for i, name in enumerate(names):
+        found = brand_find(name, 1)
+        if not found:
+            missing.append(name)
+            continue
+        slug = found[0]
+        b = brand_set()[slug]
+        colour = (mono or b['hex']).lstrip('#')
+        x, y = (left + i * (size + gap), top) if across else (left, top + i * (size + gap))
+        out.append(f'<i data-pptx="brand" data-brand="{slug}" data-color="#{colour}" title="{escape(b["title"])}" '
+                   f'style="position:absolute;left:{x:.0f}px;top:{y:.0f}px;width:{size:.0f}px;height:{size:.0f}px;display:block">'
+                   f'{brand_svg(slug, colour)}</i>')
+        if b['license'] not in ('', 'CC0-1.0'):
+            notes.append(f"{b['title']}: {b['license']}")
+    out.append('<!-- 로고는 각 회사의 상표입니다. 연동·도입 사실 표시처럼 사실을 밝히는 데만 쓰고 브랜드 가이드를 따르세요. -->')
+    if notes:
+        out.append(f'<!-- 그림 라이선스 확인: {"; ".join(notes)} -->')
+    if missing:
+        out.append(f'<!-- 로고를 찾지 못함: {", ".join(missing)} (Simple Icons에 없거나 회사 요청으로 빠진 로고) -->')
     return '\n'.join(out)

@@ -111,6 +111,7 @@ PPT에서 색을 바꿀 수 있는 벡터 도형이 된다. 장식으로 모든 
 견본 화면(`ui-dashboard.png`, `ui-mobile.png`)은 가상 서비스이므로 실제 화면으로 바꾼다.
 시도·권역·나라별 수치는 막대 대신 지도가 나을 때 `pivot --rows 지역 ... --emit map`으로 지도(`data-pptx="map"`)를 쓴다.
 행이 시도면 대한민국 시도 지도, 나라면 세계 지도가 된다(수출국·해외 법인 등).
+연동 서비스·기술 스택 로고는 `pptkit html brand 카카오톡 노션`으로 넣는다(사실 표시에만, 고객사 로고는 동의가 있을 때만).
 가상 페르소나·담당자 얼굴은 `pptkit html person 이름 --deck deck.html`로 넣는다(같은 이름은 같은 얼굴, 실제 인물 사진 대용 금지).
 교육·행사·사내 안내처럼 친근한 장표의 컬러 이모지는 `pptkit html emoji 축하 --deck deck.html`로 넣는다(보고서에는 선 아이콘).
 나라 이름 옆 국기는 `pptkit html flag 미국 중국 --deck deck.html --left .. --top ..`이 복사·출력한다. 국기를 장식으로 늘어놓지 않는다.

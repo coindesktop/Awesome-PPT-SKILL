@@ -59,7 +59,7 @@
     }
     for (const el of [slide, ...slide.querySelectorAll('*')]) {
       if (el.closest('script,style,[data-notes]')) continue;
-      if (el.parentElement?.closest('[data-pptx="chart"],[data-pptx="table"],[data-pptx="icon"],[data-pptx="map"]')) continue;
+      if (el.parentElement?.closest('[data-pptx="chart"],[data-pptx="table"],[data-pptx="icon"],[data-pptx="map"],[data-pptx="brand"]')) continue;
       const s = getComputedStyle(el), rect = el.getBoundingClientRect();
       if (!rect.width || !rect.height || s.display === 'none' || s.visibility === 'hidden') continue;
       const label = `${prefix} ${el.id || el.tagName.toLowerCase()}`;
@@ -77,7 +77,7 @@
           errors.push(`${label}: ${pseudo} 대신 실제 HTML 요소를 사용하세요.`);
       }
       const owner = el.dataset.pptx;
-      const insideData = el.closest('[data-pptx="chart"],[data-pptx="table"],[data-pptx="icon"],[data-pptx="map"]');
+      const insideData = el.closest('[data-pptx="chart"],[data-pptx="table"],[data-pptx="icon"],[data-pptx="map"],[data-pptx="brand"]');
       const painted = cssColor(s.backgroundColor).alpha > 0 ||
         ['Top','Right','Bottom','Left'].some(side => parseFloat(s[`border${side}Width`]) > 0);
       if (el !== slide && painted && !insideData && owner !== 'shape')
@@ -190,6 +190,10 @@
         if (!el.dataset.icon) errors.push(`${label}: data-icon="아이콘 이름"이 필요합니다(pptkit icons 검색어).`);
         entries.push({kind,name,box,icon:el.dataset.icon||'',color:cssColor(s.color),
           stroke:parseFloat(el.dataset.stroke || '2'), alt:el.getAttribute('aria-label') || el.getAttribute('title') || ''});
+      } else if (kind === 'brand') {
+        if (!el.dataset.brand) errors.push(`${label}: data-brand="로고 이름"이 필요합니다(pptkit html brand 이름).`);
+        entries.push({kind,name,box,brand:el.dataset.brand||'',color:(el.dataset.color||'').replace('#',''),
+          alt:el.getAttribute('aria-label') || el.getAttribute('title') || ''});
       } else if (kind === 'map') {
         let spec = null;
         try { spec = JSON.parse(document.getElementById(el.dataset.source).textContent); }

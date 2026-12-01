@@ -608,3 +608,22 @@ def test_people_are_stable_per_name_and_render(tmp_path):
     deck=tmp_path/'d.html'; deck.write_text('',encoding='utf-8')
     tags=people(['김민준','이서연'],deck,size=60,across=True,circle=True)
     assert len(list((tmp_path/'people').glob('*.png')))==2 and tags.count('border-radius:50%')==4 and 'alt="이서연 일러스트"' in tags
+
+
+def test_brand_logos_become_filled_vector_shapes(tmp_path):
+    from pptkit.html_parts import brand_find, brands
+    assert brand_find('카카오톡')[0]=='kakaotalk' and brand_find('Notion')[0]=='notion' and brand_find('google cloud')[0]=='googlecloud'
+    assert brand_find('슬랙')==[]
+    snippet=brands(['카카오톡','python','없는회사'],left=40,top=40,size=48)
+    assert '상표' in snippet and '로고를 찾지 못함: 없는회사' in snippet and 'data-color="#FFCD00"' in snippet
+    data=html_deck._measure(html(tmp_path,snippet))
+    found=[e for e in data['slides'][0]['entries'] if e['kind']=='brand']
+    assert [e['brand'] for e in found]==['kakaotalk','python'] and not html_deck.contrast_notes(data)  # logos keep their colours
+    out=tmp_path/'b.pptx'
+    report=html_deck._assemble(data,out)
+    assert report['native_shapes']==2 and report['images']==0
+    logo=Presentation(out).slides[0].shapes[0]
+    xml=etree_str(logo._element)
+    assert 'custGeom' in xml and 'FFCD00' in xml and xml.count('<a:path ')==1  # one path keeps the holes in TALK
+    assert logo._element.xpath('./*[1]/p:cNvPr')[0].get('descr')=='KakaoTalk'
+    assert 'data-color="#1B2430"' in brands(['notion'],mono='#1B2430')
