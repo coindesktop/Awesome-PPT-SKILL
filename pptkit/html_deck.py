@@ -415,6 +415,16 @@ def _image(slide, entry):
     picture=slide.shapes.add_picture(image,*_geometry(box))
     picture.name = entry['name']
     picture._element.nvPicPr.cNvPr.attrib.pop('descr', None)  # python-pptx puts the file name there
+    if entry.get('radius'):  # crop to the CSS shape: a rounded rectangle, or an ellipse for border-radius:50%
+        geom = picture._element.spPr.find('{http://schemas.openxmlformats.org/drawingml/2006/main}prstGeom')
+        if entry.get('round'):
+            geom.set('prst', 'ellipse')
+        else:
+            geom.set('prst', 'roundRect')
+            gd = OxmlElement('a:gd')
+            gd.set('name', 'adj')
+            gd.set('fmla', f"val {min(50000, round(entry['radius'] / min(box['w'], box['h']) * 100000))}")
+            geom.find('{http://schemas.openxmlformats.org/drawingml/2006/main}avLst').append(gd)
     if entry.get('alt') is not None:
         _describe(picture, entry['alt'].strip())
     if entry['fit']=='cover':
@@ -878,6 +888,9 @@ def run(args):
         return (f'Studio {design} 시작 파일 → {out}\n토큰·서체·에셋 → {assets}\n'
                 f'편집형 안내지·검토지·조건표 예제 → {assets / "components" / "working-artifacts.html"}\n'
                 '견본의 문구·이미지·가상 데이터를 실제 자료에 맞게 바꾸세요. PPT PC에는 Pretendard 설치가 필요합니다.')
+    if action=='device':
+        from .html_parts import frame
+        return frame(args.kind,args.left,args.top,args.size,args.screen,args.alt,args.url,args.height)
     if action=='refresh':
         from .html_bind import refresh
         swaps=[tuple(x.split('=',1)) for x in args.data]

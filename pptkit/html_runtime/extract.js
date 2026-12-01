@@ -143,10 +143,16 @@
       } else if (kind === 'image') {
         if (el.tagName !== 'IMG' || !el.complete || !el.naturalWidth) errors.push(`${label}: 로컬 이미지 로딩에 실패했습니다.`);
         if (!['fill','contain','cover'].includes(s.objectFit)) errors.push(`${label}: object-fit은 fill, contain 또는 cover를 사용하세요.`);
-        if (s.objectPosition !== '50% 50%' || parseFloat(s.borderRadius))
-          errors.push(`${label}: 이미지 위치 조정·둥근 크롭은 원본 이미지에 반영하세요.`);
+        if (s.objectPosition !== '50% 50%')
+          errors.push(`${label}: 이미지 위치 조정은 원본 이미지에 반영하세요.`);
+        // one radius for all four corners becomes a picture cropped to a rounded rectangle (or a circle)
+        const corners = ['TopLeft','TopRight','BottomRight','BottomLeft'].map(c => s[`border${c}Radius`]);
+        if (new Set(corners).size !== 1 || corners[0].includes(' '))
+          errors.push(`${label}: 이미지 모서리는 네 곳 모두 같은 반경만 지원합니다.`);
+        const rr = parseFloat(corners[0]) || 0;
+        const radius = corners[0].includes('%') ? Math.min(box.w, box.h) * rr / 100 : rr;
         entries.push({kind,name,box,src:el.currentSrc,fit:s.objectFit,natural:[el.naturalWidth,el.naturalHeight],
-          alt:el.getAttribute('alt')});
+          alt:el.getAttribute('alt'), radius, round:corners[0].includes('%') && rr >= 50});
       } else if (kind === 'table') {
         if (el.tagName !== 'TABLE') errors.push(`${label}: table 태그를 사용하세요.`);
         // colspan/rowspan: place every cell on the grid it occupies, then merge natively.

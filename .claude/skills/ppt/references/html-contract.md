@@ -24,7 +24,7 @@
 |---|---|---|
 | `data-pptx="text"` | text box. 서체·크기·굵기·색·정렬·줄간격·자간·padding | 내부는 span/b/strong/i/em/u/br만. 블록 단락은 별도 요소 |
 | `data-pptx="shape"` | 단색 면, 실선 테두리, 같은 반경의 둥근 사각형, 원·타원, 바깥 그림자 하나 | 색면·테두리·`box-shadow`는 이 요소에. 자식 글자는 별도 text |
-| `data-pptx="image"` | 로컬 img 또는 base64 이미지, object-fit:contain/cover/fill | 중앙 크롭을 native crop으로 반영. 다른 object-position은 미지원. 이미지 속 글자는 편집 불가. `alt`는 대체 텍스트, `alt=""`는 장식 표시 |
+| `data-pptx="image"` | 로컬 img 또는 base64 이미지, object-fit:contain/cover/fill | 중앙 크롭을 native crop으로 반영. 다른 object-position은 미지원. 네 모서리가 같은 `border-radius`는 그림을 둥근 사각형으로, `50%`는 원으로 자른다(그림은 그대로). 이미지 속 글자는 편집 불가. `alt`는 대체 텍스트, `alt=""`는 장식 표시 |
 | `data-pptx="table"` | table → native table | `colspan`·`rowspan` 병합 셀 지원. 글자·색·폭·높이·padding·정렬·세로 정렬·테두리 반영 |
 | `data-pptx="icon"` | `<i data-pptx="icon" data-icon="users">` → 곡선이 살아 있는 벡터 도형 하나(Lucide 2,151개) | 크기는 width/height(정사각형으로 가운데 맞춤), 색은 CSS `color`, 선 굵기는 `data-stroke`(기본 2). `pptkit icons 매출`처럼 찾는다. 글 옆 아이콘은 장식으로 표시되고, 혼자 뜻을 전하면 `aria-label`을 쓴다 |
 | `data-pptx="map"` | 대한민국 17개 시도 단계구분도 → 시도별 편집형 도형·이름·범례를 묶은 그룹 | data-source로 JSON 지정: `{"map":"korea-sido","values":{"서울":120,"영남권":40},"unit":"억 원","source":"…"}`. 이름은 서울·서울특별시·서울시·KR-11 모두 됨. 권역 이름(수도권·충청권·호남권·영남권·동남권·대경권·비수도권)은 소속 시도를 같은 값으로 칠함(시도 값이 우선). 선택 키: `colors`[연한, 진한], `steps`(기본 5, 0이면 연속), `scale`(quantile 기본·equal), `labels`(both·name·value·none), `labelSize`, `legend:false`. 작은 시도 이름은 지시선과 함께 밖으로 나간다. 울릉도·독도는 오른쪽 위 상자, 서해5도 등 먼 섬은 생략 |
@@ -88,6 +88,18 @@ shape 이외 요소의 box-shadow, inset·spread·여러 겹 그림자,
 
 로컬 CSS·폰트를 사용한다. 원격 HTTP 리소스는 브라우저에서 차단하므로 필요한 파일을 먼저 저장한다.
 사용자가 제공한 HTML은 스크립트를 확인하고 신뢰할 수 있는 로컬 자료로 정리한다.
+
+## 기기 목업
+
+```bash
+pptkit html device laptop  --left 520 --top 120 --size 560 --screen shots/web.png --alt "운영 대시보드"
+pptkit html device phone   --left 1010 --top 230 --size 400 --screen shots/app.png      # size = 높이
+pptkit html device browser --left 64 --top 190 --size 700 --screen shots/web.png --url app.example.com
+```
+
+출력된 조각(본체·화면·카메라 같은 도형과 스크린숏 그림, 주소 글)을 그대로 붙인다. PPT에서도 기기는 편집형 도형이고
+화면만 그림이다. 브라우저 창 높이는 스크린숏 비율을 따른다. 견본: `deck.assets/components/devices.html`
+(`assets/ui-dashboard.png`, `ui-mobile.png`은 견본용 가상 서비스 화면이므로 실제 화면으로 바꾼다).
 
 ## 자료 바인딩
 

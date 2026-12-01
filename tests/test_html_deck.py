@@ -507,3 +507,24 @@ def test_korea_map_from_pivot_values_and_groups(tmp_path):
              '<script type="application/json" id="m">{"map":"korea-sido","values":{"서울":1,"평양":2}}</script>')
     with pytest.raises(ValueError,match='지도에 없는 지역 이름: 평양'):
         html_deck._measure(bad)
+
+
+def test_rounded_images_and_device_frames(tmp_path):
+    from pptkit.html_parts import frame
+    Image.new('RGB',(390,844),'#315ef5').save(tmp_path/'s.png')
+    body=(frame('phone',800,60,560,'s.png','앱 홈 화면')
+          +'<img data-pptx="image" src="s.png" alt="프로필" style="position:absolute;left:60px;top:60px;width:120px;height:120px;border-radius:50%">'
+          +frame('browser',60,240,600,'s.png',None,'app.example.com'))
+    data=html_deck._measure(html(tmp_path,body))
+    imgs=[e for e in data['slides'][0]['entries'] if e['kind']=='image']
+    assert [round(e['radius']) for e in imgs]==[35,60,10] and imgs[1]['round']
+    out=tmp_path/'d.pptx'
+    html_deck._assemble(data,out)
+    pics=[s for s in Presentation(out).slides[0].shapes if s.shape_type==MSO_SHAPE_TYPE.PICTURE]
+    geoms=[p._element.spPr.find('{http://schemas.openxmlformats.org/drawingml/2006/main}prstGeom') for p in pics]
+    assert [g.get('prst') for g in geoms]==['roundRect','ellipse','roundRect']
+    assert geoms[0][0][0].get('fmla')=='val 13672'  # 35px corner on a 256px-wide screen
+    assert any(s.has_text_frame and s.text=='app.example.com' for s in Presentation(out).slides[0].shapes)
+    uneven=html(tmp_path,'<img data-pptx="image" src="s.png" style="position:absolute;width:50px;height:50px;border-radius:8px 0 0 0">')
+    with pytest.raises(ValueError,match='네 곳 모두 같은 반경'):
+        html_deck._measure(uneven)

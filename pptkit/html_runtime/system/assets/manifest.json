@@ -13,6 +13,18 @@
       "origin": "내장 image_gen으로 생성",
       "factual_status": "실제 제품 사진이 아닌 생성 오브젝트",
       "prompt": "Use case: product-mockup. Asset type: hero illustration for a sophisticated product-launch presentation specimen, not a real commercial product. One landscape 4:3 premium studio photograph/render of a sculptural modular object: three thick folded rectangular ribbons in vivid vermilion-orange anodized aluminum interlocking into one simple architectural loop. The object is one readable silhouette, a compact folded loop rather than a tangle. Precise machined edges, softly brushed metal microtexture, realistic light falloff. Object occupies center 70 percent of image on a seamless very dark graphite charcoal background #151716, deep shadow with subtle contact shadow, no pedestal. Strong large softbox light from upper left, black negative fill, museum product campaign art direction. Tangible industrial design, clear volume, bold sculptural expression. No gradients as decorative graphics, no text, no logo, no watermarks, no UI, no neon, no floating sparkles, no purple, no generic liquid glass blobs."
+    },
+    {
+      "file": "ui-dashboard.png",
+      "role": "기기 목업 견본의 웹 대시보드 화면(1440x900)",
+      "origin": "scripts/build_ui_samples.py가 HTML로 그려 렌더",
+      "factual_status": "가상 서비스·가상 수치. 실제 제품 화면이 아님"
+    },
+    {
+      "file": "ui-mobile.png",
+      "role": "기기 목업 견본의 모바일 홈 화면(390x844, 2배)",
+      "origin": "scripts/build_ui_samples.py가 HTML로 그려 렌더",
+      "factual_status": "가상 서비스·가상 수치. 실제 제품 화면이 아님"
     }
   ],
   "reuse": "이 에셋을 모든 덱의 기본 장식으로 쓰지 않는다. 실제 주제에 맞는 원본이나 같은 시각 규칙의 새 에셋으로 교체한다.",

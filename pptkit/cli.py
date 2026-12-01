@@ -198,6 +198,15 @@ def main(argv=None):
         if action == "build":
             hp.add_argument("--force", action="store_true",
                             help="overwrite even if the existing .pptx was edited in PowerPoint (see html changes)")
+    hp = hs.add_parser("device", help="기기 틀 HTML 조각: phone(높이) · laptop(폭) · browser(폭) + 스크린숏")
+    hp.add_argument("kind", choices=["phone", "laptop", "browser"])
+    hp.add_argument("--left", type=float, default=0)
+    hp.add_argument("--top", type=float, default=0)
+    hp.add_argument("--size", type=float, required=True, help="phone: height px · laptop/browser: width px")
+    hp.add_argument("--height", type=float, help="browser window height px (default width x 0.62)")
+    hp.add_argument("--screen", help="screenshot path as the HTML will reference it")
+    hp.add_argument("--alt", help="what the screen shows (alt text)")
+    hp.add_argument("--url", help="browser address bar text")
     hp = hs.add_parser("refresh", help="data-pivot 바인딩을 새 자료로 다시 계산해 HTML의 차트·표·숫자를 갱신")
     hp.add_argument("input")
     hp.add_argument("--data", action="append", default=[], metavar="OLD=NEW",

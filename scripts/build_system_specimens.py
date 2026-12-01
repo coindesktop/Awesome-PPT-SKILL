@@ -64,7 +64,7 @@ def slide(mode,content,notes='',extra=''):
 def document(mode,slides):
     return f'''<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>PPTKIT Studio · {mode}</title><link rel="stylesheet" href="../tokens.css"><link rel="stylesheet" href="../system.css"></head>
-<body>{''.join(slides)}<script src="../chart.umd.js"></script><script src="../charts.js"></script></body></html>'''
+<body>{''.join(slides)}<script src="../chart.umd.js"></script><script src="../charts.js"></script><script src="../icons.js"></script></body></html>'''
 
 
 def editorial():
@@ -285,6 +285,33 @@ def working_artifacts():
     return slides
 
 
+def devices():
+    """Product screens in native device frames (pptkit html device) and icon badges, on the strategy tokens."""
+    import sys
+    sys.path.insert(0, str(SYSTEM.parents[2]))
+    from pptkit.html_parts import browser, laptop, phone
+    slides=[]
+    c=folio('PRODUCT / DEVICE MOCKUPS',1,'화면: assets/ui-dashboard.png · ui-mobile.png (견본용 가상 서비스) · 기기 틀은 편집형 도형')
+    c+=t('같은 서비스를<br>책상과 현장에서.',64,150,430,'title',tag='h2')
+    c+=t('웹 대시보드에서 전체 현황을 보고,<br>모바일에서 바로 처리합니다.',64,300,400,'body muted')
+    c+=r(64,430,56,4,'var(--accent)')+t('pptkit html device laptop · phone',64,456,400,'label muted')
+    c+=laptop(520,126,560,'../assets/ui-dashboard.png','3분기 운영 현황 대시보드(가상 서비스)')
+    c+=phone(1012,236,392,'../assets/ui-mobile.png','모바일 오늘의 현황 화면(가상 서비스)')
+    slides.append(slide('strategy',c,'기기 틀은 도형, 화면은 그림이다. 스크린숏만 바꾸면 그대로 재사용한다.'))
+    c=folio('PRODUCT / ONE SCREEN, THREE JOBS',2,'화면: assets/ui-dashboard.png (견본용 가상 서비스) · 아이콘: Lucide')
+    c+=t('한 화면에서 세 가지를 끝냅니다',64,104,1100,'title',tag='h2')
+    c+=browser(64,192,700,700*900/1440+30,'../assets/ui-dashboard.png','운영 현황 대시보드(가상 서비스)','app.example.com/dashboard')
+    for k,(icon,head,desc) in enumerate([('gauge','지표를 한눈에','매출·고객·전환·이탈을 첫 화면에'),
+                                         ('bell-ring','이상 징후 알림','목표를 벗어나면 담당자에게'),
+                                         ('file-chart-column','보고서 자동 생성','회의 자료를 버튼 하나로')]):
+        y=222+k*142
+        c+=r(820,y,56,56,'var(--panel)',"border-radius:28px")
+        c+=f'<i data-pptx="icon" data-icon="{icon}" style="left:834px;top:{y+14}px;width:28px;height:28px;color:var(--accent)"></i>'
+        c+=t(head,900,y-2,320,'subhead','font-size:26px!important')+t(desc,900,y+40,320,'detail muted')
+    slides.append(slide('strategy',c,'기능 설명은 화면 하나와 짧은 문장 세 개로. 아이콘은 항목을 구별하는 데만 쓴다.'))
+    return slides
+
+
 def main():
     compile_tokens()
     modes={'editorial':editorial(),'product':product(),'strategy':strategy()}
@@ -296,6 +323,8 @@ def main():
         '<style>.service{--surface:#14212D;--ink:#FFFFFF;--muted:#BCC9D0;'
         '--accent:#C9F46A;--line:#42515E}</style></head>')
     (components/'working-artifacts.html').write_text(companion,encoding='utf-8')
+    (components/'devices.html').write_text(document('devices',devices()),encoding='utf-8')
+    print('Device mockup examples: 2 slides')
     print('Studio specimens: '+', '.join(f'{key} {len(value)} slides' for key,value in modes.items()))
     print('Native working-artifact examples: 3 slides')
 
