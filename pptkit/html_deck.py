@@ -1412,7 +1412,7 @@ def run(args):
         return '\n'.join(out)
     if action=='framework':
         from .html_frameworks import framework
-        return framework(args.kind,args.items,args.left,args.top,args.width,args.height,args.accent)
+        return framework(args.kind,args.items,args.left,args.top,args.width,args.height,args.accent,args.notes,args.plain)
     if action=='photo':
         from .html_photos import photos
         return photos(args.words,args.deck,args.pick,args.n,args.shape,args.by,args.left,args.top,args.width,args.height)

@@ -16,7 +16,8 @@ BLOCKS = {
              ('O', '기회', 'Opportunities', '#2F6F9F'), ('T', '위협', 'Threats', '#C0392B')],
     '3c': [('users', '고객', 'Customer', None), ('building-2', '자사', 'Company', None), ('swords', '경쟁사', 'Competitor', None)],
     '4p': [('package', '제품', 'Product', None), ('tag', '가격', 'Price', None), ('store', '유통', 'Place', None),
-           ('megaphone', '판촉', 'Promotion', None)],
+           ('megaphone', '판촉', 'Promotion', None), ('users-round', '사람', 'People', None), ('workflow', '프로세스', 'Process', None),
+           ('building', '물리적 증거', 'Physical evidence', None)],
     'pest': [('landmark', '정치', 'Political', None), ('trending-up', '경제', 'Economic', None), ('users', '사회', 'Social', None),
              ('cpu', '기술', 'Technological', None), ('scale', '법·제도', 'Legal', None), ('leaf', '환경', 'Environmental', None)],
     '5forces': [(None, '산업 내 경쟁', 'Rivalry', None), (None, '신규 진입자의 위협', 'New entrants', None),
@@ -45,8 +46,30 @@ def _parse(item):
     return (title.strip() or None), lines
 
 
+MARKS = {  # a line that starts with one of these gets a coloured tag instead of the bullet (dark enough on tints)
+    '[상]': ('상', '#B3261E'), '[중]': ('중', '#8A5300'), '[하]': ('하', '#245B87'), '[높음]': ('높음', '#B3261E'),
+    '[보통]': ('보통', '#8A5300'), '[낮음]': ('낮음', '#245B87'), '[+]': ('▲', '#17734A'), '[-]': ('▼', '#B3261E'),
+    '[!]': ('!', '#B3261E'),
+}
+
+
+def _mark(line):
+    for key, (label, color) in MARKS.items():
+        if line.startswith(key):
+            return label, color, line[len(key):].strip()
+    return None, None, line
+
+
+def _line(t):
+    label, color, rest = _mark(t)
+    if label:
+        return f'<span style="color:{color};font-weight:700">{escape(label)}</span> {escape(rest)}'
+    return '• ' + escape(t)
+
+
 def _bullets(x, y, w, h, lines, color=INK, sizes=(15, 14, 13, 12)):
-    """Bulleted lines in the largest size whose wrapped height fits (h), estimated the way Pretendard sets Korean."""
+    """Bulleted lines in the largest size whose wrapped height fits (h), estimated the way Pretendard sets Korean.
+    Lines starting with [상]/[중]/[하], [+]/[-] or [!] get a coloured tag (impact, opportunity/threat, warning)."""
     if not lines:
         return ''
     for size in sizes:
@@ -55,7 +78,7 @@ def _bullets(x, y, w, h, lines, color=INK, sizes=(15, 14, 13, 12)):
         rows = sum(math.ceil((len(t) + 2) / per) for t in lines)
         if rows * lh <= h:
             break
-    body = '<br>'.join('• ' + escape(t) for t in lines)
+    body = '<br>'.join(_line(t) for t in lines)
     return (f'<p data-pptx="text" style="position:absolute;margin:0;left:{x:.0f}px;top:{y:.0f}px;width:{w:.0f}px;'
             f'height:{h:.0f}px;font-size:{size}px;line-height:{lh}px;color:{color};text-align:left">{body}</p>')
 
@@ -79,9 +102,11 @@ def _block(x, y, w, h, title, lines, accent, fill, eng=None, icon=None, letter=N
 
 
 def _cards(kind, items, left, top, width, height, accent, cols):
-    spec = BLOCKS[kind][:len(items)] if kind == 'pest' else BLOCKS[kind]
+    spec = BLOCKS[kind][:len(items)] if kind in ('pest', '4p') else BLOCKS[kind]
     if kind == 'pest' and len(items) not in (4, 6):
         raise ValueError('pest는 4개(PEST)나 6개(PESTLE) 항목입니다.')
+    if kind == '4p' and len(items) not in (4, 7):
+        raise ValueError('4p는 4개(4P)나 서비스업용 7개(7P: 사람·프로세스·물리적 증거 추가) 항목입니다.')
     if len(items) != len(spec):
         raise ValueError(f'{kind}는 항목 {len(spec)}개가 필요합니다: ' + ', '.join(s[1] for s in spec))
     rows = math.ceil(len(spec) / cols)
@@ -102,7 +127,113 @@ def _cards(kind, items, left, top, width, height, accent, cols):
     return '\n'.join(out)
 
 
-def _canvas(kind, items, left, top, width, height, accent):
+def _swot(items, left, top, width, height, accent):
+    """The classic SWOT: helpful/harmful across the top, internal/external down the side."""
+    side, head = 64, 30
+    out = [_cards('swot', items, left + side, top + head, width - side, height - head, accent, 2)]
+    used = int(out[0].split('px of', 1)[0].rsplit(' ', 1)[1])  # the cards say how tall they came out
+    half = (width - side - 16) / 2
+    row = (used - 16) / 2
+    for i, label in enumerate(('도움이 되는 요인', '해가 되는 요인')):
+        out.append(_text(left + side + i * (half + 16), top, half, 24, label, 13, MUTED, True, 'center'))
+    for i, label in enumerate(('내부', '외부')):
+        out.append(_box(left, top + head + i * (row + 16), side - 12, row, '#EEF1F4', 8))
+        out.append(_text(left, top + head + i * (row + 16), side - 12, row, label, 15, INK, True, 'center'))
+    return '\n'.join(out)
+
+
+def _tows(items, left, top, width, height, accent):
+    """TOWS: strategies from SWOT. 4 items: SO, WO, ST, WT; 8 items: S, W, O, T first, then the four strategies."""
+    if len(items) not in (4, 8):
+        raise ValueError('tows는 전략 4개(SO, WO, ST, WT) 또는 요인 4개(S, W, O, T)와 전략 4개입니다.')
+    factors = [_parse(i)[1] for i in items[:4]] if len(items) == 8 else [[], [], [], []]
+    plans = items[-4:]
+    side, head, gap = width * 0.22, (150 if len(items) == 8 else 64), 10
+    cw, rh = (width - side - gap * 2) / 2, (height - head - gap * 2) / 2
+    swot = BLOCKS['swot']
+    out = ['<!-- framework tows -->', _box(left, top, side, head, '#EEF1F4', 8),
+           _text(left + 12, top, side - 24, head, '내부 ↔ 외부', 14, MUTED, True, 'center')]
+    for i, k in enumerate((0, 1)):  # S, W across the top
+        x = left + side + gap + i * (cw + gap)
+        mark, ko, en, color = swot[k]
+        out.append(_box(x, top, cw, head, _mix('#FFFFFF', color, 0.1), 8))
+        out.append(_text(x + 12, top + 6, cw - 24, 26, f'{mark} · {ko}', 16, _mix(color, INK, 0.45), True))
+        out.append(_bullets(x + 12, top + 36, cw - 24, head - 42, factors[k], sizes=(14, 13, 12, 11)))
+    for j, k in enumerate((2, 3)):  # O, T down the side
+        y = top + head + gap + j * (rh + gap)
+        mark, ko, en, color = swot[k]
+        out.append(_box(left, y, side, rh, _mix('#FFFFFF', color, 0.1), 8))
+        out.append(_text(left + 12, y + 8, side - 24, 26, f'{mark} · {ko}', 16, _mix(color, INK, 0.45), True))
+        out.append(_bullets(left + 12, y + 40, side - 24, rh - 48, factors[k], sizes=(14, 13, 12, 11)))
+    names = [('SO 전략', '강점으로 기회를 잡는다'), ('WO 전략', '약점을 보완해 기회를 잡는다'),
+             ('ST 전략', '강점으로 위협을 피한다'), ('WT 전략', '약점과 위협을 함께 줄인다')]
+    for n, item in enumerate(plans):
+        title, lines = _parse(item)
+        x, y = left + side + gap + (n % 2) * (cw + gap), top + head + gap + (n // 2) * (rh + gap)
+        fill = _mix('#FFFFFF', accent, 0.16) if n == 0 else '#F3F5F7'
+        out.append(_box(x, y, cw, rh, fill, 8))
+        out.append(_text(x + 14, y + 8, cw - 28, 26, title or names[n][0], 16, accent if n == 0 else INK, True))
+        out.append(_text(x + 14, y + 32, cw - 28, 20, names[n][1], 11, MUTED))
+        out.append(_bullets(x + 14, y + 58, cw - 28, rh - 66, lines, sizes=(17, 16, 15, 14, 13, 12)))
+    return '\n'.join(out)
+
+
+def _venn(items, left, top, width, height, accent):
+    """3C as three overlapping circles with the key success factor where they meet (4th item)."""
+    r = min(height * 0.36, width * 0.2)
+    cx, cy = left + width / 2, top + height / 2 + r * 0.1
+    d = r * 0.62
+    centres = [(cx, cy - d), (cx - d * 0.95, cy + d * 0.55), (cx + d * 0.95, cy + d * 0.55)]
+    spec = BLOCKS['3c']
+    colors = ['#2F6F9F', accent, '#C0392B']
+    out = ['<!-- framework 3c venn -->']
+    for (x, y), color in zip(centres, colors):
+        rgb = tuple(int(color.lstrip('#')[k:k + 2], 16) for k in (0, 2, 4))
+        out.append(_box(x - r, y - r, 2 * r, 2 * r, f'rgba({rgb[0]},{rgb[1]},{rgb[2]},0.10)', r, f';border:2px solid {color}'))
+    # each circle's notes where it does not overlap: above, lower left, lower right
+    spots = [(cx - r * 0.75, cy - d - r * 0.92, r * 1.5, r * 0.62), (cx - d * 0.95 - r * 1.0, cy + d * 0.55 - r * 0.1, r * 0.95, r * 0.9),
+             (cx + d * 0.95 + r * 0.05, cy + d * 0.55 - r * 0.1, r * 0.95, r * 0.9)]
+    for (mark, ko, en, _), item, (x, y, w, h), color in zip(spec, items[:3], spots, colors):
+        title, lines = _parse(item)
+        out.append(_text(x, y, w, 26, title or f'{ko} {en}', 16, _mix(color, INK, 0.35), True, 'center'))
+        out.append(_bullets(x + 4, y + 30, w - 8, h - 30, lines, sizes=(14, 13, 12, 11)))
+    title, lines = _parse(items[3])
+    kw, kh = r * 1.0, r * 0.5
+    out.append(_box(cx - kw / 2, cy - kh / 2 + r * 0.08, kw, kh, accent, kh / 2))
+    out.append(_text(cx - kw / 2, cy - kh / 2 + r * 0.08 + 4, kw, 22, title or '핵심 성공 요인', 13, _ink(accent), True, 'center'))
+    out.append(_text(cx - kw / 2 + 8, cy + r * 0.08, kw - 16, kh / 2 - 6, '; '.join(lines)[:40], 12, _ink(accent), False, 'center'))
+    return '\n'.join(out)
+
+
+NOTE_COLORS = ['#FFF1A8', '#FFD9E2', '#D6ECFF', '#DDF3D8', '#FFE2C2']
+
+
+def _notes(x, y, w, h, lines, seed):
+    """Each line a sticky note (a tinted square with its words inside), two across when the block is wide."""
+    if not lines:
+        return ''
+    cols = 2 if w >= 190 else 1
+    gap = 8
+    nw = (w - gap * (cols - 1)) / cols
+    rows = math.ceil(len(lines) / cols)
+    nh = min(64, (h - gap * (rows - 1)) / rows)
+    size = 13 if nh >= 44 else 12 if nh >= 34 else 11
+    lh = round(size * 1.3)
+    out = []
+    for n, line in enumerate(lines):
+        nx, ny = x + (n % cols) * (nw + gap), y + (n // cols) * (nh + gap)
+        sid = f'note-{seed}-{n}'
+        out.append(_box(nx, ny, nw, nh, NOTE_COLORS[(seed + n) % len(NOTE_COLORS)], 3,
+                        ';box-shadow:rgba(0,0,0,0.12) 0px 2px 4px').replace('<div ', f'<div id="{sid}" ', 1))
+        per = max(3, int((nw - 12) / (size * 0.93)))
+        k = min(math.ceil(len(line) / per), max(1, int((nh - 6) // lh)))
+        out.append(f'<p data-pptx="text" data-in="{sid}" style="position:absolute;margin:0;left:{nx + 6:.0f}px;'
+                   f'top:{ny + (nh - lh * k) / 2:.0f}px;width:{nw - 12:.0f}px;height:{lh * k}px;font-size:{size}px;'
+                   f'line-height:{lh}px;color:{INK};text-align:center">{escape(line)}</p>')
+    return '\n'.join(out)
+
+
+def _canvas(kind, items, left, top, width, height, accent, notes=False):
     spec, grid = BLOCKS[kind], (CANVAS if kind == 'bmc' else LEAN)
     if len(items) != len(spec):
         raise ValueError(f'{kind}는 칸 {len(spec)}개가 필요합니다(순서대로): ' + ', '.join(s[1] for s in spec))
@@ -117,7 +248,10 @@ def _canvas(kind, items, left, top, width, height, accent):
         out.append(_box(x, y, w, h, fill, 8))
         out.append(_text(x + 12, y + 10, w - 24, 26, title or ko, 15, accent if i == centre else INK, True))
         out.append(_text(x + 12, y + 34, w - 24, 18, en, 10, MUTED))
-        out.append(_bullets(x + 12, y + 58, w - 24, h - 66, lines, sizes=(16, 15, 14, 13, 12, 11)))
+        if notes:  # workshop look: one sticky note per line
+            out.append(_notes(x + 10, y + 58, w - 20, h - 66, lines, i))
+        else:
+            out.append(_bullets(x + 12, y + 58, w - 24, h - 66, lines, sizes=(16, 15, 14, 13, 12, 11)))
     return '\n'.join(out)
 
 
@@ -130,18 +264,30 @@ def _forces(items, left, top, width, height, accent):
     places = [(cx - bw * 0.6, cy - bh * 0.6, bw * 1.2, bh * 1.2), (cx - bw / 2, top, bw, bh), (cx - bw / 2, top + height - bh, bw, bh),
               (left, cy - bh / 2, bw, bh), (left + width - bw, cy - bh / 2, bw, bh)]
     out = ['<!-- framework 5forces -->']
+    power = {}
     for i, ((_, ko, en, _), item, (x, y, w, h)) in enumerate(zip(spec, items, places)):
         title, lines = _parse(item)
+        level = None
+        if lines and lines[0][:3] in ('[상]', '[중]', '[하]'):  # "[상] 전환 비용 낮음; ..." rates the force itself
+            level, lines = lines[0][1], ([lines[0][3:].strip()] if lines[0][3:].strip() else []) + lines[1:]
+        power[i] = level
         sid = f'f5-{i}'
         fill = _mix('#FFFFFF', accent, 0.16) if i == 0 else '#F3F5F7'
         out.append(_box(x, y, w, h, fill, 10).replace('<div ', f'<div id="{sid}" ', 1))
-        out.append(_text(x + 14, y + 10, w - 28, 26, title or ko, 16, accent if i == 0 else INK, True))
+        out.append(_text(x + 14, y + 10, w - 28 - (70 if level else 0), 26, title or ko, 16, accent if i == 0 else INK, True))
         out.append(_text(x + 14, y + 34, w - 28, 18, en, 10, MUTED))
+        if level:
+            color = {'상': '#B3261E', '중': '#8A5300', '하': '#245B87'}[level]
+            out.append(_box(x + w - 78, y + 12, 64, 24, color, 12))
+            out.append(_text(x + w - 78, y + 12, 64, 24, f'강도 {level}', 12, '#FFFFFF', True, 'center'))
         out.append(_bullets(x + 14, y + 58, w - 28, h - 66, lines, sizes=(16, 15, 14, 13, 12)))
     for i, (a, b) in enumerate((('f5-1', 'top'), ('f5-2', 'bottom'), ('f5-3', 'left'), ('f5-4', 'right'))):
         side = {'top': ('bottom', 'top'), 'bottom': ('top', 'bottom'), 'left': ('right', 'left'), 'right': ('left', 'right')}[b]
+        level = power[i + 1]
+        width_px = {'상': 5, '중': 3, '하': 1.5}.get(level, 2)  # a stronger force, a heavier arrow
+        color = {'상': '#B3261E'}.get(level, accent)
         out.append(f'<div data-pptx="connector" id="f5-a{i}" data-from="{a}" data-to="f5-0" data-from-side="{side[0]}" '
-                   f'data-to-side="{side[1]}" data-width="2" style="color:{accent}"></div>')
+                   f'data-to-side="{side[1]}" data-width="{width_px}" style="color:{color}"></div>')
     return '\n'.join(out)
 
 
@@ -192,55 +338,94 @@ def _journey(items, left, top, width, height, accent):
                        f'width:{width - head:.0f}px;height:{h:.0f}px;display:block;color:{accent}"><svg viewBox="0 0 {width - head:.1f} {h:.1f}" '
                        f'width="100%" height="100%" style="display:block"><path d="{_curve(rel)}" fill="none" stroke="currentColor" '
                        f'stroke-width="3" stroke-linecap="round"/></svg></i>')
-            for (px, py), stage in zip(points, stages):
+            low = min(range(len(stages)), key=lambda k: stages[k][3])
+            for k, ((px, py), stage) in enumerate(zip(points, stages)):
                 c = '#1E8E5A' if stage[3] > 0.3 else '#C0392B' if stage[3] < -0.3 else '#8C96A1'
-                out.append(_box(px - 8, py - 8, 16, 16, c, 8, ';border:2px solid #FFFFFF'))
+                face = 'smile' if stage[3] > 0.3 else 'frown' if stage[3] < -0.3 else 'meh'
+                out.append(_box(px - 14, py - 14, 28, 28, '#FFFFFF', 14, f';border:2px solid {c}'))
+                out.append(_icon(px - 10, py - 10, 20, face, c, 2.2))
+                if k == low and stage[3] < 0:  # the moment that most needs fixing
+                    above = py - 14 - 26 > y
+                    out.append(_text(px - 60, (py - 42) if above else (py + 16), 120, 22, '최대 불편', 12, '#B3261E', True, 'center'))
         y += h + 8
     return '\n'.join(out)
 
 
 def _okr(items, left, top, width, height, accent):
-    """First item: "목표|설명"; then key results "결과|현재|목표" drawn as progress bars."""
+    """Objectives and key results. The first item is an objective ("목표|이유"); "O:" starts another one. A key
+    result is "결과|현재|목표[|담당]": a progress bar coloured by the usual OKR reading (0.7 and up on track, 0.4 to 0.7
+    at risk, below off track)."""
     if len(items) < 2:
         raise ValueError('okr는 "목표|설명" 다음에 "핵심 결과|현재|목표"를 하나 이상 줍니다.')
-    obj = [p.strip() for p in str(items[0]).split('|')] + ['']
-    out = ['<!-- framework okr -->', _box(left, top, width, 92, accent, 12),
-           _text(left + 24, top + 10, 120, 30, 'OBJECTIVE', 13, _mix('#FFFFFF', accent, 0.18), True),
-           _text(left + 24, top + 36, width * 0.6, 44, obj[0], 26, _ink(accent), True)]
-    if obj[1]:  # why this objective, at the right of the band
-        out.append(_text(left + width * 0.62, top + 36, width * 0.38 - 24, 44, obj[1], 15, _mix(_ink(accent), accent, 0.2), False, 'right'))
-    krs = items[1:]
-    gap = 14
-    rh = min(96, (height - 110 - gap * (len(krs) - 1)) / len(krs))
-    for i, kr in enumerate(krs):
-        parts = [p.strip() for p in str(kr).split('|')] + ['', '']
-        try:
-            now, goal = float(parts[1] or 0), float(parts[2] or 100)
-        except ValueError:
-            raise ValueError(f'핵심 결과의 현재·목표는 숫자입니다: {kr}')
-        y = top + 110 + i * (rh + gap)
-        out.append(_box(left, y, width, rh, '#F3F5F7', 10))
-        out.append(_text(left + 20, y + 8, 80, 26, f'KR {i + 1}', 13, accent, True))
-        out.append(_text(left + 20, y + 32, width * 0.5, rh - 40, parts[0], 17, INK, True))
-        out.append(progress(round(now / goal * 100) if goal else 0, left + width * 0.55, y + rh / 2 - 2, width * 0.42, 14, accent))
-        out.append(_text(left + width * 0.55, y + 8, width * 0.42 - 80, 22, f'{now:g} / {goal:g}', 13, MUTED))
+    groups = []
+    for n, item in enumerate(items):
+        text = str(item).strip()
+        if n == 0 or text[:2] in ('O:', 'o:') or text.startswith('목표:'):
+            body = text.split(':', 1)[1] if n and ':' in text[:3] else text
+            groups.append(([p.strip() for p in body.split('|')] + [''], []))
+        else:
+            parts = [p.strip() for p in text.split('|')] + ['', '', '']
+            lower = parts[2].endswith('↓') or parts[2].startswith(('≤', '<='))  # "0.8↓": lower is better (defects, cost)
+            try:
+                now, goal = float(parts[1] or 0), float(parts[2].strip('↓≤<= ') or 100)
+            except ValueError:
+                raise ValueError(f'핵심 결과의 현재·목표는 숫자입니다(낮을수록 좋으면 목표에 ↓): {item}')
+            groups[-1][1].append((parts[0], now, goal, parts[3], lower))
+    if any(not krs for _, krs in groups):
+        raise ValueError('목표마다 핵심 결과("결과|현재|목표")가 하나 이상 필요합니다.')
+    band = 92 if len(groups) == 1 else 60
+    gap = 10
+    total = sum(len(krs) for _, krs in groups)
+    rh = min(96, (height - len(groups) * (band + 14) - gap * (total - len(groups))) / total)
+    status = lambda r: (('정상', '#17734A') if r >= 0.7 else ('주의', '#8A5300') if r >= 0.4 else ('위험', '#B3261E'))
+    out = [f'<!-- framework okr: {len(groups)} objectives, {total} key results -->']
+    y, k = top, 0
+    for g, (obj, krs) in enumerate(groups):
+        out.append(_box(left, y, width, band, accent, 12))
+        out.append(_text(left + 24, y + 8, 200, 24, 'OBJECTIVE' + (f' {g + 1}' if len(groups) > 1 else ''), 13,
+                         _mix('#FFFFFF', accent, 0.18), True))
+        out.append(_text(left + 24, y + (34 if band > 60 else 26), width * 0.6, band - (44 if band > 60 else 30), obj[0],
+                         26 if band > 60 else 20, _ink(accent), True))
+        if obj[1]:
+            out.append(_text(left + width * 0.62, y + (34 if band > 60 else 26), width * 0.38 - 24, band - (44 if band > 60 else 30),
+                             obj[1], 15 if band > 60 else 13, _mix(_ink(accent), accent, 0.2), False, 'right'))
+        y += band + 14
+        for name, now, goal, owner, lower in krs:
+            k += 1
+            ratio = (min(1.0, goal / now) if now else 1.0) if lower else (now / goal if goal else 0)
+            word, color = status(ratio)
+            out.append(_box(left, y, width, rh, '#F3F5F7', 10))
+            out.append(_text(left + 20, y + 6, 80, 24, f'KR {k}', 13, accent, True))
+            if owner:
+                out.append(_text(left + width * 0.3, y + 6, width * 0.22, 24, owner, 12, MUTED, False, 'right'))
+            out.append(_text(left + 20, y + 28, width * 0.5, rh - 34, name, 17 if rh >= 64 else 15, INK, True))
+            out.append(progress(round(ratio * 100), left + width * 0.55, y + rh / 2 - 2, width * 0.42, 14, color))
+            out.append(_text(left + width * 0.55, y + 6, width * 0.42 - 80, 22,
+                             f'{now:g} / {"≤" if lower else ""}{goal:g} · {word}', 13, color, True))
+            y += rh + gap
+        y += 4
     return '\n'.join(out)
 
 
-KINDS = ('swot', '3c', '4p', 'pest', '5forces', 'bmc', 'lean', 'journey', 'okr')
+KINDS = ('swot', 'tows', '3c', '4p', 'pest', '5forces', 'bmc', 'lean', 'journey', 'okr')
 
 
-def framework(kind, items, left=64, top=170, width=1152, height=480, accent='#1F3A68'):
+def framework(kind, items, left=64, top=170, width=1152, height=480, accent='#1F3A68', notes=False, plain=False):
+    """notes: canvases as sticky notes; plain: SWOT without the helpful/harmful and internal/external axes."""
     if kind not in KINDS:
         raise ValueError(f'프레임워크는 {", ".join(KINDS)} 중 하나입니다.')
     if kind == 'swot':
-        return _cards(kind, items, left, top, width, height, accent, 2)
-    if kind in ('3c', '4p'):
-        return _cards(kind, items, left, top, width, height, accent, len(BLOCKS[kind]))
+        return _cards(kind, items, left, top, width, height, accent, 2) if plain else _swot(items, left, top, width, height, accent)
+    if kind == 'tows':
+        return _tows(items, left, top, width, height, accent)
+    if kind == '3c':
+        return _venn(items, left, top, width, height, accent) if len(items) == 4 else _cards(kind, items, left, top, width, height, accent, 3)
+    if kind == '4p':
+        return _cards(kind, items, left, top, width, height, accent, 4)
     if kind == 'pest':
         return _cards(kind, items, left, top, width, height, accent, 4 if len(items) == 4 else 3)
     if kind in ('bmc', 'lean'):
-        return _canvas(kind, items, left, top, width, height, accent)
+        return _canvas(kind, items, left, top, width, height, accent, notes)
     if kind == '5forces':
         return _forces(items, left, top, width, height, accent)
     if kind == 'journey':

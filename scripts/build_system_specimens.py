@@ -392,14 +392,20 @@ def frameworks():
     acc='#164F46'
     specs=[
      ('SWOT','지역 밀착형 구독 서비스의 현재 위치','swot',[
-       '전국 120개 매장의 픽업 거점; 재구매율 62%; 지역 생산자 직거래 계약',
-       '앱 첫 화면 이탈률 48%; 수도권 밖 인지도 낮음; 배송 마감 시간 이른 편',
-       '1인 가구 증가; 지자체 로컬푸드 지원 사업; 새벽 배송 경쟁사의 가격 인상',
-       '대형 플랫폼의 지역 진출; 농산물 가격 변동; 개인정보 규제 강화']),
+       '[상] 전국 120개 매장의 픽업 거점; 재구매율 62%; 지역 생산자 직거래 계약',
+       '[상] 앱 첫 화면 이탈률 48%; [중] 수도권 밖 인지도 낮음; 배송 마감 시간 이른 편',
+       '[+] 1인 가구 증가; [+] 지자체 로컬푸드 지원 사업; 새벽 배송 경쟁사의 가격 인상',
+       '[-] 대형 플랫폼의 지역 진출; 농산물 가격 변동; [!] 개인정보 규제 강화']),
+     ('TOWS','SWOT에서 네 갈래 전략을 끌어냅니다','tows',[
+       '픽업 거점 120곳; 재구매율 62%','앱 이탈률 48%; 수도권 밖 인지도','1인 가구 증가; 로컬푸드 지원','플랫폼 진출; 규제 강화',
+       '거점을 1인 가구 픽업 허브로; 지자체 협약 확대','간편 가입으로 이탈 줄이기; 지역 커뮤니티 홍보',
+       '산지 이력으로 플랫폼과 차별화','개인정보 최소 수집 설계; 적자 지역 철수 기준']),
      ('3C','고객·자사·경쟁사를 한 장에서 비교합니다','3c',[
        '30~40대 맞벌이 가구; 주 2회 이상 장보기; 신선도와 산지를 중시',
        '지역 생산자 210곳과 직거래; 당일 수확 당일 배송; 소량 묶음 구성',
        '대형 플랫폼: 가격·품목 우위; 동네 마트: 접근성 우위; 산지 정보는 약함']),
+     ('3C VENN','세 관점이 겹치는 곳에 핵심 성공 요인이 있습니다','3c',[
+       '30~40대 맞벌이; 신선도 중시','생산자 210곳; 당일 배송','플랫폼: 가격 우위; 마트: 접근성','핵심 성공 요인|산지 신뢰; 소량 구성']),
      ('4P','가을 시즌 실행 계획','4p',[
        '제철 꾸러미 3종; 1인 가구용 소용량','첫 달 30% 할인; 정기 구독 10% 상시 할인',
        '매장 픽업 120곳; 수도권 새벽 배송','지역 맘카페 체험단; 생산자 인터뷰 콘텐츠']),
@@ -407,8 +413,8 @@ def frameworks():
        '로컬푸드 지원 조례 확대; 공공 급식 지역 식재료 비율 상향','물가 상승률 둔화; 외식비 부담으로 집밥 수요 증가',
        '1인 가구 비중 35% 돌파; 친환경 소비 관심 증가','산지 이력 추적 기술 보급; 냉장 물류 비용 하락']),
      ('FIVE FORCES','산업 구조: 구매자의 교섭력이 가장 큽니다','5forces',[
-       '플랫폼 3사와 지역 업체 다수가 경쟁; 가격 할인 경쟁 심화','초기 물류 투자 부담 큼; 지역 생산자 확보가 진입 장벽',
-       '동네 마트·전통 시장; 밀키트','지역 생산자 분산; 계약 재배로 교섭력 약화','전환 비용 낮음; 가격 비교 쉬움']),
+       '[상] 플랫폼 3사와 지역 업체 다수가 경쟁; 가격 할인 경쟁 심화','[중] 초기 물류 투자 부담 큼; 지역 생산자 확보가 진입 장벽',
+       '[하] 동네 마트·전통 시장; 밀키트','[하] 지역 생산자 분산; 계약 재배로 교섭력 약화','[상] 전환 비용 낮음; 가격 비교 쉬움']),
      ('BUSINESS MODEL CANVAS','지역 생산자와 1인 가구를 잇는 구조','bmc',[
        '지역 농협; 냉장 물류사; 지자체','산지 발굴; 품질 검수; 꾸러미 구성','생산자 네트워크; 픽업 매장; 주문 데이터',
        '당일 수확 제철 식재료를 소량으로; 산지와 생산자를 밝힘','정기 구독; 생산자 소식지','앱; 매장 픽업; 새벽 배송',
@@ -425,17 +431,20 @@ def frameworks():
        '재구매|구독 전환|알림; 소식지|1.6|구독 해지 방법 불분명|해지 경로 명시']),
      ('OKR','2027 상반기 목표와 핵심 결과','okr',[
        '지역 1위 신선 구독 서비스가 된다|수도권 밖 3개 시 확장',
-       '정기 구독 가구 수|8200|12000','주간 재구매율(%)|62|70','픽업 매장 수|120|180']),
+       '정기 구독 가구 수|8200|12000|성장팀','주간 재구매율(%)|62|70|CRM팀',
+       'O:운영 효율을 높인다|원가 절감','검수 불량률(%)|1.2|0.8↓|품질팀','픽업 매장 수|60|180|영업팀']),
     ]
     takeaways={'swot':'강점인 픽업 거점을 앞세워 수도권 밖 1인 가구부터 공략합니다.',
                '3c':'경쟁사가 약한 산지 정보와 소량 구성으로 차별화합니다.',
                '4p':'가격보다 체험 기회를 늘려 첫 구매 문턱을 낮춥니다.',
                'pest':'지원 조례와 1인 가구 증가가 겹치는 지역을 먼저 엽니다.'}
     slides=[]
+    bmc=next(x for x in specs if x[2]=='bmc')
+    specs.insert(specs.index(bmc)+1,('BMC / STICKY NOTES','워크숍에서는 포스트잇 모양으로 씁니다','bmc',bmc[3]))
     for n,(label,title,kind,items) in enumerate(specs,1):
-        c=folio(f'FRAMEWORK / {label}',n,f'pptkit html framework {kind} · 가상 예시')
+        c=folio(f'FRAMEWORK / {label}',n,f'pptkit html framework {kind}{" --notes" if "STICKY" in label else ""} · 가상 예시')
         c+=t(title,64,92,1100,'title',tag='h2')
-        frag=framework(kind,items,top=170,height=480,accent=acc)
+        frag=framework(kind,items,top=170,height=480,accent=acc,notes='STICKY' in label)
         c+=frag
         free=re.search(r'free below from top (\d+)',frag)
         if free and kind in takeaways:  # the room the cards leave: the one-line conclusion the frame leads to
@@ -463,7 +472,7 @@ def main():
     (components/'diagrams.html').write_text(document('diagrams',diagrams()),encoding='utf-8')
     (components/'frameworks.html').write_text(document('frameworks',frameworks()),encoding='utf-8')
     print('Diagram examples: 8 slides')
-    print('Framework examples: 9 slides')
+    print('Framework examples: 12 slides')
     print('Schedule and organisation examples: 2 slides')
     print('Device mockup examples: 2 slides')
     print('Studio specimens: '+', '.join(f'{key} {len(value)} slides' for key,value in modes.items()))

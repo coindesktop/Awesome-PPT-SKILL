@@ -1113,3 +1113,25 @@ def test_planning_frameworks(tmp_path):
                            ('okr',['목표'],'핵심 결과'),('kpi',[],'중 하나')):
         with pytest.raises(ValueError,match=msg):
             framework(kind,items)
+
+
+def test_framework_variants(tmp_path):
+    from pptkit.html_frameworks import framework
+    swot=framework('swot',['[상] 거점; 재구매','[중] 이탈','[+] 1인 가구','[-] 플랫폼; [!] 규제'])
+    assert '도움이 되는 요인' in swot and '외부' in swot and 'color:#17734A;font-weight:700">▲' in swot
+    assert '도움이 되는 요인' not in framework('swot',['a','b','c','d'],plain=True)
+    assert framework('tows',['s','w','o','t','so','wo','st','wt']).count('전략')>=4
+    venn=framework('3c',['고객','자사','경쟁사','KSF|산지 신뢰'])
+    assert venn.count('border-radius:')>=3 and 'rgba(' in venn and '산지 신뢰' in venn
+    assert framework('4p',list('abcdefg')).count('data-icon=')==7
+    forces=framework('5forces',['[상] a','[중] b','[하] c','[하] d','[상] e'])
+    assert '강도 상' in forces and 'data-width="5"' in forces and 'data-width="1.5"' in forces
+    assert framework('bmc',['가; 나']*9,notes=True).count('data-in="note-')==18
+    okr=framework('okr',['목표 하나','결과|8|10|팀A','O:목표 둘','불량률|1.2|0.8↓|품질팀','매장|60|180'])
+    assert 'OBJECTIVE 2' in okr and '1.2 / ≤0.8 · 주의' in okr and '60 / 180 · 위험' in okr and '8 / 10 · 정상' in okr
+    for frag in (swot,venn,forces,okr):
+        data=html_deck._measure(html(tmp_path,frag))
+        assert not html_deck.contrast_notes(data)
+    out=tmp_path/'v.pptx'
+    html_deck._assemble(html_deck._measure(html(tmp_path,framework('bmc',['가; 나']*9,notes=True,top=20,height=660))),out)
+    assert not _schema_problems(out)
