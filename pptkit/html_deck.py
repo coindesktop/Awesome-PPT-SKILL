@@ -828,13 +828,13 @@ CHART_TYPES = {
     'stacked-column':XL_CHART_TYPE.COLUMN_STACKED, 'stacked-bar':XL_CHART_TYPE.BAR_STACKED,
     'percent-column':XL_CHART_TYPE.COLUMN_STACKED_100, 'percent-bar':XL_CHART_TYPE.BAR_STACKED_100,
     'doughnut':XL_CHART_TYPE.DOUGHNUT, 'combo':XL_CHART_TYPE.COLUMN_CLUSTERED, 'area':XL_CHART_TYPE.AREA,
-    'stacked-area':XL_CHART_TYPE.AREA_STACKED,
+    'stacked-area':XL_CHART_TYPE.AREA_STACKED, 'waterfall':XL_CHART_TYPE.COLUMN_STACKED,
 }
 
 
 CHART_NAMES = {'column':'세로 막대','bar':'가로 막대','line':'꺾은선','stacked-column':'누적 세로 막대',
                'stacked-bar':'누적 가로 막대','percent-column':'100% 누적 세로 막대','percent-bar':'100% 누적 가로 막대',
-               'doughnut':'도넛','combo':'막대·꺾은선 혼합','area':'영역','stacked-area':'누적 영역'}
+               'doughnut':'도넛','combo':'막대·꺾은선 혼합','area':'영역','stacked-area':'누적 영역','waterfall':'증감(폭포)'}
 
 
 def _chart_errors(result):
@@ -900,6 +900,37 @@ def _point_label(point, color, size, number_format=None, percent=None):
         el.find(_C+'showPercent').set('val', '1' if percent else '0')
 
 
+def _waterfall(spec):
+    """waterfall -> four stacked column series: an invisible base, rises, falls and totals. The first bar and any
+    index in "totals" are totals; a total left null is the running sum (the closing bar). charts.js does the same."""
+    values = spec['series'][0]['values']
+    totals = set(spec.get('totals', [0, len(values) - 1]))
+    sign = spec.get('negativeSign', '-')
+    base, up, down, total, running = [], [], [], [], 0
+    for i, v in enumerate(values):
+        if i in totals:
+            t = running if v is None else v
+            base.append(0); up.append(0); down.append(0); total.append(t); running = t
+        else:
+            if v is None:
+                raise ValueError('waterfall의 증감 값은 비울 수 없습니다(합계 칸만 null).')
+            low = running + min(v, 0)
+            base.append(low); up.append(max(v, 0)); down.append(max(-v, 0)); total.append(0); running += v
+        if min(base[-1], running) < 0:
+            raise ValueError('waterfall 누계가 0 아래로 내려갑니다. 막대 차트로 증감을 보이세요.')
+    fmt = spec.get('numberFormat', '#,##0')
+    colors = {'up': '1E8E5A', 'down': 'D64545', 'total': '1F3A68', **{k: str(v).lstrip('#') for k, v in spec.get('colors', {}).items()}} \
+        if isinstance(spec.get('colors'), dict) else {'up': '1E8E5A', 'down': 'D64545', 'total': '1F3A68'}
+    cats = spec.get('categories') or []
+    alt = spec.get('alt') or ('증감 차트: ' + ', '.join(f'{c} {v:g}' if v is not None else f'{c} {running:g}'
+                                                    for c, v in zip(cats, values)) + f" · 자료 {spec.get('source')}")
+    return {**spec, 'type': 'stacked-column', 'colors': None, 'legend': None, 'waterfall': True, 'alt': alt, 'series': [
+        {'name': '_base', 'values': base, 'role': 'base'},
+        {'name': '증가', 'values': up, 'color': colors['up'], 'labelFormat': f'"+"{fmt};;'},
+        {'name': '감소', 'values': down, 'color': colors['down'], 'labelFormat': f'"{sign}"{fmt};;'},
+        {'name': spec['series'][0].get('name', '합계'), 'values': total, 'color': colors['total'], 'labelFormat': f'{fmt};;'}]}
+
+
 def _as_line(record):
     return record.get('as') == 'line' or record.get('line') is True
 
@@ -948,6 +979,10 @@ def _combo(chart, series, spec):
 
 def _chart(slide, entry):
     spec = entry['data']
+    if spec.get('type') == 'waterfall':
+        if not spec.get('series') or len(spec['series']) != 1:
+            raise ValueError('waterfall 차트는 계열 하나(증감 값)만 씁니다.')
+        spec = _waterfall({**spec, 'source': spec.get('source')})
     kind = spec.get('type')
     if kind not in CHART_TYPES:
         raise ValueError('차트 type은 ' + ', '.join(CHART_TYPES) + ' 중 하나여야 합니다.')
@@ -987,7 +1022,7 @@ def _chart(slide, entry):
         auto_title = OxmlElement('c:autoTitleDeleted')
         chart._chartSpace.chart.insert(0, auto_title)
     auto_title.set('val', '1')
-    chart.has_legend = len(series)>1 or kind=='doughnut'
+    chart.has_legend = (len(series)>1 or kind=='doughnut') and not spec.get('waterfall')
     font_name, font_size = spec.get('font','Arial'), Pt(spec.get('fontSize',16)*0.75)
     chart.font.name, chart.font.size = font_name, font_size
     label_color=_hex(spec.get('labelColor'),'64716B')
@@ -1046,8 +1081,19 @@ def _chart(slide, entry):
         chart.legend.include_in_layout=False
         chart.legend.font.name, chart.legend.font.size = font_name, font_size
     palette = spec.get('colors') or ['315EF5','F28C28','13A89E','8E5CD9','C9CED6']
+    if spec.get('waterfall'):  # the base carries the floating bars and is never seen or labelled
+        from pptx.oxml import parse_xml
+        native = chart.series[0]
+        native.format.fill.background(); native.format.line.fill.background()
+        holder = native._element.get_or_add_dLbls()
+        for child in list(holder):
+            holder.remove(child)
+        holder.append(parse_xml('<c:delete xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" val="1"/>'))
     fills=[]
     for k,(native,record) in enumerate(zip(chart.series,series)):
+        if record.get('role')=='base':
+            fills.append(['FFFFFF']*len(cats))
+            continue
         color = record.get('color', palette[k % len(palette)])
         drawn_as_line = kind=='line' or (kind=='combo' and _as_line(record))
         if drawn_as_line:  # a line has no area: colour the stroke and the markers
@@ -1101,10 +1147,12 @@ def _chart(slide, entry):
             line_labels._element.find(_C + 'txPr').addprevious(back)
         if kind=='doughnut' or (stacked and not kind.endswith('area')):  # labels on the fill: a readable ink per segment
             pct = spec.get('showPercent',True) if kind=='doughnut' else None
-            for native,colors in zip(chart.series,fills):
+            for native,colors,record in zip(chart.series,fills,series):
+                if record.get('role')=='base':
+                    continue
                 for n,point in enumerate(native.points):
                     _point_label(point,_ink_on(colors[n % len(colors)]),font_size,
-                                 '0%' if pct else label_format, pct)
+                                 '0%' if pct else record.get('labelFormat') or label_format, pct)
     return frame
 
 

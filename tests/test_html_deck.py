@@ -1015,3 +1015,25 @@ def test_gradient_overlay_and_picture_shrinking(tmp_path):
     bad=html(tmp_path,'<div data-pptx="shape" style="position:absolute;width:20px;height:20px;background:radial-gradient(red, blue)"></div>')
     with pytest.raises(ValueError,match='linear-gradient'):
         html_deck._measure(bad)
+
+
+def test_waterfall_chart(tmp_path):
+    spec={'type':'waterfall','categories':['2025','매출','원가','2026'],'source':'가상','negativeSign':'△',
+          'series':[{'name':'영업이익','values':[120,45,-30,None]}]}
+    data=html_deck._measure(html(tmp_path,'<div data-pptx="chart" data-source="w" style="position:absolute;left:40px;top:40px;width:600px;height:400px"></div>'
+                                 f'<script type="application/json" id="w">{json.dumps(spec,ensure_ascii=False)}</script>'))
+    out=tmp_path/'w.pptx'
+    html_deck._assemble(data,out)
+    frame=[s for s in Presentation(out).slides[0].shapes if s.has_chart][0]
+    chart=frame.chart
+    assert chart.chart_type==XL_CHART_TYPE.COLUMN_STACKED and not chart.has_legend and not _schema_problems(out)
+    base,up,down,total=[list(s.values) for s in chart.plots[0].series]
+    assert base==[0,120,135,0] and up==[0,45,0,0] and down==[0,0,30,0] and total==[120,0,0,135]
+    C='{http://schemas.openxmlformats.org/drawingml/2006/chart}'
+    sers=chart._chartSpace.findall(f'.//{C}ser')
+    assert sers[0].find(f'{C}dLbls/{C}delete').get('val')=='1'  # the invisible base has no labels
+    assert {f.get('formatCode') for f in sers[2].iter(C+'numFmt')}=={'"△"#,##0;;'}
+    assert '증감 차트: 2025 120, 매출 45, 원가 -30, 2026 135' in frame._element.xpath('./*[1]/p:cNvPr')[0].get('descr')
+    for values,msg in (([10,-30,None],'0 아래'),([10,None,None],'비울 수 없')):
+        with pytest.raises(ValueError,match=msg):
+            html_deck._waterfall({**spec,'categories':['a','b','c'],'series':[{'values':values}]})

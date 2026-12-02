@@ -127,7 +127,7 @@ pptkit html render deck.pptx
 ```
 
 텍스트는 text box, 단색 면·선·원은 native shape, 표는 native table이다.
-지원되는 데이터 차트(막대·선·누적·100% 누적·도넛·막대+꺾은선 혼합·영역)는 embedded workbook을 가진 native chart다.
+지원되는 데이터 차트(막대·선·누적·100% 누적·도넛·막대+꺾은선 혼합·영역·증감 폭포)는 embedded workbook을 가진 native chart다.
 병합 셀이 있는 표와 카드의 바깥 그림자도 native로 바뀐다.
 미지원 표현은 오류로 알리며 전체 장표 이미지로 대체하지 않는다.
 `deck.editable.json`의 텍스트 보존 결과와 이미지 개수를 확인한다.

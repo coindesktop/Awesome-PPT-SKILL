@@ -35,4 +35,5 @@
 - 차트·표·문장 속 핵심 숫자는 옮겨 적지 말고 `pivot ... --emit chart|table|cell`이 출력한 조각을 붙인다. 조각에는 만든 명령이
   `data-pivot`으로 남는다. 다음 달·분기 자료가 오면 `pptkit html refresh deck.html --data 이전.xlsx=새.xlsx`로 값을 갱신하고,
   `문장 확인` 줄(부호가 바뀐 숫자, 이전 값이 남은 문장)을 고쳐 쓴 뒤 다시 빌드한다.
+- 이익·현금의 증감 요인은 `"type":"waterfall"`(시작·증감·끝)을 쓴다.
 - 금액과 비율을 한 장에 보이려면 `"type":"combo"`(막대 + `"as":"line"`, `"axis":"right"`)를 쓴다.

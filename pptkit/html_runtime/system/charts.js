@@ -4,11 +4,30 @@
 // Canvas text does not wait for a web font nobody has asked for yet: load the chart fonts, then draw.
 const pptkitChartFonts=[...new Set([...document.querySelectorAll('[data-pptx="chart"]')].map(el=>{
   try{return JSON.parse(document.getElementById(el.dataset.source).textContent).font||'Pretendard'}catch(e){return 'Pretendard'}}))];
+// waterfall -> stacked columns: invisible base, rises, falls, totals (same rule as html_deck._waterfall).
+const pptkitWaterfall=spec=>{
+  const values=spec.series[0].values, totals=new Set(spec.totals||[0,values.length-1]), sign=spec.negativeSign||'-';
+  const base=[],up=[],down=[],total=[];let running=0;
+  values.forEach((v,i)=>{
+    if(totals.has(i)){const t=v==null?running:v;base.push(0);up.push(0);down.push(0);total.push(t);running=t;}
+    else{base.push(running+Math.min(v,0));up.push(Math.max(v,0));down.push(Math.max(-v,0));total.push(0);running+=v;}});
+  const c={up:'#1E8E5A',down:'#D64545',total:'#1F3A68',...(spec.colors&&!Array.isArray(spec.colors)?spec.colors:{})};
+  const f=spec.numberFormat||'#,##0';
+  return {...spec,type:'stacked-column',colors:null,waterfall:true,series:[
+    {name:'_base',values:base,role:'base'},{name:'증가',values:up,color:c.up,labelFormat:`"+"${f};;`},
+    {name:'감소',values:down,color:c.down,labelFormat:`"${sign}"${f};;`},
+    {name:spec.series[0].name||'합계',values:total,color:c.total,labelFormat:`${f};;`}]};
+};
+// The first section of an Excel number format: "prefix"#,##0.0"suffix" (zeros are hidden by the ;; sections).
+const pptkitFormat=code=>{const first=code.split(';')[0], pre=(first.match(/^"([^"]*)"/)||[,''])[1],
+  post=(first.match(/"([^"]*)"$/)||[,''])[1], d=((first.match(/0\.(0+)/)||[,''])[1]).length, comma=first.includes(',');
+  return v=>pre+(comma?v.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d}):v.toFixed(d))+(post!==pre||!pre?post:'');};
 window.pptkitReady=Promise.all(pptkitChartFonts.flatMap(f=>[`16px "${f}"`,`700 16px "${f}"`].map(q=>document.fonts.load(q).catch(()=>[]))))
   .then(()=>document.fonts.ready).then(()=>{
   const palette=['#315EF5','#F28C28','#13A89E','#8E5CD9','#C9CED6'];
   for(const el of document.querySelectorAll('[data-pptx="chart"]')){
-    const spec=JSON.parse(document.getElementById(el.dataset.source).textContent);
+    let spec=JSON.parse(document.getElementById(el.dataset.source).textContent);
+    if(spec.type==='waterfall')spec=pptkitWaterfall(spec);
     const canvas=document.createElement('canvas');el.appendChild(canvas);
     const type=spec.type, line=type==='line', donut=type==='doughnut', combo=type==='combo', area=type.endsWith('area');
     const asLine=s=>combo&&(s.as==='line'||s.line===true), right=combo&&spec.series.some(s=>asLine(s)&&(s.axis==='right'||s.axis==='secondary'));
@@ -32,10 +51,10 @@ window.pptkitReady=Promise.all(pptkitChartFonts.flatMap(f=>[`16px "${f}"`,`700 1
       if(spec.showValues===false||(area&&spec.showValues!==true))return;
       const g=chart.ctx;g.save();g.font=`${ticks.font.size}px ${ticks.font.family}`;
       chart.data.datasets.forEach((ds,di)=>chart.getDatasetMeta(di).data.forEach((el,i)=>{
-        const v=ds.data[i];if(v==null)return;
+        const v=ds.data[i];if(v==null||ds.pptkitSkip||(ds.pptkitFmt&&!v))return;
         const fill=Array.isArray(ds.backgroundColor)?ds.backgroundColor[i]:ds.backgroundColor;
         const lined=line||ds.type==='line';
-        let x=el.x,y=el.y,text=(ds.type==='line'&&combo?lineFmt:fmt)(v),color=ticks.color;g.textAlign='center';g.textBaseline='middle';
+        let x=el.x,y=el.y,text=(ds.pptkitFmt||(ds.type==='line'&&combo?lineFmt:fmt))(v),color=ticks.color;g.textAlign='center';g.textBaseline='middle';
         if(donut){const total=ds.data.reduce((a,b)=>a+b,0)||1;const p=el.tooltipPosition();x=p.x;y=p.y;
           text=spec.showPercent===false?fmt(v):Math.round(v/total*100)+'%';color=inkOn(fill);}
         else if(stacked){x=horizontal?(el.x+el.base)/2:el.x;y=horizontal?el.y:(el.y+el.base)/2;color=inkOn(fill);
@@ -50,7 +69,7 @@ window.pptkitReady=Promise.all(pptkitChartFonts.flatMap(f=>[`16px "${f}"`,`700 1
     const valueScale={beginAtZero:true,stacked,max:percent?100:spec.maxValue,ticks:{...ticks,stepSize:percent?25:spec.majorUnit,
       callback:percent?(v=>v+'%'):undefined},
       afterBuildTicks:axis=>{if(spec.majorUnit&&!percent)axis.ticks=axis.ticks.filter(t=>Math.abs(t.value/spec.majorUnit-Math.round(t.value/spec.majorUnit))<1e-8)}};
-    const legend={display:donut||spec.series.length>1,position:spec.legend||'bottom',
+    const legend={display:(donut||spec.series.length>1)&&!spec.waterfall,position:spec.legend||'bottom',
       labels:{color:ticks.color,font:ticks.font,usePointStyle:true,boxWidth:8,padding:20,
         sort:(a,b)=>a.datasetIndex-b.datasetIndex}};  // the series order, as in PowerPoint (draw order aside)
     if(donut){
@@ -68,7 +87,8 @@ window.pptkitReady=Promise.all(pptkitChartFonts.flatMap(f=>[`16px "${f}"`,`700 1
       if(area)return {label:s.name,data:s.values,borderColor:color,backgroundColor:color,borderWidth:0,pointRadius:0,
         fill:stacked?(k?'-1':'origin'):'origin',tension:0,order:1};
       return {label:s.name,data:percent?s.values.map((v,i)=>v/totals[i]*100):s.values,
-        backgroundColor:s.colors?s.colors.map(hex):color,borderColor:color,borderWidth:line?3:0,
+        pptkitSkip:s.role==='base',pptkitFmt:s.labelFormat?pptkitFormat(s.labelFormat):null,
+        backgroundColor:s.role==='base'?'rgba(0,0,0,0)':s.colors?s.colors.map(hex):color,borderColor:color,borderWidth:line?3:0,
         pointRadius:0,pointHoverRadius:0,tension:0,borderRadius:0,barPercentage:stacked?.75:.65,categoryPercentage:.8,order:1};
     })},options:{animation:false,responsive:true,maintainAspectRatio:false,indexAxis:horizontal?'y':'x',
       plugins:{legend,tooltip:{enabled:false}},
