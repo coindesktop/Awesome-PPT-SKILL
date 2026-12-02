@@ -156,6 +156,21 @@ def _slides(deck):
     c += emoji(['축하', '성장', '아이디어', '목표'], deck, left=64, top=430, size=96, gap=40, across=True)
     c += flags(['한국', '미국', '일본', '베트남'], deck, left=640, top=450, size=64, across=True)
     s.append((c, '사람 그림이 원 안에 잘려 보이는가(네모 흰 배경이 없어야 함). 이모지·국기 배경이 투명한가. 그림을 눌러 대체 텍스트가 이름으로 들어 있는가.'))
+
+    # 11-12. animation and morph
+    c = _head(11, 'MOTION', '애니메이션: 클릭할 때마다 하나씩 나타나야 합니다')
+    c += ('<div data-pptx="shape" id="st-morph" style="left:64px;top:200px;width:240px;height:140px;background:#164F46;'
+          'border-radius:12px"></div>')
+    for i, (anim, text) in enumerate((('fade', '1. 서서히 나타나기(fade)'), ('wipe', '2. 왼쪽부터 닦아 내기(wipe)'),
+                                       ('rise', '3. 아래에서 떠오르기(rise)'))):
+        c += _t(text, 380, 200 + i * 70, 700, 'subhead', '').replace('<p ', f'<p data-anim="{anim}" ', 1)
+    c += (_t('4. 이 두 줄은 한 번에(appear)', 380, 420, 700, 'body').replace('<p ', '<p data-anim="appear" data-step="9" ', 1)
+          + _t('   같은 클릭에 함께 나타납니다', 380, 460, 700, 'body').replace('<p ', '<p data-anim="appear" data-step="9" ', 1))
+    s.append((c, '슬라이드 쇼에서 클릭할 때마다 1→2→3→4 순서로 나타나는가. 4의 두 줄은 한 번에. 장 전환은 서서히(fade).'))
+    c = _head(12, 'MORPH', '모프: 앞 장의 초록 상자가 미끄러지듯 커져야 합니다')
+    c += ('<div data-pptx="shape" id="st-morph" style="left:560px;top:180px;width:640px;height:420px;background:#164F46;'
+          'border-radius:24px"></div>')
+    s.append((c, '11장에서 12장으로 넘길 때 초록 상자가 움직이며 커지는가(모프, PowerPoint 2019·365). 이전 버전은 서서히 바뀌면 정상.'))
     return s
 
 
@@ -169,7 +184,9 @@ def selftest(out_dir='pptkit-selftest', render=True):
     deck.write_text('', encoding='utf-8')  # the picture helpers place their PNGs next to it
     slides = _slides(deck)
     a = 'selftest.assets/'
-    body = ''.join(f'<section class="slide strategy">{c}<aside data-notes>확인할 것: {escape(n)}</aside></section>' for c, n in slides)
+    moves = {10: 'fade', 11: 'morph'}  # slides 11 and 12 (0-based index)
+    body = ''.join(f'<section class="slide strategy"' + (f' data-transition="{moves[i]}"' if i in moves else '')
+                   + f'>{c}<aside data-notes>확인할 것: {escape(n)}</aside></section>' for i, (c, n) in enumerate(slides))
     deck.write_text(f'<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>pptkit 점검</title>'
                     f'<link rel="stylesheet" href="{a}tokens.css"><link rel="stylesheet" href="{a}system.css"></head><body>{body}'
                     f'<script src="{a}chart.umd.js"></script><script src="{a}charts.js"></script><script src="{a}icons.js"></script>'

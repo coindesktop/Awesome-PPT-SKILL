@@ -38,6 +38,7 @@
   };
   const SHAPES = ['chevron','arrow','arrow-right','arrow-down','diamond','triangle','trapezoid','funnel','hexagon',
     'pie-25','pie-50','pie-75','star','star-half'];
+  const ANIMS = ['appear','fade','wipe','rise'], TRANSITIONS = ['fade','push','wipe','morph'];
   if (!slides.length) errors.push('section.slide가 없습니다. pptkit html init으로 시작하세요.');
   for (const [index, slide] of slides.entries()) {
     const prefix = `S${index + 1}`;
@@ -94,7 +95,7 @@
     }
     for (const el of nodes) {
       if (el.parentElement?.closest('[data-pptx="text"],[data-pptx="table"],[data-pptx="chart"]')) continue;
-      const kind = el.dataset.pptx, s = getComputedStyle(el), rect = el.getBoundingClientRect();
+      const kind = el.dataset.pptx, s = getComputedStyle(el), rect = el.getBoundingClientRect(), before = entries.length;
       if (kind === 'connector' && !el.pptkitRoute) {
         errors.push(`${prefix} ${el.id || 'connector'}: data-from·data-to가 같은 장에 있는 요소의 id를 가리켜야 합니다.`);
         continue;
@@ -235,11 +236,19 @@
           entries.push({kind,name,box,data});
         } catch { errors.push(`${label}: data-source가 올바른 JSON script를 가리켜야 합니다.`); }
       } else errors.push(`${label}: 알 수 없는 data-pptx 종류입니다.`);
+      if (el.dataset.anim !== undefined && entries.length > before) {
+        if (!ANIMS.includes(el.dataset.anim)) errors.push(`${label}: data-anim은 ${ANIMS.join(', ')} 중 하나입니다.`);
+        if (el.dataset.step !== undefined && !/^\d+$/.test(el.dataset.step)) errors.push(`${label}: data-step은 1, 2처럼 숫자입니다.`);
+        Object.assign(entries[entries.length - 1], {anim: el.dataset.anim, step: el.dataset.step ?? null});
+      }
     }
+    if (slide.dataset.transition && !TRANSITIONS.includes(slide.dataset.transition))
+      errors.push(`${prefix}: data-transition은 ${TRANSITIONS.join(', ')} 중 하나입니다.`);
     // The slide title PowerPoint knows (outline, accessibility checker, PDF bookmarks): data-title, else the first h1/h2.
     const title = entries.find(e => e.titleMark) || entries.find(e => e.heading);
     if (title) title.title = true;
     result.push({background:cssColor(getComputedStyle(slide).backgroundColor), layout:slide.dataset.layout || '',
+      transition:slide.dataset.transition || '',
       notes:slide.querySelector('[data-notes]')?.textContent.trim() || '', entries});
   }
   return {slides:result, errors:[...new Set(errors)]};

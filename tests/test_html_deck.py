@@ -927,9 +927,10 @@ def test_selftest_deck_lists_what_to_check(tmp_path):
     from pptkit.html_selftest import selftest
     msg=selftest(tmp_path/'st',render=False)
     prs=Presentation(tmp_path/'st'/'selftest.pptx')
-    assert len(prs.slides)==10 and all(s.notes_slide.notes_text_frame.text.startswith('확인할 것:') for s in prs.slides)
+    assert len(prs.slides)==12 and all(s.notes_slide.notes_text_frame.text.startswith('확인할 것:') for s in prs.slides)
+    assert not _schema_problems(tmp_path/'st'/'selftest.pptx')  # every part, against the ISO schema
     checklist=(tmp_path/'st'/'selftest-checklist.md').read_text(encoding='utf-8')
-    assert checklist.count('\n10. ')==1 and '상자를 아래로 끌어' in checklist and '글꼴' in msg
+    assert checklist.count('\n12. ')==1 and '상자를 아래로 끌어' in checklist and '글꼴' in msg
 
 
 def test_combo_and_area_charts(tmp_path):
@@ -954,3 +955,29 @@ def test_combo_and_area_charts(tmp_path):
     assert stack.chart_type==XL_CHART_TYPE.AREA_STACKED and not stack.plots[0].has_data_labels  # areas read by shape
     with pytest.raises(ValueError,match='combo'):
         html_deck._chart(None,{'data':{**spec,'series':spec['series'][:1]},'box':{}})
+
+
+def _schema_problems(path):
+    import importlib.util
+    spec=importlib.util.spec_from_file_location('validate_pptx',Path(__file__).resolve().parents[1]/'scripts'/'validate_pptx.py')
+    mod=importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+    return mod.check(path)
+
+
+def test_animations_and_transitions(tmp_path):
+    body=('<div data-pptx="shape" id="card" data-anim="fade" data-step="1" style="position:absolute;left:40px;top:40px;width:300px;height:80px;background:#E8EEEA"></div>'
+          '<p data-pptx="text" data-in="card" data-anim="fade" data-step="1" style="position:absolute;left:50px;top:60px;width:280px">첫째</p>'
+          '<p data-pptx="text" data-anim="rise" style="position:absolute;left:40px;top:200px;width:300px">둘째</p>'
+          '<p data-pptx="text" data-anim="wipe" style="position:absolute;left:40px;top:300px;width:300px">셋째</p>')
+    page=html(tmp_path,body).read_text(encoding='utf-8').replace('<section class="slide">','<section class="slide" data-transition="morph">')
+    src=tmp_path/'a.html'; src.write_text(page,encoding='utf-8')
+    data=html_deck._measure(src)
+    out=tmp_path/'a.pptx'
+    report=html_deck._assemble(data,out)
+    assert report['animation_clicks']==3 and not _schema_problems(out)
+    xml=etree_str(Presentation(out).slides[0]._element)
+    assert xml.count('presetClass="entr"')==3 and xml.count('delay="indefinite"')==3  # the card and its text are one effect
+    assert 'p159:morph' in xml and '<p:fade/>' in xml and 'ppt_y+.1' in xml and 'wipe(left)' in xml
+    for bad,msg in (('data-anim="spin"','data-anim'),('data-anim="fade" data-step="x"','data-step')):
+        with pytest.raises(ValueError,match=msg):
+            html_deck._measure(html(tmp_path,f'<p data-pptx="text" {bad} style="position:absolute;left:0;top:0;width:100px">가</p>'))

@@ -604,6 +604,7 @@ def _image(slide, entry):
             picture.crop_left=picture.crop_right=(1-ratio)/2
         else:
             picture.crop_top=picture.crop_bottom=(1-1/ratio)/2
+    return picture
 
 
 def _icon(slide, entry):
@@ -754,6 +755,7 @@ def _table(slide, entry):
     for record in cells:
         if record['rs']>1 or record['cs']>1:
             table.cell(record['r'],record['c']).merge(table.cell(record['r']+record['rs']-1,record['c']+record['cs']-1))
+    return frame
 
 
 CHART_TYPES = {
@@ -1038,6 +1040,7 @@ def _chart(slide, entry):
                 for n,point in enumerate(native.points):
                     _point_label(point,_ink_on(colors[n % len(colors)]),font_size,
                                  '0%' if pct else label_format, pct)
+    return frame
 
 
 def _assemble(data, output, template=None):
@@ -1047,7 +1050,7 @@ def _assemble(data, output, template=None):
     else:
         prs = Presentation()
         prs.slide_width,prs.slide_height = Inches(WIDTH/96),Inches(HEIGHT/96)
-    expected_texts=[]
+    expected_texts,clicks=[],0
     for record in data['slides']:
         if template:
             slide = prs.slides.add_slide(pick(prs, record.get('layout')))
@@ -1055,7 +1058,7 @@ def _assemble(data, output, template=None):
         else:
             slide = prs.slides.add_slide(prs.slide_layouts[6])
             _fill(slide.background.fill,record['background'])
-        named, pending = {}, []
+        named, pending, moving = {}, [], []
         for entry in record['entries']:
             if entry['kind']=='text':
                 made = _text(slide, entry, named.get(entry.get('into')))
@@ -1064,8 +1067,13 @@ def _assemble(data, output, template=None):
                         'brand':_brand,'connector':_connector,'qr':_qr,'vector':_vector}[entry['kind']](slide,entry)
             if entry['kind']=='shape': named[entry['name']] = made
             if entry['kind']=='connector': pending.append((made, entry))
+            if entry.get('anim') and made is not None and all(m[0].shape_id != made.shape_id for m in moving):
+                moving.append((made, entry['anim'], entry.get('step')))  # text inside a shape: one effect for both
             if entry['kind']=='text': expected_texts.append(''.join(r['text'] for r in entry['runs']))
         _glue(slide, pending)
+        from . import html_motion
+        html_motion.transition(slide, record.get('transition'))
+        clicks += html_motion.timing(slide, moving)
         slide.notes_slide.notes_text_frame.text = record['notes']
     output=Path(output).resolve()
     output.parent.mkdir(parents=True,exist_ok=True)
@@ -1084,6 +1092,7 @@ def _assemble(data, output, template=None):
                 'native_shapes':counts['shape']+counts['icon']+counts['brand']+counts['connector']+counts['qr']+counts['vector'],
                 'native_tables':counts['table'],'native_charts':counts['chart'],'images':counts['image'],
                 **({'native_maps':counts['map']} if counts['map'] else {}),
+                **({'animation_clicks':clicks} if clicks else {}),
                 'text_preservation':'passed','visual_review':'pending'}
         if template: report['template']=Path(template).name
         draft.replace(output)
@@ -1363,5 +1372,6 @@ def run(args):
         overlaps+=f'글꼴 없음: {", ".join(lost)} → 이 PC의 PowerPoint는 다른 글꼴로 그립니다. pptkit html fonts --install\n'
     return (kept + overlaps + f'HTML → PPT 변환 완료: {report["slides"]}장, 텍스트 {report["native_text"]}, '
             f'도형 {report["native_shapes"]}, 표 {report["native_tables"]}, 차트 {report["native_charts"]}, '
-            + (f'지도 {report["native_maps"]}, ' if report.get("native_maps") else '') +
+            + (f'지도 {report["native_maps"]}, ' if report.get("native_maps") else '')
+            + (f'애니메이션 클릭 {report["animation_clicks"]}번, ' if report.get("animation_clicks") else '') +
             f'이미지 {report["images"]} → {out}\n편집형 텍스트 보존 검사 통과. PPT 시각 검수는 별도로 필요합니다.')
