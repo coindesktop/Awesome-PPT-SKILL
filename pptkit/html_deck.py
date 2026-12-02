@@ -467,6 +467,8 @@ def _shape(slide, entry):
     shape.name = entry['name']
     shape.shadow.inherit = False
     _fill(shape.fill, entry['fill'])
+    if entry.get('gradient'):
+        _gradient(shape, entry['gradient'], entry['fill'])
     shape.line.fill.background()
     if kind == MSO_SHAPE.ROUNDED_RECTANGLE:
         shape.adjustments[0] = min(0.5, entry['radius']/min(box['w'],box['h']))
@@ -486,6 +488,32 @@ def _shape(slide, entry):
                 line.line.width = Pt(border['width']*0.75)
     return shape
 
+
+
+def _gradient(shape, grad, under):
+    """CSS linear-gradient -> a:gradFill. CSS 0deg points up and turns clockwise; DrawingML 0 points right, so
+    ang = CSS - 90. A background colour under a see-through gradient is blended into each stop (one fill per shape)."""
+    from lxml import etree
+    A = '{http://schemas.openxmlformats.org/drawingml/2006/main}'
+    sp = shape._element.spPr
+    for old in sp.findall(A + 'solidFill') + sp.findall(A + 'noFill') + sp.findall(A + 'gradFill'):
+        sp.remove(old)
+    fill = etree.Element(A + 'gradFill', rotWithShape='1')
+    stops = etree.SubElement(fill, A + 'gsLst')
+    base = under if under and under['alpha'] > 0 else None
+    for stop in grad['stops']:
+        color, alpha = stop['color']['hex'], stop['color']['alpha']
+        if base is not None and alpha < 1:  # over an opaque colour: the mix is what the browser shows
+            mix = lambda a, b: round(int(a, 16) * alpha + int(b, 16) * (1 - alpha))
+            color = ''.join(f'{mix(color[i:i + 2], base["hex"][i:i + 2]):02X}' for i in (0, 2, 4))
+            alpha = base['alpha']
+        gs = etree.SubElement(stops, A + 'gs', pos=str(round(min(max(stop['pos'], 0), 1) * 100000)))
+        clr = etree.SubElement(gs, A + 'srgbClr', val=color.upper())
+        if alpha < 1:
+            etree.SubElement(clr, A + 'alpha', val=str(round(alpha * 100000)))
+    etree.SubElement(fill, A + 'lin', ang=str(round(((grad['angle'] - 90) % 360) * 60000)), scaled='0')
+    geom = sp.find(A + 'prstGeom') if sp.find(A + 'prstGeom') is not None else sp.find(A + 'custGeom')
+    geom.addnext(fill)
 
 GLUE ={'top': 0, 'left': 1, 'bottom': 2, 'right': 3}  # connection sites of rect, roundRect and diamond
 GLUABLE = {'rect', 'roundRect', 'diamond'}
@@ -564,6 +592,42 @@ def _glue(slide, pending):
                 etree.SubElement(cnv, A + tag, id=str(target.shape_id), idx=str(GLUE[side]))
 
 
+_SHRUNK = []  # (bytes before, bytes after) per picture this build made smaller
+
+
+def _optimized(image, entry):
+    """Keep about twice the pixels the slide shows (sharp on a 4K screen), in the same format: JPEG at quality 85,
+    PNG optimised. EXIF rotation is applied to the pixels so PowerPoint and the browser agree on which way is up.
+    Returns the original when there is little to gain or the format is not one Pillow reads."""
+    from PIL import Image, ImageOps
+    raw = image.getvalue() if isinstance(image, BytesIO) else Path(image).read_bytes()
+    try:
+        pic = Image.open(BytesIO(raw))
+        pic.load()
+    except Exception:
+        return image
+    if pic.format not in ('JPEG', 'PNG'):
+        return image
+    upright = ImageOps.exif_transpose(pic)
+    turned = upright.size != pic.size or (pic.getexif().get(0x0112, 1) != 1)
+    box = entry['box']
+    need = 2 * max(box['w'] / upright.width, box['h'] / upright.height)
+    if (need > 0.75 or entry.get('keep')) and not turned:
+        return image
+    if need < 0.75 and not entry.get('keep'):
+        upright = upright.resize((max(1, round(upright.width * need)), max(1, round(upright.height * need))), Image.LANCZOS)
+    out = BytesIO()
+    if pic.format == 'JPEG':
+        upright.convert('RGB').save(out, 'JPEG', quality=85, optimize=True, progressive=True)
+    else:
+        upright.save(out, 'PNG', optimize=True)
+    if len(out.getvalue()) >= len(raw) and not turned:
+        return image
+    _SHRUNK.append((len(raw), len(out.getvalue())))
+    out.seek(0)
+    return out
+
+
 def _image(slide, entry):
     src = entry['src']
     if src.startswith('data:image/'):
@@ -575,6 +639,7 @@ def _image(slide, entry):
         image = str(Path(url2pathname(parsed.path)))
     else:
         raise ValueError('이미지는 로컬 파일 또는 base64 data URL이어야 합니다.')
+    image = _optimized(image, entry)
     box = dict(entry['box'])
     if entry['fit'] == 'contain':
         iw,ih = entry['natural']
@@ -1051,6 +1116,7 @@ def _assemble(data, output, template=None):
         prs = Presentation()
         prs.slide_width,prs.slide_height = Inches(WIDTH/96),Inches(HEIGHT/96)
     expected_texts,clicks=[],0
+    _SHRUNK.clear()
     for record in data['slides']:
         if template:
             slide = prs.slides.add_slide(pick(prs, record.get('layout')))
@@ -1093,6 +1159,7 @@ def _assemble(data, output, template=None):
                 'native_tables':counts['table'],'native_charts':counts['chart'],'images':counts['image'],
                 **({'native_maps':counts['map']} if counts['map'] else {}),
                 **({'animation_clicks':clicks} if clicks else {}),
+                **({'images_shrunk':[len(_SHRUNK),sum(a for a,_ in _SHRUNK),sum(b for _,b in _SHRUNK)]} if _SHRUNK else {}),
                 'text_preservation':'passed','visual_review':'pending'}
         if template: report['template']=Path(template).name
         draft.replace(output)
@@ -1374,4 +1441,7 @@ def run(args):
             f'도형 {report["native_shapes"]}, 표 {report["native_tables"]}, 차트 {report["native_charts"]}, '
             + (f'지도 {report["native_maps"]}, ' if report.get("native_maps") else '')
             + (f'애니메이션 클릭 {report["animation_clicks"]}번, ' if report.get("animation_clicks") else '') +
-            f'이미지 {report["images"]} → {out}\n편집형 텍스트 보존 검사 통과. PPT 시각 검수는 별도로 필요합니다.')
+            f'이미지 {report["images"]} → {out}\n'
+            + (f'사진 {report["images_shrunk"][0]}장을 화면 크기의 2배 해상도로 줄임: {report["images_shrunk"][1]/1e6:.1f}MB → '
+               f'{report["images_shrunk"][2]/1e6:.1f}MB (원본 그대로 두려면 img에 data-keep)\n' if report.get('images_shrunk') else '')
+            + '편집형 텍스트 보존 검사 통과. PPT 시각 검수는 별도로 필요합니다.')

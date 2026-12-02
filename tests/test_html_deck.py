@@ -1,4 +1,5 @@
 """Browser-to-PPT tests for observable editability and fail-closed export behavior."""
+from io import BytesIO
 import math
 import json
 from pathlib import Path
@@ -159,7 +160,7 @@ def test_portable_working_artifacts_are_native_and_editable(tmp_path):
 @pytest.mark.parametrize('body,match',[
     ('<p>누락되면 안 되는 내용</p>','표시가 없는 텍스트'),
     ('<img src="missing.png" style="width:100px;height:100px">','이미지에 data-pptx'),
-    ('<div data-pptx="shape" style="width:100px;height:100px;background:linear-gradient(red,blue)"></div>','backgroundImage'),
+    ('<div data-pptx="shape" style="width:100px;height:100px;background:radial-gradient(red,blue)"></div>','backgroundImage'),
     ('<p data-pptx="text" style="position:absolute;left:1300px">영역 밖</p>','영역을 벗어'),
     ('<div style="width:100px;height:100px;background:red"></div>','배경·테두리'),
     ('<p data-pptx="text" style="width:20px;height:20px">긴 한국어 텍스트 넘침</p>','내용이 요소 크기'),
@@ -981,3 +982,36 @@ def test_animations_and_transitions(tmp_path):
     for bad,msg in (('data-anim="spin"','data-anim'),('data-anim="fade" data-step="x"','data-step')):
         with pytest.raises(ValueError,match=msg):
             html_deck._measure(html(tmp_path,f'<p data-pptx="text" {bad} style="position:absolute;left:0;top:0;width:100px">가</p>'))
+
+
+def test_gradient_overlay_and_picture_shrinking(tmp_path):
+    big=Image.new('RGB',(3000,2000),(40,90,140))
+    for x in range(0,3000,7): big.paste((x%255,120,200-x%200),(x,0,x+3,2000))
+    big.save(tmp_path/'photo.jpg',quality=95)
+    side=Image.new('RGB',(300,200),(200,40,40)); side.paste((40,40,200),(0,0,150,200))
+    e=Image.Exif(); e[0x0112]=6; side.save(tmp_path/'side.jpg',quality=95,exif=e)  # stored sideways, shown upright
+    body=('<img data-pptx="image" src="photo.jpg" alt="" style="position:absolute;left:0;top:0;width:640px;height:360px;object-fit:cover">'
+          '<img data-pptx="image" src="photo.jpg" data-keep alt="" style="position:absolute;left:700px;top:0;width:200px;height:200px;object-fit:cover">'
+          '<img data-pptx="image" src="side.jpg" alt="" style="position:absolute;left:950px;top:0;width:200px;height:300px;object-fit:contain">'
+          '<div data-pptx="shape" style="position:absolute;left:0;top:0;width:640px;height:360px;'
+          'background:linear-gradient(90deg, rgba(10,20,30,0.9) 0%, rgba(10,20,30,0) 70%)"></div>'
+          '<div data-pptx="shape" style="position:absolute;left:0;top:400px;width:200px;height:100px;background-color:#FFFFFF;'
+          'background-image:linear-gradient(to bottom, rgba(0,0,0,0.5), rgba(0,0,0,0))"></div>')
+    data=html_deck._measure(html(tmp_path,body))
+    out=tmp_path/'g.pptx'
+    report=html_deck._assemble(data,out)
+    assert report['images_shrunk'][0]==2 and report['images_shrunk'][2]<report['images_shrunk'][1]/4  # the data-keep copy stays
+    assert not _schema_problems(out)
+    shapes=list(Presentation(out).slides[0].shapes)
+    from PIL import Image as I
+    cover,kept,side_pic=[I.open(BytesIO(s.image.blob)) for s in shapes[:3]]
+    assert cover.width==1280 and kept.width==3000 and side_pic.size==(200,300)  # 2x the shown size; the turn applied
+    A='{http://schemas.openxmlformats.org/drawingml/2006/main}'
+    grad=shapes[3]._element.spPr.find(A+'gradFill')
+    assert grad.find(A+'lin').get('ang')=='0' and [g.get('pos') for g in grad.iter(A+'gs')]==['0','70000']
+    assert grad.find(f'.//{A}alpha').get('val')=='90000'
+    over=shapes[4]._element.spPr.find(A+'gradFill')  # on white: the stops are mixed with the white below
+    assert over.find(A+'lin').get('ang')=='5400000' and [c.get('val') for c in over.iter(A+'srgbClr')]==['808080','FFFFFF']
+    bad=html(tmp_path,'<div data-pptx="shape" style="position:absolute;width:20px;height:20px;background:radial-gradient(red, blue)"></div>')
+    with pytest.raises(ValueError,match='linear-gradient'):
+        html_deck._measure(bad)

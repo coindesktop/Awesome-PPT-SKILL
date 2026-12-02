@@ -39,6 +39,24 @@
   const SHAPES = ['chevron','arrow','arrow-right','arrow-down','diamond','triangle','trapezoid','funnel','hexagon',
     'pie-25','pie-50','pie-75','star','star-half'];
   const ANIMS = ['appear','fade','wipe','rise'], TRANSITIONS = ['fade','push','wipe','morph'];
+  // One CSS linear-gradient -> {angle in CSS degrees, stops [{pos 0-1, color}]}; anything else returns null.
+  const gradient = value => {
+    const m = /^linear-gradient\((.*)\)$/.exec(value || '');
+    if (!m) return null;
+    const parts = m[1].split(/,(?![^(]*\))/).map(t => t.trim());
+    let angle = 180;
+    const sides = {top: 0, right: 90, bottom: 180, left: 270, 'top right': 45, 'right top': 45, 'bottom right': 135,
+      'right bottom': 135, 'bottom left': 225, 'left bottom': 225, 'top left': 315, 'left top': 315};
+    if (/^-?[\d.]+deg$/.test(parts[0])) angle = parseFloat(parts.shift());
+    else if (/^to /.test(parts[0])) { const side = sides[parts.shift().slice(3)]; if (side === undefined) return null; angle = side; }
+    const stops = [];
+    for (const [i, part] of parts.entries()) {
+      const c = /^(rgba?\([^)]*\))(?:\s+(-?[\d.]+)%)?$/.exec(part);
+      if (!c) return null;
+      stops.push({pos: c[2] !== undefined ? parseFloat(c[2]) / 100 : i / Math.max(parts.length - 1, 1), color: cssColor(c[1])});
+    }
+    return stops.length >= 2 ? {angle: ((angle % 360) + 360) % 360, stops} : null;
+  };
   if (!slides.length) errors.push('section.slide가 없습니다. pptkit html init으로 시작하세요.');
   for (const [index, slide] of slides.entries()) {
     const prefix = `S${index + 1}`;
@@ -67,7 +85,7 @@
       const label = `${prefix} ${el.id || el.tagName.toLowerCase()}`;
       for (const [key, value] of Object.entries({transform:s.transform, filter:s.filter,
         backdropFilter:s.backdropFilter, boxShadow:el.dataset.pptx === 'shape' ? 'none' : s.boxShadow, textShadow:s.textShadow,
-        backgroundImage:el === slide && slide.dataset.layout ? 'none' : s.backgroundImage,  // layout picture: preview only
+        backgroundImage:(el === slide && slide.dataset.layout) || (el.dataset.pptx === 'shape' && gradient(s.backgroundImage)) ? 'none' : s.backgroundImage,  // layout picture: preview only; shapes may hold one linear gradient
         clipPath:SHAPES.includes(el.dataset.shape) ? 'none' : s.clipPath, maskImage:s.maskImage})) {
         if (value && value !== 'none') errors.push(`${label}: ${key}은 편집형 변환 v1에서 지원하지 않습니다.`);
       }
@@ -146,7 +164,9 @@
         }
         if (el.dataset.shape && !SHAPES.includes(el.dataset.shape))
           errors.push(`${label}: data-shape는 ${SHAPES.join(', ')} 중 하나입니다.`);
-        entries.push({kind,name,box,fill:cssColor(s.backgroundColor),sides,shadow,
+        if (s.backgroundImage !== 'none' && !gradient(s.backgroundImage))
+          errors.push(`${label}: 도형 배경 그림은 linear-gradient 하나만 지원합니다(색 지정은 rgba).`);
+        entries.push({kind,name,box,fill:cssColor(s.backgroundColor),gradient:gradient(s.backgroundImage),sides,shadow,
           preset:SHAPES.includes(el.dataset.shape) ? el.dataset.shape : null, tip:parseFloat(s.getPropertyValue('--tip')) || 24,
           ellipse:radii[0].includes('%') && radius >= 50,
           radius:radii[0].includes('%') ? Math.min(box.w,box.h)*radius/100 : radius});
@@ -162,7 +182,7 @@
         const rr = parseFloat(corners[0]) || 0;
         const radius = corners[0].includes('%') ? Math.min(box.w, box.h) * rr / 100 : rr;
         entries.push({kind,name,box,src:el.currentSrc,fit:s.objectFit,natural:[el.naturalWidth,el.naturalHeight],
-          alt:el.getAttribute('alt'), radius, round:corners[0].includes('%') && rr >= 50});
+          alt:el.getAttribute('alt'), radius, round:corners[0].includes('%') && rr >= 50, keep:el.hasAttribute('data-keep')});
       } else if (kind === 'table') {
         if (el.tagName !== 'TABLE') errors.push(`${label}: table 태그를 사용하세요.`);
         // colspan/rowspan: place every cell on the grid it occupies, then merge natively.
