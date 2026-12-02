@@ -1037,3 +1037,34 @@ def test_waterfall_chart(tmp_path):
     for values,msg in (([10,-30,None],'0 아래'),([10,None,None],'비울 수 없')):
         with pytest.raises(ValueError,match=msg):
             html_deck._waterfall({**spec,'categories':['a','b','c'],'series':[{'values':values}]})
+
+
+def test_photo_search_pick_and_credit(tmp_path, monkeypatch):
+    import io
+    from pptkit import html_photos
+    assert html_photos.query('서울 야경 drone') == ('seoul city night drone', [])
+    assert html_photos.query('뀨뀨 회의')[1] == ['뀨뀨']
+    webp=io.BytesIO(); Image.new('RGB',(400,300),(20,40,80)).save(webp,'WEBP')
+    rows=[{'id':'a-1','url':'https://img/a.jpg','license':'cc0','title':'Seoul','creator':'kim','source':'rawpixel',
+           'width':4000,'height':3000,'foreign_landing_url':'https://land/a'},
+          {'id':'b-2','url':'https://img/b.jpg','license':'by','license_version':'4.0','title':'Han river','creator':'lee',
+           'source':'flickr','width':3000,'height':2000,'foreign_landing_url':'https://land/b'},
+          {'id':'c-3','url':'https://img/c.jpg','license':'by-nc','title':'no','source':'flickr'}]
+    asked=[]
+    def fake(req,timeout):
+        url=req.full_url; asked.append(url)
+        if '/v1/images/?' in url: return io.BytesIO(json.dumps({'results':rows}).encode())
+        if url.endswith('/thumb/'): return io.BytesIO(webp.getvalue())
+        return io.BytesIO(webp.getvalue())
+    monkeypatch.setattr(html_photos,'urlopen',fake)
+    deck=tmp_path/'d.html'; deck.write_text('',encoding='utf-8')
+    listing=html_photos.photos('서울 야경',deck,allow_by=True)
+    assert 'license=cc0%2Cpdm%2Cby' in asked[0] and 'by-nc' not in listing and (tmp_path/'photo-candidates.png').is_file()
+    assert listing.count('\n')>=3 and '2. 3000x2000 CC BY' in listing
+    tag=html_photos.photos('서울 야경',deck,pick=2,allow_by=True,width=800,height=450)
+    saved=tmp_path/'photos'/'b-2.jpg'
+    assert saved.read_bytes()[:3]==b'\xff\xd8\xff'  # WebP from the host, JPEG for PowerPoint
+    assert 'src="photos/b-2.jpg"' in tag and 'alt="서울 야경 사진"' in tag and 'Han river / lee, CC BY 4.0' in tag  # credit on the slide
+    assert 'b-2.jpg: Han river / lee, CC BY 4.0 (https://land/b)' in (tmp_path/'photos'/'CREDITS.md').read_text(encoding='utf-8')
+    with pytest.raises(ValueError,match='영어'):
+        html_photos.photos('뀨뀨',deck)

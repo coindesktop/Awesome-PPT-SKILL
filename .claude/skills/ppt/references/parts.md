@@ -17,6 +17,7 @@
 | 시도·자치구·나라별 수치 | `pivot --rows 지역 ... --emit map` (`data-pptx="map"`) | 지역 차이가 주장일 때만. 정확한 비교가 주장이면 막대 차트 |
 | 지점·공장·해외 법인 | 같은 명령이 도시 단위면 지점 지도(버블) | 목록에 없는 곳은 위경도를 준다 |
 | 발표에서 하나씩 보여 주기 | 요소에 `data-anim="fade\|appear\|wipe\|rise"`와 `data-step`, 장에 `data-transition="fade\|morph"` | 발표·교육용에만. 배포용 자료에는 쓰지 않는다 |
+| 표지·간지 사진 | `pptkit html photo 서울 야경 --deck deck.html` → 후보 이미지(`photo-candidates.png`)를 열어 보고 `--pick 번호 --width 1280 --height 720`으로 넣기. 영어 검색어도 된다 | CC0·퍼블릭 도메인만(출처 표시 불필요), `--by`면 CC BY와 장표 속 출처 줄. 쓴 사진은 `photos/CREDITS.md`에 기록된다. 실제 제품·사람·장소를 주장하는 근거로 쓰지 않는다 |
 | 사진 위 제목(표지·간지) | 사진 `img` 다음에 `linear-gradient` 덮개 shape, 그 위에 흰 글 | 덮개가 글 쪽만 어둡게. 대비 줄이 나오면 덮개를 진하게 |
 | 숫자·문장 하나 짚기 | `pptkit html mark circle\|underline\|highlight\|arrow\|box\|check\|cross` | 한 장에 한두 개. 형광펜은 글보다 앞(DOM 위쪽)에 |
 | 직접 그린 곡선·장식 | `<i data-pptx="vector"><svg viewBox><path/></svg></i>` | svg 안에는 path만 |

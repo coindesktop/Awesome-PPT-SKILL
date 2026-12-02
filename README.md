@@ -85,6 +85,7 @@ Claude Code에서 "이 CSV로 본부장 보고용 PPT 8장 만들어줘"처럼 �
 | 실무 도식 | `pptkit html diagram process\|funnel\|timeline\|pyramid\|matrix\|cycle "라벨\|설명"` | 단계·깔때기(전환율 자동)·연혁·피라미드·2×2·순환도를 편집형 도형으로, 화살표·마름모 등 기본 도형(`data-shape`) |
 | 업무 흐름도 | `pptkit html flow 절차.csv` / HTML `data-pptx="connector"` | 담당별 레인·판단 마름모·반려 되돌림을 자동 배치, 화살표는 상자에 붙은 PowerPoint 연결선이라 상자를 옮기면 따라옴 |
 | 애니메이션·전환 | HTML `data-anim="fade"` `data-step="1"`, `<section data-transition="morph">` | 클릭마다 나타나기(나타내기·서서히·닦아내기·떠오르기), 장 전환(서서히·밀어내기·닦아내기·모프), ISO 스키마 검사 통과 |
+| 사진 | `pptkit html photo 서울 야경 --deck deck.html [--pick 3]` | Openverse(키 없음)의 CC0·퍼블릭 도메인 사진, 한국어 검색어 번역, 번호 붙은 후보 이미지, 고른 사진만 내려받고 `photos/CREDITS.md`에 출처 기록, `--by`면 CC BY와 출처 줄 |
 | 손그림 표시 | `pptkit html mark circle\|underline\|highlight\|arrow\|box\|check\|cross` / HTML `data-pptx="vector"` | 동그라미·밑줄·형광펜·화살표를 손으로 그린 선처럼, PPT에서는 색·굵기를 바꾸는 자유형. SVG path는 무엇이든 자유형으로 |
 | QR 코드 | `pptkit html qr https://... --label "설문 참여"` | 설문·신청 주소를 QR 벡터 도형 하나로(색 변경 가능), 흰 여백 판과 설명 글, PPT 렌더에서 모든 모듈 일치 검증 |
 | 인포그래픽 | `pptkit html infographic pictogram 7/10` / `harvey 0 50 100` / `rating 4.5` / `progress 72` | 사람 아이콘 배열(10명 중 7명), 하비 볼, 반 개 단위 별점, 달성률 막대를 편집형 도형으로 |

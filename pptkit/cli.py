@@ -266,6 +266,15 @@ def main(argv=None):
     hp.add_argument("--weight", choices=["line", "fill", "duotone"], default="line")
     hp.add_argument("--color", default="#1F3A68")
     hp.add_argument("--down", action="store_true", help="stack vertically (default: side by side)")
+    hp = hs.add_parser("photo", help="사진(Openverse, CC0·퍼블릭 도메인): 후보 이미지 → --deck --pick으로 덱에 넣기")
+    hp.add_argument("words", help="회의 / 서울 야경 / \"office meeting\"")
+    hp.add_argument("--deck", help="the deck .html: save the picked photo next to it")
+    hp.add_argument("--pick", type=int, help="number on the candidate sheet")
+    hp.add_argument("-n", type=int, default=12, help="how many candidates")
+    hp.add_argument("--shape", choices=["wide", "tall", "square"], help="aspect of the photos")
+    hp.add_argument("--by", action="store_true", help="also CC BY photos (a credit line is added to the slide)")
+    for k, v in (("--left", 0), ("--top", 0), ("--width", 640), ("--height", 360)):
+        hp.add_argument(k, type=float, default=v)
     hp = hs.add_parser("mark", help="손그림 강조 표시: circle·underline·box·arrow·check·cross·highlight -> PPT 자유형 선")
     hp.add_argument("kind", choices=["circle", "underline", "box", "arrow", "check", "cross", "highlight"])
     for k, v in (("--left", 64), ("--top", 180), ("--width", 160), ("--height", 60)):
