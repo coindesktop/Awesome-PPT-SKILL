@@ -1410,6 +1410,9 @@ def run(args):
                        +(f' <!-- {escape(name)} -> {real} -->' if real!=name else ''))
         if missing: out.append(f'<!-- 아이콘을 찾지 못함: {", ".join(missing)} -->')
         return '\n'.join(out)
+    if action=='framework':
+        from .html_frameworks import framework
+        return framework(args.kind,args.items,args.left,args.top,args.width,args.height,args.accent)
     if action=='photo':
         from .html_photos import photos
         return photos(args.words,args.deck,args.pick,args.n,args.shape,args.by,args.left,args.top,args.width,args.height)

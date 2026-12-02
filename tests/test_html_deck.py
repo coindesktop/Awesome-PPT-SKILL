@@ -1092,3 +1092,24 @@ def test_korean_font_catalog_and_add(tmp_path, monkeypatch):
     assert {p.name for p in html_fonts.bundled(deck)}>={'GowunBatang-Regular.ttf','Jua-Regular.ttf','Pretendard-Bold.otf'}
     with pytest.raises(ValueError,match='--deck'):
         html_fonts.report(add_names=['주아'])
+
+
+def test_planning_frameworks(tmp_path):
+    from pptkit.html_frameworks import framework
+    cases={'swot':['a; b','c','d','e'],'3c':['a','b','c'],'4p':['a','b','c','d'],'pest':['a','b','c','d','e','f'],
+           '5forces':['a','b','c','d','e'],'bmc':['가']*9,'lean':['나']*9,
+           'journey':['인지|검색|SNS|1|가격 없음|가격 표시','가입|가입|앱|-2|단계 많음|간소화','구매|주문|앱|1.5|없음|추천'],
+           'okr':['목표|이유','구독 가구|8200|12000','재구매율|62|70']}
+    body=''
+    for kind,items in cases.items():
+        body=framework(kind,items,top=20,height=660)
+        data=html_deck._measure(html(tmp_path,body))  # no overflow, no contrast or overlap notes
+        assert not html_deck.contrast_notes(data) and not html_deck.overlap_notes(data), kind
+    assert framework('swot',['제목만 바꿈|가','나','다','라']).count('제목만 바꿈')==1
+    assert framework('5forces',cases['5forces']).count('data-pptx="connector"')==4
+    assert 'data-pptx="vector"' in framework('journey',cases['journey'])
+    assert 'free below from top' in framework('4p',cases['4p'])  # short cards leave room for a takeaway
+    for kind,items,msg in (('swot',['a'],'4개'),('pest',['a','b','c'],'4개'),('bmc',['a'],'9개'),('journey',['a|b|c|x'],'감정'),
+                           ('okr',['목표'],'핵심 결과'),('kpi',[],'중 하나')):
+        with pytest.raises(ValueError,match=msg):
+            framework(kind,items)

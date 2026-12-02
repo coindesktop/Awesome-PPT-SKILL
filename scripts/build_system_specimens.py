@@ -3,6 +3,7 @@
 Numbers are copied from pptkit pivot output for the repository's fictional eval
 fixtures; this script only lays out HTML and never calculates business metrics.
 """
+import re
 import json
 from pathlib import Path
 from html import escape
@@ -385,6 +386,67 @@ def diagrams():
     return slides
 
 
+def frameworks():
+    """pptkit html framework: planning frameworks on the strategy tokens (virtual content)."""
+    from pptkit.html_frameworks import framework
+    acc='#164F46'
+    specs=[
+     ('SWOT','지역 밀착형 구독 서비스의 현재 위치','swot',[
+       '전국 120개 매장의 픽업 거점; 재구매율 62%; 지역 생산자 직거래 계약',
+       '앱 첫 화면 이탈률 48%; 수도권 밖 인지도 낮음; 배송 마감 시간 이른 편',
+       '1인 가구 증가; 지자체 로컬푸드 지원 사업; 새벽 배송 경쟁사의 가격 인상',
+       '대형 플랫폼의 지역 진출; 농산물 가격 변동; 개인정보 규제 강화']),
+     ('3C','고객·자사·경쟁사를 한 장에서 비교합니다','3c',[
+       '30~40대 맞벌이 가구; 주 2회 이상 장보기; 신선도와 산지를 중시',
+       '지역 생산자 210곳과 직거래; 당일 수확 당일 배송; 소량 묶음 구성',
+       '대형 플랫폼: 가격·품목 우위; 동네 마트: 접근성 우위; 산지 정보는 약함']),
+     ('4P','가을 시즌 실행 계획','4p',[
+       '제철 꾸러미 3종; 1인 가구용 소용량','첫 달 30% 할인; 정기 구독 10% 상시 할인',
+       '매장 픽업 120곳; 수도권 새벽 배송','지역 맘카페 체험단; 생산자 인터뷰 콘텐츠']),
+     ('PEST','외부 환경 변화','pest',[
+       '로컬푸드 지원 조례 확대; 공공 급식 지역 식재료 비율 상향','물가 상승률 둔화; 외식비 부담으로 집밥 수요 증가',
+       '1인 가구 비중 35% 돌파; 친환경 소비 관심 증가','산지 이력 추적 기술 보급; 냉장 물류 비용 하락']),
+     ('FIVE FORCES','산업 구조: 구매자의 교섭력이 가장 큽니다','5forces',[
+       '플랫폼 3사와 지역 업체 다수가 경쟁; 가격 할인 경쟁 심화','초기 물류 투자 부담 큼; 지역 생산자 확보가 진입 장벽',
+       '동네 마트·전통 시장; 밀키트','지역 생산자 분산; 계약 재배로 교섭력 약화','전환 비용 낮음; 가격 비교 쉬움']),
+     ('BUSINESS MODEL CANVAS','지역 생산자와 1인 가구를 잇는 구조','bmc',[
+       '지역 농협; 냉장 물류사; 지자체','산지 발굴; 품질 검수; 꾸러미 구성','생산자 네트워크; 픽업 매장; 주문 데이터',
+       '당일 수확 제철 식재료를 소량으로; 산지와 생산자를 밝힘','정기 구독; 생산자 소식지','앱; 매장 픽업; 새벽 배송',
+       '30~40대 맞벌이; 1인 가구','물류비 38%; 검수·포장 21%; 마케팅 12%','정기 구독료; 단건 판매; 기업 복지몰 납품']),
+     ('LEAN CANVAS','새 서비스 가설을 한 장에','lean',[
+       '신선 식재료를 소량으로 사기 어렵다; 산지를 믿기 어렵다','1~2인분 제철 꾸러미; 생산자 실명 공개','주간 재구매율; 픽업 비율',
+       '오늘 수확한 우리 동네 제철 식재료','지역 생산자 210곳 독점 계약','매장 픽업; 지역 커뮤니티','1인 가구; 맞벌이 가구',
+       '물류; 검수 인력; 앱 운영','구독료; 단건 판매']),
+     ('CUSTOMER JOURNEY','첫 주문까지의 불편은 가입 단계에 몰려 있습니다','journey',[
+       '인지|지역 카페 후기 확인|맘카페; 인스타그램|1|가격 정보가 바로 안 보임|후기에 가격 표시',
+       '탐색|앱 설치 후 상품 보기|앱 첫 화면|0.5|품목이 너무 많음|제철 3종 먼저 노출',
+       '가입|회원 가입·주소 입력|가입 화면|-1.6|입력 단계 7개|간편 가입 3단계로',
+       '첫 주문|꾸러미 주문·픽업 선택|주문 화면|0.8|픽업 시간 선택 어려움|가까운 매장 자동 추천',
+       '재구매|구독 전환|알림; 소식지|1.6|구독 해지 방법 불분명|해지 경로 명시']),
+     ('OKR','2027 상반기 목표와 핵심 결과','okr',[
+       '지역 1위 신선 구독 서비스가 된다|수도권 밖 3개 시 확장',
+       '정기 구독 가구 수|8200|12000','주간 재구매율(%)|62|70','픽업 매장 수|120|180']),
+    ]
+    takeaways={'swot':'강점인 픽업 거점을 앞세워 수도권 밖 1인 가구부터 공략합니다.',
+               '3c':'경쟁사가 약한 산지 정보와 소량 구성으로 차별화합니다.',
+               '4p':'가격보다 체험 기회를 늘려 첫 구매 문턱을 낮춥니다.',
+               'pest':'지원 조례와 1인 가구 증가가 겹치는 지역을 먼저 엽니다.'}
+    slides=[]
+    for n,(label,title,kind,items) in enumerate(specs,1):
+        c=folio(f'FRAMEWORK / {label}',n,f'pptkit html framework {kind} · 가상 예시')
+        c+=t(title,64,92,1100,'title',tag='h2')
+        frag=framework(kind,items,top=170,height=480,accent=acc)
+        c+=frag
+        free=re.search(r'free below from top (\d+)',frag)
+        if free and kind in takeaways:  # the room the cards leave: the one-line conclusion the frame leads to
+            y=int(free.group(1))
+            c+=r(64,y,1152,1,'var(--line)')
+            c+=t('시사점',64,y+22,140,'label accent')
+            c+=t(takeaways[kind],210,y+18,1000,'subhead')
+        slides.append(slide('strategy',c,f'{kind}: 항목마다 "내용; 내용". 모든 칸이 PowerPoint 도형·글 상자다.'))
+    return slides
+
+
 def main():
     compile_tokens()
     modes={'editorial':editorial(),'product':product(),'strategy':strategy()}
@@ -399,7 +461,9 @@ def main():
     (components/'devices.html').write_text(document('devices',devices()),encoding='utf-8')
     (components/'schedule-org.html').write_text(document('schedule-org',schedule_org()),encoding='utf-8')
     (components/'diagrams.html').write_text(document('diagrams',diagrams()),encoding='utf-8')
+    (components/'frameworks.html').write_text(document('frameworks',frameworks()),encoding='utf-8')
     print('Diagram examples: 8 slides')
+    print('Framework examples: 9 slides')
     print('Schedule and organisation examples: 2 slides')
     print('Device mockup examples: 2 slides')
     print('Studio specimens: '+', '.join(f'{key} {len(value)} slides' for key,value in modes.items()))

@@ -269,6 +269,12 @@ def main(argv=None):
     hp.add_argument("--weight", choices=["line", "fill", "duotone"], default="line")
     hp.add_argument("--color", default="#1F3A68")
     hp.add_argument("--down", action="store_true", help="stack vertically (default: side by side)")
+    hp = hs.add_parser("framework", help="기획 프레임워크: swot·3c·4p·pest·5forces·bmc·lean·journey·okr -> 편집형 조각")
+    hp.add_argument("kind", choices=["swot", "3c", "4p", "pest", "5forces", "bmc", "lean", "journey", "okr"])
+    hp.add_argument("items", nargs="+", help='"브랜드 인지도; 전국 매장망" (block contents, ; between lines; "제목|내용" renames)')
+    for k, v in (("--left", 64), ("--top", 170), ("--width", 1152), ("--height", 480)):
+        hp.add_argument(k, type=float, default=v)
+    hp.add_argument("--accent", default="#1F3A68")
     hp = hs.add_parser("photo", help="사진(Openverse, CC0·퍼블릭 도메인): 후보 이미지 → --deck --pick으로 덱에 넣기")
     hp.add_argument("words", help="회의 / 서울 야경 / \"office meeting\"")
     hp.add_argument("--deck", help="the deck .html: save the picked photo next to it")

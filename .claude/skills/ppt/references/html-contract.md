@@ -122,6 +122,17 @@ pptkit html diagram cycle    "계획|목표 설정" "실행|과제 추진" "점�
 안쪽 라벨은 색면 밝기에 따라 흰색이나 진한 색이 된다. 출력은 `data-shape` 도형과 글 상자뿐이라 PowerPoint에서 바로 고친다.
 견본: `deck.assets/components/diagrams.html`.
 
+## 기획 프레임워크
+
+```bash
+pptkit html framework swot "전국 120개 매장; 재구매율 62%" "앱 이탈률 48%" "1인 가구 증가" "대형 플랫폼 진출"
+pptkit html framework bmc "파트너" "활동" "자원" "가치 제안" "관계" "채널" "고객" "비용" "수익"   # 9칸 순서대로
+pptkit html framework journey "인지|검색|SNS|1|가격 없음|가격 표시" "가입|가입|앱|-1.5|단계 많음|간소화" ...
+pptkit html framework okr "지역 1위 신선 구독|수도권 밖 확장" "구독 가구|8200|12000" "재구매율|62|70"
+```
+
+공통 옵션은 `--left --top --width --height --accent`다. 칸마다 글 크기는 들어가는 가장 큰 크기(카드 20~12px)로 정하고, 넘치면 미리보기가 오류로 멈춘다. SWOT·3C·4P·PEST 카드는 내용만큼만 높아지고 조각 첫 줄 주석에 남는 공간의 시작 위치를 적는다. 5 Forces 화살표는 상자에 붙은 연결선, 고객 여정의 감정 곡선은 자유형이다. 견본: `components/frameworks.html` 9장.
+
 ## 업무 흐름도
 
 ```bash
