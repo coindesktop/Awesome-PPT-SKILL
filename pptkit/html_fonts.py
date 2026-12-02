@@ -121,9 +121,15 @@ def status(source):
             f'pptkit html fonts --install로 설치하세요(동봉된 OFL 글꼴, 관리자 권한 불필요).')
 
 
-def report(source=None, do_install=False):
+def report(source=None, do_install=False, add_names=None, show=False, deck=None):
+    if show:
+        return listing()
+    if add_names:
+        if not deck:
+            raise ValueError('--add는 --deck deck.html과 함께 씁니다(글꼴을 덱 옆에 둡니다).')
+        return add(add_names, deck)
     if do_install:
-        return install(source if source and str(source).endswith('.html') else None)
+        return install(deck or (source if source and str(source).endswith('.html') else None))
     if source and str(source).endswith('.pptx'):
         return status(source)
     names = installed()
@@ -134,4 +140,85 @@ def report(source=None, do_install=False):
     if names is None:
         lines.append('이 PC의 설치 여부는 확인하지 못했습니다.')
     lines.append('설치: pptkit html fonts --install / 빌드한 덱 점검: pptkit html fonts deck.pptx')
+    return '\n'.join(lines)
+
+
+# ---------- more Korean fonts, added to a deck on demand (Google Fonts, OFL) ----------
+
+def catalog():
+    import json
+    return json.loads((Path(__file__).parent / 'fonts_catalog.json').read_text(encoding='utf-8'))
+
+
+def find(name):
+    key = _key(name)
+    for k, f in catalog()['fonts'].items():
+        if key in (_key(k), _key(f['family']), _key(f['ko'])):
+            return k
+    return None
+
+
+def listing():
+    lines = ['추가할 수 있는 한글 글꼴(SIL OFL, 쓸 때 내려받음):']
+    for k, f in catalog()['fonts'].items():
+        weights = '·'.join({'400': '보통', '700': '굵게'}.get(w, w) for w in f['files'])
+        lines.append(f"  {f['ko'] or f['family']} ({f['family']}, {k}) · {f['role']} · {weights} · {f['mb']}MB · {f['use']}")
+    lines.append('덱에 넣기: pptkit html fonts --add 고운바탕 --deck deck.html (본문은 Pretendard 그대로 두고 제목만 바꾸는 것이 안전)')
+    return '\n'.join(lines)
+
+
+def _download(path, commit):
+    from urllib.request import Request, urlopen
+    last = None
+    for url in (f'https://raw.githubusercontent.com/google/fonts/{commit}/{path}',
+                f'https://cdn.jsdelivr.net/gh/google/fonts@{commit}/{path}'):
+        try:
+            with urlopen(Request(url, headers={'User-Agent': 'pptkit'}), timeout=120) as r:
+                return r.read()
+        except OSError as exc:
+            last = exc
+    raise RuntimeError(f'{path}을 내려받지 못했습니다({last}). 인터넷 연결을 확인하세요.')
+
+
+def add(names, deck):
+    """Download the fonts next to the deck (<name>.assets/fonts, else fonts/), with their licences, and write
+    fonts.css with one @font-face per weight. `pptkit html fonts --install --deck` then installs them on this PC."""
+    data = catalog()
+    deck = Path(deck)
+    assets = deck.with_name(deck.stem + '.assets')
+    folder = (assets if assets.is_dir() else deck.parent) / 'fonts'
+    folder.mkdir(parents=True, exist_ok=True)
+    css = folder / 'fonts.css'
+    rules = css.read_text(encoding='utf-8') if css.exists() else '/* pptkit html fonts --add: Korean OFL fonts */\n'
+    added, unknown = [], []
+    for name in names:
+        key = find(name)
+        if not key:
+            unknown.append(name)
+            continue
+        f = data['fonts'][key]
+        for weight, path in f['files'].items():
+            target = folder / Path(path).name
+            if not target.exists():
+                body = _download(path, data['commit'])
+                if body[:4] not in (b'\x00\x01\x00\x00', b'true', b'OTTO'):
+                    raise RuntimeError(f'{target.name}이 글꼴 파일이 아닙니다.')
+                target.write_bytes(body)
+            rule = (f"@font-face{{font-family:'{f['family']}';src:url('./{target.name}') format('truetype');"
+                    f"font-style:normal;font-weight:{weight};font-display:block}}")
+            if rule not in rules:
+                rules += rule + '\n'
+        licence = folder / f'OFL-{key}.txt'
+        if not licence.exists():
+            licence.write_bytes(_download(f['license'], data['commit']))
+        added.append(f)
+    css.write_text(rules, encoding='utf-8')
+    rel = css.relative_to(deck.parent).as_posix()
+    lines = [f"{f['ko'] or f['family']}: font-family:'{f['family']}'" for f in added]
+    if added:
+        lines += [f'HTML <head>에 추가: <link rel="stylesheet" href="{rel}">',
+                  "제목에만 쓰려면 예: h1,h2,.title,.cover{font-family:'" + added[0]['family'] + "',var(--font)}",
+                  '이 PC에 설치: pptkit html fonts --install --deck ' + deck.name + ' (PPT를 여는 PC마다 필요)']
+    if unknown:
+        lines.append(f"찾지 못함: {', '.join(unknown)} (pptkit html fonts --list)")
     return '\n'.join(lines)

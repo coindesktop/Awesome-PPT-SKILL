@@ -1391,7 +1391,7 @@ def run(args):
         return selftest(args.out,not args.no_render)
     if action=='fonts':
         from .html_fonts import report
-        return report(args.input,args.install)
+        return report(args.input,args.install,args.add,args.list,args.deck)
     if action=='icon':
         from . import icons
         from html import escape

@@ -1,0 +1,144 @@
+{
+ "commit": "38f49ace70adb7c6cfa5953562eba3fd59a01cb7",
+ "source": "https://github.com/google/fonts (SIL Open Font License 1.1)",
+ "fonts": {
+  "gowun-batang": {
+   "family": "Gowun Batang",
+   "ko": "고운바탕",
+   "role": "명조",
+   "use": "편집형 제목·인용, 차분한 보고서 본문",
+   "files": {
+    "400": "ofl/gowunbatang/GowunBatang-Regular.ttf",
+    "700": "ofl/gowunbatang/GowunBatang-Bold.ttf"
+   },
+   "license": "ofl/gowunbatang/OFL.txt",
+   "mb": 16.6
+  },
+  "nanum-myeongjo": {
+   "family": "NanumMyeongjo",
+   "ko": "나눔명조",
+   "role": "명조",
+   "use": "공공·인문 자료의 제목과 본문",
+   "files": {
+    "400": "ofl/nanummyeongjo/NanumMyeongjo-Regular.ttf",
+    "700": "ofl/nanummyeongjo/NanumMyeongjo-Bold.ttf"
+   },
+   "license": "ofl/nanummyeongjo/OFL.txt",
+   "mb": 6.1
+  },
+  "song-myung": {
+   "family": "Song Myung",
+   "ko": "송명",
+   "role": "명조 제목",
+   "use": "표지·간지의 큰 제목(본문 금지)",
+   "files": {
+    "400": "ofl/songmyung/SongMyung-Regular.ttf"
+   },
+   "license": "ofl/songmyung/OFL.txt",
+   "mb": 2.0
+  },
+  "ibm-plex-sans-kr": {
+   "family": "IBM Plex Sans KR",
+   "ko": "IBM 플렉스 산스",
+   "role": "고딕",
+   "use": "기술·제품 소개, 숫자와 영문이 많은 장표",
+   "files": {
+    "400": "ofl/ibmplexsanskr/IBMPlexSansKR-Regular.ttf",
+    "700": "ofl/ibmplexsanskr/IBMPlexSansKR-Bold.ttf"
+   },
+   "license": "ofl/ibmplexsanskr/OFL.txt",
+   "mb": 5.7
+  },
+  "gothic-a1": {
+   "family": "Gothic A1",
+   "ko": "고딕 A1",
+   "role": "고딕",
+   "use": "전략·지표 보고서의 본문",
+   "files": {
+    "400": "ofl/gothica1/GothicA1-Regular.ttf",
+    "700": "ofl/gothica1/GothicA1-Bold.ttf"
+   },
+   "license": "ofl/gothica1/OFL.txt",
+   "mb": 4.6
+  },
+  "nanum-gothic": {
+   "family": "NanumGothic",
+   "ko": "나눔고딕",
+   "role": "고딕",
+   "use": "받는 쪽 PC에 이미 있을 가능성이 높은 무난한 본문",
+   "files": {
+    "400": "ofl/nanumgothic/NanumGothic-Regular.ttf",
+    "700": "ofl/nanumgothic/NanumGothic-Bold.ttf"
+   },
+   "license": "ofl/nanumgothic/OFL.txt",
+   "mb": 4.1
+  },
+  "gowun-dodum": {
+   "family": "Gowun Dodum",
+   "ko": "고운돋움",
+   "role": "부드러운 고딕",
+   "use": "안내문·교육 자료의 본문",
+   "files": {
+    "400": "ofl/gowundodum/GowunDodum-Regular.ttf"
+   },
+   "license": "ofl/gowundodum/OFL.txt",
+   "mb": 7.2
+  },
+  "black-han-sans": {
+   "family": "Black Han Sans",
+   "ko": "검은고딕",
+   "role": "굵은 제목",
+   "use": "포스터형 표지, 큰 숫자(본문 금지)",
+   "files": {
+    "400": "ofl/blackhansans/BlackHanSans-Regular.ttf"
+   },
+   "license": "ofl/blackhansans/OFL.txt",
+   "mb": 1.0
+  },
+  "do-hyeon": {
+   "family": "Do Hyeon",
+   "ko": "도현",
+   "role": "제목",
+   "use": "행사·캠페인 장표의 제목",
+   "files": {
+    "400": "ofl/dohyeon/DoHyeon-Regular.ttf"
+   },
+   "license": "ofl/dohyeon/OFL.txt",
+   "mb": 0.9
+  },
+  "jua": {
+   "family": "Jua",
+   "ko": "주아",
+   "role": "둥근 제목",
+   "use": "교육·아동·사내 행사의 친근한 제목",
+   "files": {
+    "400": "ofl/jua/Jua-Regular.ttf"
+   },
+   "license": "ofl/jua/OFL.txt",
+   "mb": 2.1
+  },
+  "nanum-pen": {
+   "family": "Nanum Pen",
+   "ko": "나눔손글씨 펜",
+   "role": "손글씨",
+   "use": "메모·말풍선·강조 한마디(문장 하나까지)",
+   "files": {
+    "400": "ofl/nanumpenscript/NanumPenScript-Regular.ttf"
+   },
+   "license": "ofl/nanumpenscript/OFL.txt",
+   "mb": 3.2
+  },
+  "gaegu": {
+   "family": "Gaegu",
+   "ko": "개구쟁이",
+   "role": "손글씨",
+   "use": "교육 활동지·후기 인용",
+   "files": {
+    "400": "ofl/gaegu/Gaegu-Regular.ttf",
+    "700": "ofl/gaegu/Gaegu-Bold.ttf"
+   },
+   "license": "ofl/gaegu/OFL.txt",
+   "mb": 6.1
+  }
+ }
+}

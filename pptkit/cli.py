@@ -259,6 +259,9 @@ def main(argv=None):
     hp = hs.add_parser("fonts", help="글꼴: 동봉 글꼴과 이 PC의 설치 여부, --install로 사용자 글꼴 폴더에 설치")
     hp.add_argument("input", nargs="?", help="deck.pptx: are its fonts on this PC? / deck.html: its bundled fonts")
     hp.add_argument("--install", action="store_true", help="copy the bundled OFL fonts into this user's font folder")
+    hp.add_argument("--list", action="store_true", help="Korean OFL fonts that can be added (고운바탕, 나눔명조, 주아 ...)")
+    hp.add_argument("--add", nargs="+", metavar="NAME", help="download these fonts next to --deck and write fonts.css")
+    hp.add_argument("--deck", help="the deck .html for --add / --install")
     hp = hs.add_parser("icon", help="아이콘 조각: 선(Lucide) 또는 --weight fill·duotone(Phosphor) -> SVG를 담은 <i data-pptx=icon>")
     hp.add_argument("names", nargs="+", help="chart-bar users 매출 (Korean words pick the best match)")
     for k, v in (("--left", 64), ("--top", 180), ("--size", 48), ("--gap", 24)):

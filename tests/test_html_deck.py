@@ -1068,3 +1068,27 @@ def test_photo_search_pick_and_credit(tmp_path, monkeypatch):
     assert 'b-2.jpg: Han river / lee, CC BY 4.0 (https://land/b)' in (tmp_path/'photos'/'CREDITS.md').read_text(encoding='utf-8')
     with pytest.raises(ValueError,match='영어'):
         html_photos.photos('뀨뀨',deck)
+
+
+def test_korean_font_catalog_and_add(tmp_path, monkeypatch):
+    from pptkit import html_fonts
+    data=html_fonts.catalog()
+    assert len(data['commit'])==40 and data['fonts']['nanum-pen']['family']=='Nanum Pen'  # the name PowerPoint matches
+    assert html_fonts.find('고운바탕')=='gowun-batang' and html_fonts.find('NanumMyeongjo')=='nanum-myeongjo' and html_fonts.find('주아')=='jua'
+    assert all(set(f['files'])<={'400','700'} for f in data['fonts'].values())
+    fetched=[]
+    def fake(path,commit):
+        fetched.append(path)
+        return b'Copyright OFL' if path.endswith('.txt') else b'\x00\x01\x00\x00' + b'0'*20
+    monkeypatch.setattr(html_fonts,'_download',fake)
+    deck=tmp_path/'d.html'; deck.write_text('',encoding='utf-8'); (tmp_path/'d.assets').mkdir()
+    msg=html_fonts.add(['고운바탕','jua','뭐지'],deck)
+    fonts=tmp_path/'d.assets'/'fonts'
+    css=(fonts/'fonts.css').read_text(encoding='utf-8')
+    assert css.count('@font-face')==3 and "font-family:'Gowun Batang';src:url('./GowunBatang-Bold.ttf')" in css and 'font-weight:700' in css
+    assert (fonts/'OFL-jua.txt').is_file() and 'href="d.assets/fonts/fonts.css"' in msg and '찾지 못함: 뭐지' in msg
+    html_fonts.add(['고운바탕'],deck)  # again: nothing downloaded twice, no duplicate rules
+    assert (fonts/'fonts.css').read_text(encoding='utf-8').count('@font-face')==3 and len(fetched)==5
+    assert {p.name for p in html_fonts.bundled(deck)}>={'GowunBatang-Regular.ttf','Jua-Regular.ttf','Pretendard-Bold.otf'}
+    with pytest.raises(ValueError,match='--deck'):
+        html_fonts.report(add_names=['주아'])
