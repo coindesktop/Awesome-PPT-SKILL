@@ -1135,3 +1135,32 @@ def test_framework_variants(tmp_path):
     out=tmp_path/'v.pptx'
     html_deck._assemble(html_deck._measure(html(tmp_path,framework('bmc',['가; 나']*9,notes=True,top=20,height=660))),out)
     assert not _schema_problems(out)
+
+
+def test_more_frameworks_and_seethrough_fill(tmp_path):
+    from pptkit.html_frameworks import framework
+    cases={'asis':['절차|전화 주문|앱 주문|-70%','재고|엑셀|실시간'],
+           'tree':['원인 > 유입 > 광고','원인 > 유입 > 추천','원인 > 이탈 > 가입*'],
+           'kpitree':['매출|100억|+5%|×','매출 > 고객 수|10만|+3%','매출 > 객단가|10만 원|+2%'],
+           'risk':['파업|2|5|대체 계약','장애|3|4','유출|1|5'],
+           'raci':['업무|기획|개발','정의|A|R','개발|C|A'],
+           'bcg':['구독|18|1.8|620','밀키트|24|0.6|180','매장|2|0.4|120'],
+           'ansoff':['a','b','c','d'],'valuechain':list('abcdefghi'),
+           'fishbone':['이탈 48%','사람|인력 부족','방법|단계 7개','설비|느림']}
+    for kind,items in cases.items():
+        frag=framework(kind,items,top=40,height=600)
+        data=html_deck._measure(html(tmp_path,frag))
+        assert not html_deck.contrast_notes(data), kind
+    tree=framework('tree',cases['tree'])
+    assert tree.count('data-pptx="connector"')==5 and 'data-arrow="none"' in tree and 'border:2px solid' in tree  # * highlights
+    assert framework('kpitree',cases['kpitree']).count('>×</p>')==1  # one operator between two children
+    assert '<table data-pptx="table"' in framework('raci',cases['raci'])
+    for kind,items,msg in (('tree',['a > b','c > d'],'뿌리'),('risk',['a|x|1'],'가능성'),('raci',['a|b','c'],'칸 수'),
+                           ('asis',['a|b'],'현재'),('valuechain',['a'],'9개'),('fishbone',['a','b'],'둘 이상')):
+        with pytest.raises(ValueError,match=msg):
+            framework(kind,items)
+    out=tmp_path/'see.pptx'  # an rgba background used to crash the build
+    html_deck._assemble(html_deck._measure(html(tmp_path,framework('3c',['a','b','c','KSF|d'],top=40,height=600)+framework('bcg',cases['bcg'],top=40,height=600,left=700,width=500))),out)
+    A='{http://schemas.openxmlformats.org/drawingml/2006/main}'
+    alphas=[a.get('val') for s in Presentation(out).slides[0].shapes for a in s._element.iter(A+'alpha')]
+    assert '10000' in alphas and '55000' in alphas and not _schema_problems(out)

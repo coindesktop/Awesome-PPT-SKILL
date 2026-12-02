@@ -302,7 +302,7 @@ def _fill(fill, color):
     if color['alpha'] < 1:
         alpha = OxmlElement('a:alpha')
         alpha.set('val', str(round(color['alpha']*100000)))
-        fill.fore_color._xClr.append(alpha)
+        fill.fore_color._color._xClr.append(alpha)  # the srgbClr element under the fill
 
 
 def _geometry(box):

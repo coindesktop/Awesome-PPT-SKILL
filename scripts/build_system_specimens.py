@@ -439,6 +439,28 @@ def frameworks():
                '4p':'가격보다 체험 기회를 늘려 첫 구매 문턱을 낮춥니다.',
                'pest':'지원 조례와 1인 가구 증가가 겹치는 지역을 먼저 엽니다.'}
     slides=[]
+    import importlib.util
+    more=[
+     ('AS-IS / TO-BE','주문·재고·응대를 앱 하나로 바꿉니다','asis',['주문 절차|전화·문자로 주문; 담당자가 수기 입력|앱에서 3단계 주문; 자동 접수|처리 시간 -70%',
+       '재고 관리|주 1회 엑셀 집계; 품절 뒤늦게 확인|실시간 재고 연동; 품절 예고 알림|품절 -45%','고객 응대|평일 9-18시 전화만|챗봇 24시간; 사람 상담 연결|응답 3분 이내']),
+     ('LOGIC TREE','매출 정체의 원인을 세 갈래로 나눕니다','tree',['매출 정체 원인 > 신규 유입 감소 > 광고 효율 하락','매출 정체 원인 > 신규 유입 감소 > 추천 경로 약화',
+       '매출 정체 원인 > 기존 고객 이탈 > 가입 단계 이탈*','매출 정체 원인 > 기존 고객 이탈 > 배송 불만','매출 정체 원인 > 객단가 하락 > 할인 의존',
+       '매출 정체 원인 > 객단가 하락 > 소량 구매 증가']),
+     ('KPI TREE','매출은 고객 수와 객단가로 나뉩니다','kpitree',['매출|1,321억|+12%|×','매출 > 구매 고객 수|63.7만|+8%|×','매출 > 객단가|20.7만 원|+4%|×',
+       '매출 > 구매 고객 수 > 방문자|820만|+5%','매출 > 구매 고객 수 > 구매 전환율|7.8%|+0.2%p','매출 > 객단가 > 주문 단가|5.2만 원|-1%',
+       '매출 > 객단가 > 구매 빈도|4.0회|+5%']),
+     ('RISK MATRIX','농산물 가격과 앱 장애를 먼저 대비합니다','risk',['물류 파업|2|5|대체 물류사 사전 계약','개인정보 유출|1|5|접근 권한 최소화',
+       '농산물 가격 급등|4|3|계약 재배 비중 확대','앱 장애|3|4|이중화 서버','생산자 이탈|2|3|장기 계약 인센티브','신규 경쟁사 진입|4|2|지역 독점 계약']),
+     ('RACI','시범 운영의 역할을 나눕니다','raci',['업무|기획팀|개발팀|운영팀|경영진','요구사항 정의|A|R|C|I','앱 개발|C|A|I|I','시범 운영|R|C|A|I','확산 결정|C|I|R|A']),
+     ('BCG MATRIX','신선 구독이 스타, 밀키트는 물음표입니다','bcg',['신선 구독|18|1.8|620','밀키트|24|0.6|180','기업 복지몰|6|1.4|340','오프라인 매장|2|0.4|120']),
+     ('ANSOFF','다음 성장은 시장 개발에서 찾습니다','ansoff',['기존 고객 구독 전환; 묶음 할인','소용량 1인 꾸러미; 밀키트 라인',
+       '수도권 밖 3개 시 진출; 기업 복지몰','지역 식당 납품; 농산물 가공식품']),
+     ('VALUE CHAIN','검수와 산지 직송이 차이를 만듭니다','valuechain',['재무·법무 공동 운영','생산자 큐레이터 육성','산지 이력 추적 시스템','계약 재배; 공동 구매',
+       '산지 직송; 검수 센터','소량 포장; 품질 검사','새벽 배송; 매장 픽업','지역 커뮤니티; 체험단','신선도 보장 교환; 구독 관리']),
+     ('FISHBONE','첫 주문 전 이탈의 원인을 여섯 범주로 찾습니다','fishbone',['첫 주문 전 이탈률 48%','사람|상담 인력 부족; 응대 시간 제한',
+       '방법|가입 단계 7개; 본인 인증 중복','설비|앱 첫 화면 느림; 구형 기기 오류','재료|상품 사진 품질 낮음','측정|이탈 지점 추적 없음','환경|경쟁사 첫 구매 할인']),
+    ]
+    specs+=more
     bmc=next(x for x in specs if x[2]=='bmc')
     specs.insert(specs.index(bmc)+1,('BMC / STICKY NOTES','워크숍에서는 포스트잇 모양으로 씁니다','bmc',bmc[3]))
     for n,(label,title,kind,items) in enumerate(specs,1):
@@ -472,7 +494,7 @@ def main():
     (components/'diagrams.html').write_text(document('diagrams',diagrams()),encoding='utf-8')
     (components/'frameworks.html').write_text(document('frameworks',frameworks()),encoding='utf-8')
     print('Diagram examples: 8 slides')
-    print('Framework examples: 12 slides')
+    print('Framework examples: 21 slides')
     print('Schedule and organisation examples: 2 slides')
     print('Device mockup examples: 2 slides')
     print('Studio specimens: '+', '.join(f'{key} {len(value)} slides' for key,value in modes.items()))

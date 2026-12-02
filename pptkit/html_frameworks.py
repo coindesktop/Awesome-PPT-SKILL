@@ -407,7 +407,8 @@ def _okr(items, left, top, width, height, accent):
     return '\n'.join(out)
 
 
-KINDS = ('swot', 'tows', '3c', '4p', 'pest', '5forces', 'bmc', 'lean', 'journey', 'okr')
+KINDS = ('swot', 'tows', '3c', '4p', 'pest', '5forces', 'bmc', 'lean', 'journey', 'okr', 'asis', 'tree', 'kpitree', 'risk',
+         'raci', 'bcg', 'ansoff', 'valuechain', 'fishbone')
 
 
 def framework(kind, items, left=64, top=170, width=1152, height=480, accent='#1F3A68', notes=False, plain=False):
@@ -430,4 +431,361 @@ def framework(kind, items, left=64, top=170, width=1152, height=480, accent='#1F
         return _forces(items, left, top, width, height, accent)
     if kind == 'journey':
         return _journey(items, left, top, width, height, accent)
+    if kind in ('tree', 'kpitree'):
+        return _tree(items, left, top, width, height, accent, kind == 'kpitree')
+    more = {'asis': _asis, 'risk': _risk, 'raci': _raci, 'bcg': _bcg, 'ansoff': _ansoff, 'valuechain': _valuechain,
+            'fishbone': _fishbone}
+    if kind in more:
+        return more[kind](items, left, top, width, height, accent)
     return _okr(items, left, top, width, height, accent)
+
+
+# ---------- more frameworks: AS-IS/TO-BE, logic and KPI trees, risk matrix, RACI, BCG, Ansoff, value chain, fishbone ----------
+
+def _vertical(x, y, w, h, text, size=13, color=INK):
+    """An axis title down a narrow column: one character per line, centred in the slot."""
+    lh = round(size * 1.25)
+    chars = [escape(c) for c in str(text) if c.strip()]
+    top = y + (h - lh * len(chars)) / 2
+    return (f'<p data-pptx="text" style="position:absolute;margin:0;left:{x:.0f}px;top:{top:.0f}px;width:{w:.0f}px;'
+            f'height:{lh * len(chars)}px;font-size:{size}px;line-height:{lh}px;color:{color};font-weight:700;text-align:center">'
+            + '<br>'.join(chars) + '</p>')
+
+
+def _asis(items, left, top, width, height, accent):
+    """Rows "구분|현재(AS-IS)|개선(TO-BE)[|효과]": grey now, an arrow, the improvement in the accent."""
+    rows = [([p.strip() for p in str(i).split('|')] + ['', '', ''])[:4] for i in items]
+    if not rows or any(not r[1] or not r[2] for r in rows):
+        raise ValueError('asis 항목은 "구분|현재|개선[|효과]"입니다.')
+    lab, arrow, head, gap = width * 0.14, 46, 40, 10
+    cw = (width - lab - arrow - gap * 2) / 2
+    rh = min(120, (height - head - gap * len(rows)) / len(rows))
+    xa, xb = left + lab + gap, left + lab + gap + cw + arrow
+    out = ['<!-- framework asis -->', _box(xa, top, cw, head - 6, '#5B6570', 8),
+           _text(xa, top, cw, head - 6, 'AS-IS 현재', 16, '#FFFFFF', True, 'center'),
+           _box(xb, top, cw, head - 6, accent, 8), _text(xb, top, cw, head - 6, 'TO-BE 개선', 16, _ink(accent), True, 'center')]
+    for n, (name, now, new, effect) in enumerate(rows):
+        y = top + head + n * (rh + gap)
+        out.append(_box(left, y, lab, rh, '#EEF1F4', 8))
+        out.append(_text(left + 8, y, lab - 16, rh, name, 16, INK, True, 'center'))
+        out.append(_box(xa, y, cw, rh, '#F3F5F7', 8))
+        out.append(_bullets(xa + 14, y + 12, cw - 28, rh - 20, [t.strip() for t in now.split(';') if t.strip()], MUTED,
+                            sizes=(17, 16, 15, 14, 13, 12)))
+        out.append(f'<div data-pptx="shape" data-shape="arrow-right" style="position:absolute;left:{xa + cw + 8:.0f}px;'
+                   f'top:{y + rh / 2 - 14:.0f}px;width:{arrow - 16:.0f}px;height:28px;background:{_mix("#FFFFFF", accent, 0.45)}"></div>')
+        out.append(_box(xb, y, cw, rh, _mix('#FFFFFF', accent, 0.1), 8, f';border:1.5px solid {_mix("#FFFFFF", accent, 0.5)}'))
+        space = 120 if effect else 0
+        out.append(_bullets(xb + 14, y + 12, cw - 28 - space, rh - 20, [t.strip() for t in new.split(';') if t.strip()],
+                            sizes=(17, 16, 15, 14, 13, 12)))
+        if effect:  # the gain, where the eye ends the row
+            out.append(_box(xb + cw - 124, y + rh / 2 - 20, 110, 40, accent, 20))
+            out.append(_text(xb + cw - 124, y + rh / 2 - 20, 110, 40, effect, 13, _ink(accent), True, 'center'))
+    return '\n'.join(out)
+
+
+def _tree_nodes(items, fields=1):
+    """Paths "뿌리 > 가지 > 잎|값|…" -> nodes in order with parent links; one root."""
+    nodes, index = [], {}
+    for item in items:
+        parts = [p.strip() for p in str(item).split('|')]
+        path = [p.strip() for p in parts[0].split('>') if p.strip()]
+        extra = parts[1:] + [''] * fields
+        parent = None
+        for depth, name in enumerate(path):
+            key = tuple(path[:depth + 1])
+            if key not in index:
+                index[key] = len(nodes)
+                nodes.append({'name': name, 'depth': depth, 'parent': parent, 'kids': [], 'extra': [''] * fields})
+                if parent is not None:
+                    nodes[parent]['kids'].append(index[key])
+            parent = index[key]
+        nodes[parent]['extra'] = extra[:fields]
+    roots = [n for n in nodes if n['parent'] is None]
+    if len(roots) != 1:
+        raise ValueError('트리는 뿌리가 하나여야 합니다: 모든 경로를 같은 이름으로 시작하세요("매출 > 고객 수 > 신규").')
+    return nodes
+
+
+def _tree(items, left, top, width, height, accent, kpi=False):
+    """Logic (issue) tree left to right, or a KPI tree (value, change, the operator that joins a node's children).
+    Connectors are glued, so boxes can be moved in PowerPoint. A name ending in * is highlighted."""
+    nodes = _tree_nodes(items, 3 if kpi else 1)
+    depth = max(n['depth'] for n in nodes) + 1
+    if depth > 5:
+        raise ValueError('트리는 5단계까지입니다.')
+    leaves = [i for i, n in enumerate(nodes) if not n['kids']]
+    gapx = 56 if kpi else 44
+    colw = (width - gapx * (depth - 1)) / depth
+    slot = height / len(leaves)
+    bh = min(76 if kpi else 56, slot - 10)
+    if bh < 30:
+        raise ValueError(f'잎이 {len(leaves)}개라 칸이 너무 낮습니다. --height를 키우거나 가지를 묶으세요.')
+    centre = {}
+    for k, i in enumerate(leaves):
+        centre[i] = top + slot * (k + 0.5)
+    for i in sorted(range(len(nodes)), key=lambda i: -nodes[i]['depth']):
+        if nodes[i]['kids']:
+            centre[i] = sum(centre[c] for c in nodes[i]['kids']) / len(nodes[i]['kids'])
+    out = [f'<!-- framework {"kpitree" if kpi else "tree"}: {len(nodes)} nodes, {depth} levels -->']
+    for i, n in enumerate(nodes):
+        x, y = left + n['depth'] * (colw + gapx), centre[i] - bh / 2
+        star = n['name'].endswith('*')
+        name = n['name'].rstrip('*').strip()
+        if n['depth'] == 0:
+            fill, ink, border = accent, _ink(accent), ''
+        elif star:
+            fill, ink, border = _mix('#FFFFFF', accent, 0.22), INK, f';border:2px solid {accent}'
+        else:
+            fill, ink, border = ('#F3F5F7' if n['kids'] else '#FFFFFF'), INK, ';border:1px solid #D5DBE1'
+        sid = f'tr-{i}'
+        out.append(_box(x, y, colw, bh, fill, 8, border).replace('<div ', f'<div id="{sid}" ', 1))
+        if kpi:
+            value, change = n['extra'][0], n['extra'][1]
+            out.append(_text(x + 10, y + 6, colw - 20, 22, name, 14, ink, True, 'center'))
+            if value:
+                out.append(_text(x + 10, y + 28, colw - 20, 26, value, 19, ink, True, 'center'))
+            if change:
+                up = change.strip().startswith('+')
+                c = ('#B3D9C4' if n['depth'] == 0 else '#17734A') if up else ('#F2B8B5' if n['depth'] == 0 else '#B3261E')
+                out.append(_text(x + 10, y + bh - 24, colw - 20, 20, change, 12, c, True, 'center'))
+        else:
+            size = 16 if n['depth'] == 0 else 14
+            lines = max(1, math.ceil(len(name) / max(4, int((colw - 20) / (size * 0.95)))))
+            lh = round(size * 1.35)
+            out.append(f'<p data-pptx="text" data-in="{sid}" style="position:absolute;margin:0;left:{x + 10:.0f}px;'
+                       f'top:{centre[i] - lh * lines / 2:.0f}px;width:{colw - 20:.0f}px;height:{lh * lines}px;font-size:{size}px;'
+                       f'line-height:{lh}px;color:{ink};font-weight:{700 if n["depth"] == 0 or star else 500};text-align:center">'
+                       f'{escape(name)}</p>')
+        if n['parent'] is not None:
+            px = left + nodes[n['parent']]['depth'] * (colw + gapx) + colw
+            out.append(f'<div data-pptx="connector" id="tr-a{i}" data-from="tr-{n["parent"]}" data-to="{sid}" data-from-side="right" '
+                       f'data-to-side="left" data-mid="{px + gapx / 2:.1f}" data-width="1.5" data-arrow="none" style="color:#9AA3AD"></div>')
+    if kpi:  # the operator between siblings, on their shared trunk
+        for i, n in enumerate(nodes):
+            op = n['extra'][2] if n['kids'] else ''
+            for a, b in zip(n['kids'], n['kids'][1:]):
+                if not op:
+                    break
+                ox = left + n['depth'] * (colw + gapx) + colw + gapx / 2
+                oy = (centre[a] + centre[b]) / 2
+                out.append(_box(ox - 13, oy - 13, 26, 26, '#FFFFFF', 13, f';border:1.5px solid {accent}'))
+                out.append(_text(ox - 13, oy - 13, 26, 26, op, 15, accent, True, 'center'))
+    return '\n'.join(out)
+
+
+def _risk(items, left, top, width, height, accent):
+    """Risk heat map: "리스크|가능성 1-5|영향 1-5[|대응]", numbered circles on a 5x5 grid, the list at the right."""
+    risks = []
+    for item in items:
+        p = [x.strip() for x in str(item).split('|')] + ['', '', '']
+        try:
+            risks.append((p[0], min(5, max(1, int(float(p[1])))), min(5, max(1, int(float(p[2])))), p[3]))
+        except ValueError:
+            raise ValueError(f'리스크 항목은 "이름|가능성(1-5)|영향(1-5)[|대응]"입니다: {item}')
+    axis = 34
+    side = min(height - axis - 30, width * 0.48)
+    cell = side / 5
+    gx, gy = left + axis + 26, top
+    out = ['<!-- framework risk -->']
+    tone = lambda s: '#DDF3D8' if s <= 4 else '#FFF1A8' if s <= 9 else '#FFD9B3' if s <= 15 else '#F8C8C4'
+    for li in range(1, 6):
+        for im in range(1, 6):
+            out.append(_box(gx + (li - 1) * cell + 2, gy + (5 - im) * cell + 2, cell - 4, cell - 4, tone(li * im), 4))
+    for k in range(1, 6):
+        out.append(_text(gx + (k - 1) * cell, gy + side + 2, cell, 22, str(k), 12, MUTED, False, 'center'))
+        out.append(_text(gx - 24, gy + (5 - k) * cell, 20, cell, str(k), 12, MUTED, False, 'center'))
+    out.append(_text(gx, gy + side + 24, side, 22, '발생 가능성 →', 13, INK, True, 'center'))
+    out.append(_vertical(left, gy, axis, side, '영향도↑'))
+    taken = {}
+    for n, (name, li, im, _) in enumerate(risks, 1):
+        k = taken.get((li, im), 0)
+        taken[(li, im)] = k + 1
+        cx = gx + (li - 0.5) * cell + (k % 3 - 1) * 26
+        cy = gy + (5 - im + 0.5) * cell + (k // 3) * 26
+        out.append(_box(cx - 13, cy - 13, 26, 26, INK, 13))
+        out.append(_text(cx - 13, cy - 13, 26, 26, str(n), 13, '#FFFFFF', True, 'center'))
+    lx, lw = gx + side + 40, left + width - (gx + side + 40)
+    rowh = min(64, (side + 40) / max(len(risks), 1))
+    for n, (name, li, im, plan) in enumerate(risks, 1):
+        y = top + (n - 1) * rowh
+        score = li * im
+        out.append(_box(lx, y + 6, 26, 26, INK, 13))
+        out.append(_text(lx, y + 6, 26, 26, str(n), 13, '#FFFFFF', True, 'center'))
+        out.append(_text(lx + 36, y + 2, lw - 110, 24, name, 15, INK, True))
+        out.append(_box(lx + lw - 64, y + 6, 60, 24, tone(score), 12))
+        out.append(_text(lx + lw - 64, y + 6, 60, 24, f'{score}점', 12, INK, True, 'center'))
+        if plan:
+            out.append(_text(lx + 36, y + 26, lw - 40, 22, '대응: ' + plan, 12, MUTED))
+    return '\n'.join(out)
+
+
+def _raci(items, left, top, width, height, accent):
+    """A native table: first item "구분|역할|역할…", then "업무|R|A|C|I…". R accent, A dark, C pale, I grey."""
+    rows = [[c.strip() for c in str(i).split('|')] for i in items]
+    if len(rows) < 2 or any(len(r) != len(rows[0]) for r in rows):
+        raise ValueError('raci는 "구분|역할1|역할2…" 다음 "업무|R|A|C|I…"로, 모든 행의 칸 수가 같아야 합니다.')
+    style = {'R': (accent, _ink(accent)), 'A': (INK, '#FFFFFF'), 'C': (_mix('#FFFFFF', accent, 0.22), INK), 'I': ('#EEF1F4', MUTED)}
+    rh = min(52, height / len(rows))
+    first = width * 0.3
+    cw = (width - first) / (len(rows[0]) - 1)
+    cells = []
+    for r, row in enumerate(rows):
+        tds = []
+        for c, v in enumerate(row):
+            w = first if c == 0 else cw
+            if r == 0:
+                tds.append(f'<th style="width:{w:.0f}px;background:#F3F5F7;color:{INK};font-size:14px;font-weight:700;'
+                           f'text-align:{"left" if c == 0 else "center"};padding:6px 10px;border-bottom:2px solid {INK}">{escape(v)}</th>')
+            elif c == 0:
+                tds.append(f'<td style="font-size:14px;color:{INK};padding:6px 10px;border-bottom:1px solid #E1E5EA">{escape(v)}</td>')
+            else:
+                key = v.upper()[:1]
+                bg, fg = style.get(key, ('#FFFFFF', INK))
+                tds.append(f'<td style="background:{bg};color:{fg};font-size:15px;font-weight:700;text-align:center;'
+                           f'padding:6px;border-bottom:1px solid #FFFFFF">{escape(v)}</td>')
+        cells.append(f'<tr style="height:{rh:.0f}px">' + ''.join(tds) + '</tr>')
+    legend = ' · '.join(f'{k} {v}' for k, v in (('R', '실행'), ('A', '최종 책임'), ('C', '협의'), ('I', '공유')))
+    return ('<!-- framework raci -->\n'
+            f'<table data-pptx="table" style="position:absolute;left:{left:.0f}px;top:{top:.0f}px;width:{width:.0f}px;'
+            f'height:{rh * len(rows):.0f}px;border-collapse:collapse;font-family:var(--font)">{"".join(cells)}</table>\n'
+            + _text(left, top + rh * len(rows) + 10, width, 22, legend, 13, MUTED))
+
+
+def _bcg(items, left, top, width, height, accent):
+    """BCG matrix: "사업|시장 성장률(%)|상대 점유율(배)|매출". Share on a log axis, high share at the left as in the
+    original; bubbles by revenue (area); split at 1.0x share and the middle of the growth range unless given."""
+    units = []
+    for item in items:
+        p = [x.strip() for x in str(item).split('|')] + ['', '', '', '']
+        try:
+            units.append((p[0], float(p[1]), float(p[2]), float(p[3] or 1)))
+        except ValueError:
+            raise ValueError(f'bcg 항목은 "사업|성장률(%)|상대 점유율|매출"입니다: {item}')
+    axis = 40
+    gx, gy, gw, gh = left + axis + 20, top, width - axis - 20, height - axis
+    lo, hi = math.log10(0.1), math.log10(10)
+    sx = lambda share: gx + gw * (hi - math.log10(min(10, max(0.1, share)))) / (hi - lo)
+    gmin, gmax = min(0, min(u[1] for u in units)), max(20, max(u[1] for u in units) * 1.1)
+    sy = lambda g: gy + gh * (1 - (g - gmin) / (gmax - gmin))
+    split = (gmin + gmax) / 2
+    mx, my = sx(1.0), sy(split)
+    out = ['<!-- framework bcg -->']
+    for (x0, y0, x1, y1, name, en, tint, corner) in ((gx, gy, mx, my, '스타', 'Star', 0.16, 'tl'),
+                                                     (mx, gy, gx + gw, my, '물음표', 'Question mark', 0.08, 'tr'),
+                                                     (gx, my, mx, gy + gh, '캐시카우', 'Cash cow', 0.1, 'bl'),
+                                                     (mx, my, gx + gw, gy + gh, '개', 'Dog', 0.04, 'br')):
+        out.append(_box(x0 + 2, y0 + 2, x1 - x0 - 4, y1 - y0 - 4, _mix('#FFFFFF', accent, tint), 6))
+        lx = x0 + 12 if corner[1] == 'l' else x1 - 212  # the outer corner: bubbles crowd the middle lines
+        ly = y0 + 8 if corner[0] == 't' else y1 - 32
+        out.append(_text(lx, ly, 200, 24, f'{name} {en}', 13, _mix(accent, INK, 0.3), True, 'left' if corner[1] == 'l' else 'right'))
+    out.append(_text(gx, gy + gh + 18, gw, 22, '← 상대 시장 점유율(높음 · 로그 축 · 낮음) →', 13, INK, True, 'center'))
+    out.append(_vertical(left, gy, axis, gh, '시장성장률↑'))
+    out.append(_text(mx - 40, gy + gh + 2, 80, 18, '1.0배', 11, MUTED, False, 'center'))
+    biggest = max(u[3] for u in units)
+    for name, g, share, money in units:
+        r = 14 + 46 * math.sqrt(money / biggest)
+        x, y = sx(share), sy(g)
+        rgb = tuple(int(accent.lstrip('#')[k:k + 2], 16) for k in (0, 2, 4))
+        out.append(_box(x - r, y - r, 2 * r, 2 * r, f'rgba({rgb[0]},{rgb[1]},{rgb[2]},0.55)', r, ';border:2px solid #FFFFFF'))
+        out.append(_text(x - 80, y + r + 2, 160, 20, f'{name}', 13, INK, True, 'center'))
+    return '\n'.join(out)
+
+
+def _ansoff(items, left, top, width, height, accent):
+    """Ansoff: existing/new products across, existing/new markets down; risk rises toward diversification."""
+    if len(items) != 4:
+        raise ValueError('ansoff는 4개(시장 침투, 제품 개발, 시장 개발, 다각화) 항목입니다.')
+    side, head, gap = 90, 34, 10
+    cw, rh = (width - side - gap) / 2, (height - head - gap) / 2
+    names = [('시장 침투', 'Market penetration', 0.06), ('제품 개발', 'Product development', 0.16),
+             ('시장 개발', 'Market development', 0.16), ('다각화', 'Diversification', 0.3)]
+    out = ['<!-- framework ansoff -->']
+    for c, label in enumerate(('기존 제품', '신제품')):
+        out.append(_text(left + side + c * (cw + gap), top, cw, head - 6, label, 15, INK, True, 'center'))
+    for r, label in enumerate(('기존 시장', '신시장')):
+        out.append(_box(left, top + head + r * (rh + gap), side - 10, rh, '#EEF1F4', 8))
+        out.append(_text(left, top + head + r * (rh + gap), side - 10, rh, label, 15, INK, True, 'center'))
+    for n, (item, (ko, en, tint)) in enumerate(zip(items, names)):
+        title, lines = _parse(item)
+        x, y = left + side + (n % 2) * (cw + gap), top + head + (n // 2) * (rh + gap)
+        out.append(_box(x, y, cw, rh, _mix('#FFFFFF', accent, tint), 10))
+        out.append(_text(x + 16, y + 12, cw - 120, 28, title or ko, 18, INK, True))
+        out.append(_text(x + cw - 190, y + 16, 174, 22, en, 11, '#3D4752', False, 'right'))
+        out.append(_bullets(x + 16, y + 50, cw - 32, rh - 60, lines, sizes=(17, 16, 15, 14, 13, 12)))
+    out.append(_text(left + side, top + height + 4, width - side, 20, '위험: 시장 침투 < 제품·시장 개발 < 다각화', 12, MUTED, False, 'right'))
+    return '\n'.join(out)
+
+
+def _valuechain(items, left, top, width, height, accent):
+    """Porter's value chain: 4 support activities across, 5 primary activities below, the margin at the right."""
+    if len(items) != 9:
+        raise ValueError('valuechain은 9개: 지원 활동 4(기업 인프라, 인적 자원, 기술 개발, 조달) + 본원 활동 5'
+                         '(구매 물류, 운영, 출하 물류, 마케팅·판매, 서비스)입니다.')
+    support = ['기업 인프라', '인적 자원 관리', '기술 개발', '조달']
+    primary = ['구매 물류', '운영', '출하 물류', '마케팅·판매', '서비스']
+    margin, gap = width * 0.1, 6
+    body = width - margin - gap
+    srh = height * 0.46 / 4
+    out = ['<!-- framework valuechain -->']
+    for n, (name, item) in enumerate(zip(support, items[:4])):
+        title, lines = _parse(item)
+        y = top + n * srh
+        out.append(_box(left, y + 2, body, srh - 4, '#F3F5F7', 6))
+        out.append(_text(left + 12, y + 2, body * 0.2, srh - 4, title or name, 14, INK, True))
+        out.append(_bullets(left + body * 0.22, y + 8, body * 0.76, srh - 14, ['; '.join(lines)] if lines else [],
+                            sizes=(14, 13, 12, 11)))
+    py = top + 4 * srh + 8
+    ph = height - 4 * srh - 8
+    pw = (body - gap * 4) / 5
+    for n, (name, item) in enumerate(zip(primary, items[4:])):
+        title, lines = _parse(item)
+        x = left + n * (pw + gap)
+        out.append(_box(x, py, pw, ph, _mix('#FFFFFF', accent, 0.1 + 0.04 * n), 6))
+        out.append(_text(x + 10, py + 10, pw - 20, 26, title or name, 15, INK, True, 'center'))
+        out.append(_bullets(x + 10, py + 44, pw - 20, ph - 52, lines, sizes=(14, 13, 12, 11)))
+    out.append(f'<div data-pptx="shape" data-shape="arrow-right" style="position:absolute;left:{left + body + gap:.0f}px;'
+               f'top:{top:.0f}px;width:{margin:.0f}px;height:{height:.0f}px;background:{accent};--tip:{margin * 0.55:.0f}px"></div>')
+    out.append(_text(left + body + gap + 4, top + height / 2 - 14, margin * 0.55, 28, '마진', 16, _ink(accent), True, 'center'))
+    out.append(_text(left, top - 22, body, 20, '지원 활동', 12, MUTED, True))
+    out.append(_text(left, py + ph + 4, body, 20, '본원 활동', 12, MUTED, True))
+    return '\n'.join(out)
+
+
+def _fishbone(items, left, top, width, height, accent):
+    """Ishikawa: the problem at the head (right), categories on bones above and below the spine with their causes.
+    First item: the problem; then "범주|원인; 원인" (사람·방법·설비·재료·측정·환경 are common)."""
+    if len(items) < 3:
+        raise ValueError('fishbone은 문제 하나와 원인 범주 둘 이상("범주|원인; 원인")입니다.')
+    problem, cats = str(items[0]), [_parse(i) for i in items[1:]]
+    head_w = width * 0.2
+    spine_y = top + height / 2
+    x0, x1 = left, left + width - head_w - 10
+    out = ['<!-- framework fishbone -->']
+    out.append(f'<div data-pptx="shape" data-shape="arrow-right" style="position:absolute;left:{x1:.0f}px;top:{spine_y - 60:.0f}px;'
+               f'width:{head_w + 10:.0f}px;height:120px;background:{accent};--tip:36px"></div>')
+    out.append(_text(x1 + 10, spine_y - 50, head_w - 40, 100, problem, 17, _ink(accent), True, 'center'))
+    path = f'M0 3 L{x1 - x0:.0f} 3'
+    out.append(f'<i data-pptx="vector" aria-label="척추" style="position:absolute;left:{x0:.0f}px;top:{spine_y - 3:.0f}px;'
+               f'width:{x1 - x0:.0f}px;height:6px;display:block;color:{INK}"><svg viewBox="0 0 {x1 - x0:.0f} 6" width="100%" '
+               f'height="100%" style="display:block"><path d="{path}" fill="none" stroke="currentColor" stroke-width="3"/></svg></i>')
+    per_side = math.ceil(len(cats) / 2)
+    step = (x1 - x0) / per_side
+    for n, (title, lines) in enumerate(cats):
+        up = n % 2 == 0
+        k = n // 2
+        bx = x0 + step * (k + 0.85)  # where the bone meets the spine
+        reach = height / 2 - 34
+        tx = bx - reach * 0.45
+        ty = top + 4 if up else top + height - 30
+        dy = (spine_y - (ty + 26)) if up else (ty - spine_y)
+        bone = f'M{reach * 0.45:.1f} {dy:.1f} L0 0' if up else f'M{reach * 0.45:.1f} 0 L0 {dy:.1f}'
+        box_y = (ty + 26) if up else spine_y
+        out.append(f'<i data-pptx="vector" aria-label="{escape(title or "")}" style="position:absolute;left:{tx:.0f}px;top:{box_y:.0f}px;'
+                   f'width:{reach * 0.45:.0f}px;height:{max(dy, 1):.0f}px;display:block;color:#7A848E"><svg viewBox="0 0 {reach * 0.45:.1f} {max(dy, 1):.1f}" '
+                   f'width="100%" height="100%" style="display:block"><path d="{bone}" fill="none" stroke="currentColor" stroke-width="2"/></svg></i>')
+        out.append(_box(tx - 70, ty, 150, 26, _mix('#FFFFFF', accent, 0.16), 13))
+        out.append(_text(tx - 70, ty, 150, 26, title or f'범주 {n + 1}', 14, INK, True, 'center'))
+        ly = (ty + 34) if up else (spine_y + 12)
+        out.append(_bullets(tx - 70 - step * 0.05, ly, step * 0.62, (spine_y - 10 - ly) if up else (ty - 8 - ly), lines,
+                            MUTED, sizes=(13, 12, 11)))
+    return '\n'.join(out)
