@@ -1274,3 +1274,48 @@ def test_decision_bsc_roadmap_pricing_golden_vpc(tmp_path):
                            ('roadmap',['a'],'2~5열'),('pricing',['a|b'],'이름\\|가격'),('golden',['a'],'3개'),('vpc',['a'],'6개')):
         with pytest.raises(ValueError,match=msg):
             framework(kind,items)
+
+
+def test_market_funnel_priority_moscow_scenario_and_guide(tmp_path, capsys):
+    from pptkit.html_frameworks import framework, guide, GUIDE, KINDS
+    from pptkit import cli
+    tam=['TAM|12조 원|온라인 신선식품','SAM|1.8조 원|수도권 구독|420만 가구 × 연 43만 원','SOM|540억 원|3년 점유|SAM × 3%']
+    cases={'tam':tam,
+           'aarrr':['획득|120,000|설치','활성화|48,000|첫 주문','유지|21,600|재구매','추천|3,200|초대','수익|15,000|구독'],
+           'priority':['결제|5|2','예약|4|2','확장|5|5','배너|2|1','이전|2|5','검색|3|3'],
+           'moscow':['결제; 구독 관리','예약','라이브','해외'],
+           'scenario':['규제|완화|강화','수요|정체|성장','확장 (30%)|거점 2배','기준 (40%)*|계획대로','틈새 (20%)|소포장','방어 (10%)|집중']}
+    for kind,items in cases.items():
+        frag=framework(kind,items,top=40,height=600)
+        assert not html_deck.contrast_notes(html_deck._measure(html(tmp_path,frag))), kind
+    t=framework('tam',tam)
+    assert 'numbers add up' in t and '= 1.8조' in t and '= 540억' in t and 'TAM의 15.0%' in t and 'SAM의 3.0%' in t
+    off=framework('tam',[tam[0],'SAM|1.5조 원|수도권|420만 × 43만',tam[2]])
+    assert '규모와 20% 차이' in off and 'numbers check: SAM 근거 20%, SOM 근거 17%' in off
+    assert 'SOM > SAM' in framework('tam',[tam[0],'SAM|500억|a','SOM|540억|b'])
+    assert '점유 가정의 근거 확인' in framework('tam',[tam[0],'SAM|1조|a','SOM|3,000억|b'])
+    f=framework('aarrr',cases['aarrr'])
+    assert 'worst 유지→추천 14.8%' in f and '최대 이탈' in f and '↑ 4.7배' in f and '전체 전환 12.5%' in f
+    assert '>획득<' in framework('aarrr',['1000','400']) and '>활성화<' in framework('aarrr',['1000','400'])  # default stage names
+    p=framework('priority',cases['priority'])
+    assert 'quick wins 2' in p and p.index('>결제<')<p.index('>예약<')<p.index('>확장<')<p.index('>배너<')<p.index('>이전<')
+    m=framework('moscow',['a; b; c; d','e','f','g'])
+    assert 'must 57%' in m and '60% 이하 권장' not in m and '이번엔 제외' in m and '#E3E7EB' in m
+    assert '60% 이하 권장' in framework('moscow',['a; b; c; d; e','f','g'])
+    sc=framework('scenario',cases['scenario'])
+    assert 'add up to 100%' in sc and '확률 합' not in sc and '▲ 성장 · 수요' in sc
+    assert '⚠ 확률 합 110%' in framework('scenario',cases['scenario'][:2]+['a (40%)|x','b (30%)|y','c (20%)|z','d (20%)|w'])
+    assert set(GUIDE)==set(KINDS)
+    for kind,(_,_,example) in GUIDE.items():  # every example the guide prints runs as it is
+        framework(kind,example)
+    g=guide(['우선순위를','정하고'])
+    assert g.startswith('priority') and 'pptkit html framework moscow "결제; 구독 관리"' in g
+    assert guide(['시장','규모']).startswith('tam') and len(guide([]).splitlines())==len(KINDS)+1
+    assert '맞는 프레임워크가 없습니다' in guide(['zzz'])
+    cli.main(['html','frameworks','swot'])
+    assert capsys.readouterr().out.startswith('swot · SWOT')
+    for kind,items,msg in (('tam',['a'],'3개'),('tam',['TAM|많음|a','b|1|c','c|1|d'],'숫자'),('aarrr',['1'],'2~7'),
+                           ('priority',['a|x|1'],'효과\\|노력'),('moscow',['a','b','c','d','e'],'2~4열'),('scenario',['a'],'6개'),
+                           ('scenario',['규제','수요|a|b','a','b','c','d'],'축 이름')):
+        with pytest.raises(ValueError,match=msg):
+            framework(kind,items)

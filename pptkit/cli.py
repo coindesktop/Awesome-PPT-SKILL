@@ -282,6 +282,8 @@ def main(argv=None):
     for k, v in (("--left", 64), ("--top", 170), ("--width", 1152), ("--height", 480)):
         hp.add_argument(k, type=float, default=v)
     hp.add_argument("--accent", default="#1F3A68")
+    hp = hs.add_parser("frameworks", help="어떤 프레임워크를 쓸지: 목적 단어로 추천하고 바로 실행되는 예시를 보여 줌")
+    hp.add_argument("words", nargs="*", help="목적이나 종류(우선순위, 시장 규모, 경쟁, swot …). 없으면 전체 목록")
     hp = hs.add_parser("photo", help="사진(Openverse, CC0·퍼블릭 도메인): 후보 이미지 → --deck --pick으로 덱에 넣기")
     hp.add_argument("words", help="회의 / 서울 야경 / \"office meeting\"")
     hp.add_argument("--deck", help="the deck .html: save the picked photo next to it")

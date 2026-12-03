@@ -470,7 +470,7 @@ def _okr(items, left, top, width, height, accent):
 
 KINDS = ('swot', 'tows', '3c', '4p', 'pest', '5forces', 'bmc', 'lean', 'journey', 'okr', 'asis', 'tree', 'kpitree', 'risk',
          'raci', 'bcg', 'ansoff', 'valuechain', 'fishbone', 'positioning', 'stakeholder', '7s', 'persona', 'empathy', 'gap', 'minto',
-         'decision', 'bsc', 'roadmap', 'pricing', 'golden', 'vpc')
+         'decision', 'bsc', 'roadmap', 'pricing', 'golden', 'vpc', 'tam', 'aarrr', 'priority', 'moscow', 'scenario')
 
 
 def framework(kind, items, left=64, top=170, width=1152, height=480, accent='#1F3A68', notes=False, plain=False,
@@ -516,7 +516,8 @@ def _draw(kind, items, left, top, width, height, accent, notes, plain, fourc):
     more = {'asis': _asis, 'risk': _risk, 'raci': _raci, 'bcg': _bcg, 'ansoff': _ansoff, 'valuechain': _valuechain,
             'fishbone': _fishbone, 'positioning': _positioning, 'stakeholder': _stakeholder, '7s': _7s, 'persona': _persona,
             'empathy': _empathy, 'gap': _gap, 'minto': _minto, 'decision': _decision, 'bsc': _bsc, 'roadmap': _roadmap,
-            'pricing': _pricing, 'golden': _golden, 'vpc': _vpc}
+            'pricing': _pricing, 'golden': _golden, 'vpc': _vpc, 'tam': _tam, 'aarrr': _aarrr, 'priority': _priority,
+            'scenario': _scenario, 'moscow': lambda *a: _roadmap(*a, moscow=True)}
     if kind in more:
         return more[kind](items, left, top, width, height, accent)
     return _okr(items, left, top, width, height, accent)
@@ -1445,34 +1446,48 @@ def _bsc(items, left, top, width, height, accent):
     return '\n'.join(out)
 
 
-ROADMAP = {'now': '확정·진행 중', 'next': '준비 중', 'later': '탐색 중'}
+ROADMAP = {'now': '확정·진행 중', 'next': '준비 중', 'later': '탐색 중', 'must': '반드시', 'should': '해야 함',
+           'could': '있으면 좋음', "won't": '이번엔 제외'}
 
 
-def _roadmap(items, left, top, width, height, accent):
+def _roadmap(items, left, top, width, height, accent, moscow=False):
     """Now / Next / Later: one item per column, "열 이름|과제: 설명; 과제" (2-5 columns; names default to Now, Next,
     Later). Each task is a card; nearer columns are darker (more certain). [상]/[중]/[하] tag a card's priority and a
-    trailing * outlines the card that matters most."""
-    if not 2 <= len(items) <= 5:
-        raise ValueError('roadmap은 2~5열입니다(기본 Now·Next·Later). 열마다 "열 이름|과제: 설명; 과제".')
+    trailing * outlines the card that matters most. moscow: Must / Should / Could / Won't columns (Won't in grey) and,
+    under them, the share of Must (DSDM keeps it at 60% or less so the plan has slack)."""
+    kind = 'moscow' if moscow else 'roadmap'
+    if not 2 <= len(items) <= (4 if moscow else 5):
+        raise ValueError('moscow는 2~4열(Must·Should·Could·Won\'t)입니다.' if moscow else
+                         'roadmap은 2~5열입니다(기본 Now·Next·Later). 열마다 "열 이름|과제: 설명; 과제".')
     cols = [_parse(i) for i in items]
+    defaults = ['Must', 'Should', 'Could', "Won't"] if moscow else ['Now', 'Next', 'Later']
     n, gap, head, band = len(cols), 16, 62, 30
     cw = (width - gap * (n - 1)) / n
     most = max(1, max(len(lines) for _, lines in cols))
     avail = height - head - 12 - band - 10
     ch = min(92, (avail - 10 * (most - 1)) / most)
     if ch < 44:
-        raise ValueError(f'roadmap 한 열에 과제가 {most}개라 카드가 너무 작습니다. 열마다 {int((avail + 10) / 54)}개 이하로 줄이세요.')
-    yb = top + height - band + 6  # certainty: a bar from firm (left) to exploratory (right), always visible
-    out = ['<!-- framework roadmap -->',
-           _box(left, yb, width, 6, f'linear-gradient(90deg,{accent},{_mix(accent, "#FFFFFF", 0.8)})', 3),
-           _text(left, yb + 8, width / 2, 18, '구체적·확정', 12, MUTED, True),
-           _text(left + width / 2, yb + 8, width / 2, 18, '가설·탐색', 12, MUTED, True, 'right')]
+        raise ValueError(f'{kind} 한 열에 과제가 {most}개라 카드가 너무 작습니다. 열마다 {int((avail + 10) / 54)}개 이하로 줄이세요.')
+    yb = top + height - band + 6
+    if moscow:  # how much of the scope is Must
+        total = sum(len(lines) for _, lines in cols) or 1
+        share = round(100 * len(cols[0][1]) / total)
+        heavy = share > 60
+        out = [f'<!-- framework moscow: must {share}% -->',
+               _text(left, yb - 4, width, 24, f'Must {len(cols[0][1])}건 · 전체 {total}건의 {share}%'
+                     + (' → 60% 이하 권장(일정에 여유가 없음)' if heavy else ''), 14, '#8A5300' if heavy else MUTED, heavy)]
+    else:  # certainty: a bar from firm (left) to exploratory (right), always visible
+        out = ['<!-- framework roadmap -->',
+               _box(left, yb, width, 6, f'linear-gradient(90deg,{accent},{_mix(accent, "#FFFFFF", 0.8)})', 3),
+               _text(left, yb + 8, width / 2, 18, '구체적·확정', 12, MUTED, True),
+               _text(left + width / 2, yb + 8, width / 2, 18, '가설·탐색', 12, MUTED, True, 'right')]
     for c, (title, lines) in enumerate(cols):
         out.append(_step(c + 1))
         x = left + c * (cw + gap)
-        fill = accent if c == 0 else _mix(accent, '#FFFFFF', 0.5 + 0.3 * (c - 1) / max(1, n - 2))  # light enough for dark text
+        name = title or (defaults[c] if c < len(defaults) else f'{c + 1}단계')
+        grey = moscow and name.lower().replace('’', "'").startswith('won')  # Won't: out of scope this time
+        fill = '#E3E7EB' if grey else accent if c == 0 else _mix(accent, '#FFFFFF', 0.5 + 0.3 * (c - 1) / max(1, n - 2))
         ink = _ink(fill)
-        name = title or (['Now', 'Next', 'Later'][c] if c < 3 else f'{c + 1}단계')
         sub = ROADMAP.get(name.lower())
         out.append(_box(x, top, cw, head, fill, 10))
         out.append(_text(x + 16, top + (8 if sub else 0), cw - 90, 28 if sub else head, name, 19, ink, True))
@@ -1486,7 +1501,7 @@ def _roadmap(items, left, top, width, height, accent):
             name_, sep, desc = t.partition(': ')
             border = f';border:{2.5 if hot else 1}px solid {accent if hot else "#D5DBE1"}'
             out.append(_box(x, y, cw, ch, '#FFFFFF', 8, border))
-            out.append(_box(x + 10, y + 10, 4, ch - 20, fill if c < n - 1 else _mix(accent, '#FFFFFF', 0.45), 2))
+            out.append(_box(x + 10, y + 10, 4, ch - 20, '#9AA3AD' if grey else fill if c < n - 1 else _mix(accent, '#FFFFFF', 0.45), 2))
             room = 46 if label else 0
             body = f'<b>{escape(name_)}</b>' + (f'<br><span style="color:{MUTED}">{escape(desc)}</span>' if sep else '')
             out.append(_wrap(x + 24, y + 10, cw - 36 - room, ch - 20, name_ + ('\n' + desc if sep else ''), (15, 14, 13, 12),
@@ -1641,3 +1656,346 @@ def _vpc(items, left, top, width, height, accent):
                          '#8A5300' if miss_p or miss_g else '#17734A', True, 'center'))
     out[0] = f'<!-- framework vpc: fit {fit} -->'
     return '\n'.join(out)
+
+
+# ---------- market size, funnel, impact/effort, MoSCoW, scenarios ----------
+
+def _amount(text):
+    """The first number in the text with its unit: '연 43만 원' -> 430000, '1.8조 원' -> 1.8e12."""
+    m = re.search(r'([+-]?[\d,]*\.?\d+)\s*(조|억|만|천|%p|%)?', str(text))
+    return float(m.group(1).replace(',', '')) * _UNITS.get(m.group(2) or '', 1) if m else None
+
+
+def _korean(v):
+    """1.806e12 -> '1.8조', 5.4e10 -> '540억', 637000 -> '63.7만'."""
+    for unit, base in (('조', 1e12), ('억', 1e8), ('만', 1e4)):
+        if abs(v) >= base:
+            return f'{v / base:,.1f}'.rstrip('0').rstrip('.') + unit
+    return f'{v:,.0f}'
+
+
+MARKET = [('TAM', '전체 시장'), ('SAM', '유효 시장'), ('SOM', '수익 시장')]
+
+
+def _tam(items, left, top, width, height, accent):
+    """TAM / SAM / SOM: "이름|규모|정의[|산출 근거]" x 3, largest first. Nested circles (fixed proportions: the real
+    ratios would hide SOM) and rows with each level's share of the one above. A basis written as a product
+    ("420만 가구 × 연 43만 원", "SAM × 3%") is recomputed and compared with the stated size; sizes that do not shrink
+    from TAM to SOM, and a SOM above 20% of SAM, are flagged."""
+    if len(items) != 3:
+        raise ValueError('tam은 3개(TAM, SAM, SOM 순서), 각각 "이름|규모|정의[|산출 근거]"입니다.')
+    rows = []
+    for k, item in enumerate(items):
+        p = [x.strip() for x in str(item).split('|')] + ['', '', '']
+        name = p[0] or MARKET[k][0]
+        value = _amount(p[1])
+        if value is None:
+            raise ValueError(f'tam 규모는 숫자입니다(예: 1.8조 원, 540억): {item}')
+        rows.append({'name': name, 'size': p[1], 'value': value, 'what': p[2], 'basis': p[3]})
+    named = {r['name'].upper(): r['value'] for r in rows}
+    notes, checks = [], []
+    for k, r in enumerate(rows):
+        note = ''
+        if '×' in r['basis'] or '*' in r['basis']:
+            factors = [f.strip() for f in re.split(r'[×*]', r['basis'])]
+            vals = [named.get(f.upper(), _amount(f)) for f in factors]
+            if all(v is not None for v in vals):
+                got = math.prod(vals)
+                off = abs(got - r['value']) / r['value'] if r['value'] else 0
+                note = f'= {_korean(got)}' + (f' ⚠ 규모와 {off:.0%} 차이' if off > 0.05 else '')
+                if off > 0.05:
+                    checks.append(f'{r["name"]} 근거 {off:.0%}')
+        if k and r['value'] > rows[k - 1]['value']:
+            checks.append(f'{r["name"]} > {rows[k - 1]["name"]}')
+        notes.append(note)
+    share = [None] + [rows[k]['value'] / rows[k - 1]['value'] if rows[k - 1]['value'] else 0 for k in (1, 2)]
+    if share[2] and share[2] > 0.2:
+        checks.append(f'SOM {share[2]:.0%} of SAM')
+    out = [f'<!-- framework tam: {"numbers add up" if not checks else "numbers check: " + ", ".join(checks)} -->']
+    R = min(height / 2 - 4, width * 0.21)
+    cx, bottom = left + R + 4, top + height / 2 + R
+    radii = [R, R * 0.66, R * 0.36]
+    fills = [_mix(accent, '#FFFFFF', 0.82), _mix(accent, '#FFFFFF', 0.5), accent]
+    labels = [bottom - 1.66 * R, bottom - 1.02 * R, bottom - 0.36 * R]
+    x0 = cx + R + 56
+    rw, sp = left + width - x0, 14
+    rh = (height - 2 * sp) / 3
+    for k, r in enumerate(rows):
+        out.append(_step(k + 1))
+        ink = _ink(fills[k])
+        out.append(_dot(cx, bottom - radii[k], radii[k], fills[k], ';border:3px solid #FFFFFF'))
+        out.append(_text(cx - radii[k], labels[k] - 24, 2 * radii[k], 24, r['name'], 16, ink, True, 'center'))
+        out.append(_text(cx - radii[k], labels[k], 2 * radii[k], 26, r['size'], 18, ink, True, 'center'))
+        y = top + k * (rh + sp)
+        out.append(_box(x0, y, rw, rh, '#F7F8FA', 10))
+        out.append(_box(x0, y, 6, rh, fills[k] if k else _mix(accent, '#FFFFFF', 0.6), 3))
+        sub = MARKET[k][1] if r['name'].upper() == MARKET[k][0] else ''
+        out.append(_text(x0 + 22, y + 10, rw - 200, 24, f'{r["name"]}{" · " + sub if sub else ""}', 15, _mix(accent, INK, 0.2), True))
+        if share[k] is not None:
+            bad = r['value'] > rows[k - 1]['value'] or (k == 2 and share[k] > 0.2)
+            out.append(_text(x0 + rw - 190, y + 10, 174, 24, f'{rows[k - 1]["name"]}의 {share[k] * 100:.1f}%', 15,
+                             '#B3261E' if bad else INK, True, 'right'))
+        out.append(_text(x0 + 22, y + 36, rw - 44, 34, r['size'], 24, INK, True))
+        body = r['what'] + (f'\n근거: {r["basis"]} {notes[k]}'.rstrip() if r['basis'] else '')
+        warn = '⚠' in notes[k]
+        html = escape(r['what']) + (f'<br><span style="color:{"#8A5300" if warn else MUTED}">근거: {escape(r["basis"])} '
+                                    f'{escape(notes[k])}</span>' if r['basis'] else '')
+        out.append(_wrap(x0 + 22, y + 74, rw - 44, rh - 82, body, (14, 13, 12), INK, False, 'left', html))
+    if share[2] and share[2] > 0.2:
+        out.append(_text(left, top + height - 20, 2 * R + 8, 20, f'SOM이 SAM의 {share[2]:.0%}: 점유 가정의 근거 확인', 12,
+                         '#8A5300', True, 'center'))
+    return '\n'.join(out)
+
+
+AARRR = ['획득', '활성화', '유지', '추천', '수익']
+
+
+def _aarrr(items, left, top, width, height, accent):
+    """Funnel with numbers: "단계|사용자 수[|설명]" (or just the number: stages default to AARRR). Bars are as wide as
+    the count (centred), each step shows its conversion from the one above, the lowest one is marked 최대 이탈, and
+    the overall conversion sits underneath."""
+    if not 2 <= len(items) <= 7:
+        raise ValueError('aarrr는 2~7단계입니다. 단계마다 "단계|사용자 수[|설명]".')
+    stages = []
+    for k, item in enumerate(items):
+        p = [x.strip() for x in str(item).split('|')]
+        name, count, what = (AARRR[k] if k < 5 else f'{k + 1}단계', p[0], '') if len(p) == 1 else (p[0], p[1], p[2] if len(p) > 2 else '')
+        v = _amount(count)
+        if v is None or v < 0:
+            raise ValueError(f'aarrr 사용자 수는 숫자입니다: {item}')
+        stages.append((name, count, what, v))
+    rates = [None] + [stages[k][3] / stages[k - 1][3] if stages[k - 1][3] else 0 for k in range(1, len(stages))]
+    worst = min(range(1, len(stages)), key=lambda k: rates[k])  # a stage larger than the one before is no drop
+    lab, tail, foot = 170, 150, 30
+    bx, bw = left + lab, width - lab - tail
+    rh = (height - foot) / len(stages)
+    bar = min(54, rh * 0.68)
+    out = [f'<!-- framework aarrr: worst {stages[worst - 1][0]}→{stages[worst][0]} {rates[worst]:.1%} -->']
+    for k, (name, count, what, v) in enumerate(stages):
+        out.append(_step(k + 1))
+        y = top + k * rh
+        by = y + (rh - bar) / 2
+        share = max(0.1, min(1.0, v / stages[0][3])) if stages[0][3] else 0.1
+        w = bw * share
+        fill = _mix(accent, '#FFFFFF', 0.4 * k / max(1, len(stages) - 1))
+        out.append(_text(left, by - (8 if what else 0), lab - 16, 26, name, 17, INK, True))
+        if what:
+            out.append(_text(left, by + 18, lab - 16, 20, what, 12, MUTED))
+        out.append(_box(bx + (bw - w) / 2, by, w, bar, fill, 8))
+        inside = w > 110
+        out.append(_text(bx + (bw - w) / 2 if inside else bx + (bw + w) / 2 + 8, by, w if inside else 140, bar, count, 17,
+                         _ink(fill) if inside else INK, True, 'center' if inside else 'left'))
+        if k and rates[k] > 1:  # e.g. revenue counted apart from referrals: more than the stage above
+            out.append(_text(left + width - tail + 16, y - 14, tail - 16, 24, f'↑ {rates[k]:.1f}배', 15, MUTED, True))
+        elif k:
+            bad = k == worst
+            color = '#B3261E' if bad else _mix(accent, INK, 0.3)
+            out.append(_text(left + width - tail + 16, y - 14, tail - 16, 24, f'↓ {rates[k] * 100:.1f}%', 16, color, True))
+            if bad:
+                out.append(_text(left + width - tail + 16, y + 9, tail - 16, 18, '최대 이탈', 12, '#B3261E', True))
+    last = stages[-1][3] / stages[0][3] if stages[0][3] else 0
+    out.append(_step(len(stages) + 1))
+    out.append(_text(bx, top + height - 24, bw, 24, f'전체 전환 {last * 100:.1f}% ({stages[0][0]} → {stages[-1][0]})', 15,
+                     _mix(accent, INK, 0.2), True, 'center'))
+    return '\n'.join(out)
+
+
+QUADS = [('빠른 성과', 'Quick win', 0.24), ('핵심 과제', 'Major project', 0.12), ('틈새 과제', 'Fill-in', 0.05),
+         ('보류', 'Thankless', 0.0)]
+
+
+def _priority(items, left, top, width, height, accent):
+    """Impact / effort: "과제|효과|노력" (1-5 or 1-10). Quick wins (high impact, low effort) come first, then major
+    projects, fill-ins and thankless tasks; within each, higher impact and lower effort first. Dots carry that
+    rank, and the list on the right says which quadrant each task falls in."""
+    tasks = []
+    for item in items:
+        p = [x.strip() for x in str(item).split('|')] + ['', '']
+        try:
+            tasks.append([p[0], float(p[1]), float(p[2])])
+        except ValueError:
+            raise ValueError(f'priority 항목은 "과제|효과|노력"(1~5 또는 1~10)입니다: {item}')
+    if not tasks:
+        raise ValueError('priority 항목이 없습니다.')
+    top_v = max(max(t[1], t[2]) for t in tasks)
+    lo, hi = 1, (5 if top_v <= 5 else 10)
+    mid = (lo + hi) / 2
+    quad = lambda t: (0 if t[2] < mid else 1) if t[1] >= mid else (2 if t[2] < mid else 3)
+    tasks.sort(key=lambda t: (quad(t), -t[1], t[2]))
+    side, axis = min(height - 30, width * 0.52), 36
+    gx, gy, gs = left + axis + 8, top, side - 30
+    out = [f'<!-- framework priority: quick wins {sum(quad(t) == 0 for t in tasks)} -->']
+    for q, (ko, en, tint) in enumerate(QUADS):
+        x, y = gx + (q % 2) * gs / 2, gy + (q // 2) * gs / 2
+        out.append(_box(x + 3, y + 3, gs / 2 - 6, gs / 2 - 6, _mix('#FFFFFF', accent, tint) if tint else '#F1F3F5', 8))
+        out.append(_text(x + 14, y + 10, gs / 2 - 28, 22, f'{ko} · {en}', 13, _mix(accent, INK, 0.35), True))
+    out.append(_text(gx, gy + gs + 4, gs, 22, '노력 →', 13, INK, True, 'center'))
+    out.append(_vertical(left, gy, axis, gs, '효과↑'))
+    seen = {}
+    lx = gx + gs + 40
+    lw = left + width - lx
+    lh = min(44, (height - 10) / len(tasks))
+    for n, (name, impact, effort) in enumerate(tasks, 1):
+        out.append(_step(n))
+        e, i = min(hi, max(lo, effort)), min(hi, max(lo, impact))  # inside its own quadrant, below the quadrant's name
+        x = (gx + 24 + (e - lo) / (mid - lo) * (gs / 2 - 48)) if e < mid else (gx + gs / 2 + 24 + (e - mid) / (hi - mid) * (gs / 2 - 48))
+        y = (gy + gs / 2 - 24 - (i - mid) / (hi - mid) * (gs / 2 - 72)) if i >= mid else (gy + gs - 24 - (i - lo) / (mid - lo) * (gs / 2 - 72))
+        dup = seen.get((round(x), round(y)), 0)  # the same scores: side by side, not on top of each other
+        seen[(round(x), round(y))] = dup + 1
+        x += dup * 24
+        q = quad([name, impact, effort])
+        fill = accent if q == 0 else INK if q == 1 else '#6B7684'
+        out.append(_dot(x, y, 11, fill, ';border:2px solid #FFFFFF'))
+        out.append(_text(x - 11, y - 11, 22, 22, str(n), 12, '#FFFFFF', True, 'center'))
+        ly = top + (n - 1) * lh
+        out.append(_dot(lx + 11, ly + lh / 2, 11, fill))
+        out.append(_text(lx, ly + lh / 2 - 11, 22, 22, str(n), 12, '#FFFFFF', True, 'center'))
+        out.append(_text(lx + 32, ly, lw - 190, lh, name, 15, INK, True))
+        out.append(_text(lx + lw - 150, ly, 150, lh, f'{QUADS[q][0]} · 효과 {impact:g} 노력 {effort:g}', 12,
+                         _mix(accent, INK, 0.3) if q == 0 else MUTED, q == 0, 'right'))
+    return '\n'.join(out)
+
+
+def _scenario(items, left, top, width, height, accent):
+    """Scenario planning: two uncertainties as axes, four futures. Items: "가로축 이름|왼쪽 끝|오른쪽 끝",
+    "세로축 이름|아래 끝|위 끝", then the scenarios top-left, top-right, bottom-left, bottom-right as "이름|내용; 내용"
+    (a name ending in * is the base case; "(40%)" in the names are probabilities, which should add up to 100%)."""
+    if len(items) != 6:
+        raise ValueError('scenario는 6개입니다: "가로축|왼쪽|오른쪽", "세로축|아래|위", 시나리오 4개(왼쪽 위, 오른쪽 위, 왼쪽 아래, 오른쪽 아래).')
+    ax = [[x.strip() for x in str(i).split('|')] + ['', ''] for i in items[:2]]
+    if not all(a[1] and a[2] for a in ax):
+        raise ValueError('scenario 축은 "축 이름|낮은 쪽|높은 쪽"입니다(예: "규제|완화|강화").')
+    (xn, xl, xr), (yn, yl, yh) = ax[0][:3], ax[1][:3]
+    odds = [re.search(r'(\d+(?:\.\d+)?)\s*%', _parse(i)[0] or '') for i in items[2:]]
+    total = sum(float(m.group(1)) for m in odds if m) if all(odds) else None
+    off = total is not None and abs(total - 100) > 0.5
+    out = [f'<!-- framework scenario{": probabilities add up to " + format(total, "g") + "%" if total is not None else ""} -->']
+    side, row, gap = 104, 28, 16
+    gx, gy = left + side, top + row
+    gw, gh = width - 2 * side, height - 2 * row
+    cw, ch = (gw - gap) / 2, (gh - gap) / 2
+    line = _mix(accent, '#FFFFFF', 0.35)
+    out.append(_box(gx + cw + gap / 2 - 1, gy - 4, 2, gh + 8, line))
+    out.append(_box(left + side - 18, gy + ch + gap / 2 - 1, gw + 36, 2, line))
+    out.append(_text(gx, top, gw, 22, f'▲ {yh} · {yn}', 14, INK, True, 'center'))
+    out.append(_text(gx, top + height - 22, gw, 22, f'▼ {yl} · {yn}', 14, INK, True, 'center'))
+    out.append(_wrap(left, gy + ch + gap / 2 - 40, side - 24, 80, f'◀ {xl}\n{xn}', (14, 13), INK, True, 'right'))
+    out.append(_wrap(left + width - side + 24, gy + ch + gap / 2 - 40, side - 24, 80, f'{xr} ▶\n{xn}', (14, 13), INK, True, 'left'))
+    if off:
+        out.append(_text(gx + gw - 260, top, 260, 22, f'⚠ 확률 합 {total:g}%', 13, '#B3261E', True, 'right'))
+    for k, item in enumerate(items[2:]):
+        out.append(_step(k + 1))
+        title, lines = _parse(item)
+        x, y = gx + (k % 2) * (cw + gap), gy + (k // 2) * (ch + gap)
+        tint = _mix('#FFFFFF', accent, 0.14 if k == 1 else 0.07)
+        out.append(_block(x, y, cw, ch, title or f'시나리오 {k + 1}', lines, accent, tint))
+    return '\n'.join(out)
+
+
+# ---------- which framework for what: pptkit html frameworks [목적 단어] ----------
+
+GUIDE = {  # kind: (name, "purpose. search words", one example that runs as it is)
+    'swot': ('SWOT', '내부 강점·약점과 외부 기회·위협 정리. 현황 분석 전략 경쟁 환경',
+             ['[상] 픽업 거점 120곳; 재구매율 62%', '앱 이탈률 48%', '[+] 1인 가구 증가', '[-] 대형 플랫폼 진출']),
+    'tows': ('TOWS', 'SWOT 요인을 엮어 SO·WO·ST·WT 전략 도출. 전략 대안 SWOT',
+             ['거점 120곳', '앱 이탈', '1인 가구', '플랫폼 진출', '거점을 픽업 허브로', '가입 간소화', '지역 특화로 방어', '비수도권 철수 검토']),
+    '3c': ('3C', '고객·자사·경쟁사 비교(넷째 항목이면 핵심 성공 요인 벤 다이어그램). 시장 경쟁 차별화 고객',
+           ['1인 가구 35%; 소량 선호', '산지 직거래 210곳', '대형 플랫폼: 가격 우위']),
+    '4p': ('4P/7P', '마케팅 믹스(--4c면 고객 관점). 마케팅 제품 가격 유통 판촉',
+           ['소포장 신선 박스', '월 19,900원', '픽업 매장 120곳', '맘카페 체험단']),
+    'pest': ('PEST(LE)', '거시 환경 분석. 외부 환경 정치 경제 사회 기술 법 규제',
+             ['로컬푸드 지원 조례', '외식 물가 상승', '1인 가구 증가', '수요 예측 AI']),
+    '5forces': ('5 Forces', '산업 구조와 매력도(힘의 강도 [상]·[중]·[하]). 경쟁 산업 진입 대체재 교섭력 수익성',
+                ['[상] 대형 플랫폼 3사', '[중] 지역 스타트업', '[하] 밀키트', '[중] 농가 직거래', '[상] 가격 비교 쉬움']),
+    'bmc': ('비즈니스 모델 캔버스', '사업 모델 9요소(--notes면 포스트잇). 사업계획 수익 모델 비즈니스',
+            ['농가 210곳', '산지 검수', '물류 거점', '산지 직송 신선', '구독 관리', '앱·픽업 매장', '1~2인 가구', '물류비 35%', '월 구독료']),
+    'lean': ('린 캔버스', '초기 사업 가설 9칸. 스타트업 창업 MVP 문제 해결책',
+             ['장볼 시간 없음', '구독 박스', '재구매율', '산지 직송 2일', '농가 독점 계약', '맘카페', '맞벌이 가구', '물류비', '구독료']),
+    'journey': ('고객 여정 지도', '단계별 행동·접점·감정·불편·기회. 고객 경험 UX 서비스 개선 여정',
+                ['인지|검색|SNS|1|가격 없음|가격 표시', '가입|회원가입|앱|-1.5|단계 많음|간소화', '첫 주문|결제|앱|0.5|배송비|첫 주문 무료']),
+    'okr': ('OKR', '목표와 핵심 결과의 진척(평균 진척 자동 계산). 성과 목표 관리 KPI',
+            ['지역 1위 신선 구독|수도권 밖 확장', '구독 가구|8200|12000', '재구매율(%)|62|70']),
+    'asis': ('AS-IS / TO-BE', '현재와 개선 후 비교. 업무 개선 프로세스 혁신 DX 전환',
+             ['주문|전화·문자 주문|앱 3단계 주문|처리 시간 -70%', '재고|주 1회 엑셀|실시간 연동|품절 -45%']),
+    'tree': ('로직 트리', '문제를 원인·해결책으로 쪼개기. 이슈 원인 분석 MECE 문제 해결',
+             ['매출 감소 > 고객 감소 > 신규 유입 둔화', '매출 감소 > 고객 감소 > 이탈 증가*', '매출 감소 > 객단가 하락 > 할인 확대']),
+    'kpitree': ('KPI 트리', '지표를 곱·합으로 분해하고 숫자 검산. KPI 매출 구조 지표 체계 분해',
+                ['매출|1,321억|+12%|×', '매출 > 고객 수|63.7만|+8%', '매출 > 객단가|20.7만 원|+4%']),
+    'risk': ('리스크 매트릭스', '가능성×영향 점수 순위와 대응(CSV 가능). 위험 리스크 관리 대응',
+             ['물류 파업|2|5|대체 물류사', '앱 장애|3|4|이중화', '가격 급등|4|3|계약 재배']),
+    'raci': ('RACI', '업무별 역할과 책임, 규칙 점검·업무량(CSV 가능). 역할 분담 R&R 책임 조직 거버넌스',
+             ['업무|기획팀|개발팀|운영팀', '요구사항 정의|A|R|C', '시범 운영|R|C|A']),
+    'bcg': ('BCG 매트릭스', '사업 포트폴리오: 성장률×점유율. 사업부 포트폴리오 투자 배분',
+            ['구독|18|1.6|420', '픽업|9|0.6|180', '밀키트|4|0.3|60']),
+    'ansoff': ('앤소프 매트릭스', '성장 방향: 시장·제품의 신규 여부. 성장 전략 확장 신사업 다각화',
+               ['구독 가구 확대', '밀키트 PB', '부산·대구 진출', 'B2B 급식']),
+    'valuechain': ('가치 사슬', '활동별 가치·원가의 원천. 운영 원가 경쟁우위 프로세스',
+                   ['경영 지원', '큐레이터 육성', '수요 예측', '농가 계약', '산지 입고', '검수·소분', '콜드체인 배송', '구독 마케팅', 'CS·반품']),
+    'fishbone': ('피시본', '문제의 원인을 범주별로. 원인 분석 품질 불량 특성요인도',
+                 ['배송 지연', '사람|신입 기사 이탈; 교육 부족', '방법|경로 수기 배정', '설비|냉장 차량 부족']),
+    'positioning': ('포지셔닝 맵', '두 축에서 우리와 경쟁사의 위치. 경쟁 차별화 브랜드 포지셔닝',
+                    ['저가|고가|범용|전문', '우리*|1|2|3,3', 'A사|-3|-2', 'B사|3|-1']),
+    'stakeholder': ('이해관계자 맵', '영향력×관심도로 관리 방식. 이해관계자 설득 커뮤니케이션 협상',
+                    ['경영진|9|8', '지자체|8|3', '협회|4|9']),
+    '7s': ('맥킨지 7S', '조직 요소의 정합성. 조직 진단 변화 관리 문화',
+           ['가치|신선함', '전략|지역 확장', '구조|거점 중심', '시스템|산지 추적', '스타일|현장 중심', '인력|큐레이터 20명', '기술|수요 예측']),
+    'persona': ('페르소나', '대표 고객 한 사람. 고객 타깃 UX 사용자',
+                ['김지은|34세 · 회사원|장 볼 시간이 없어요', '목표|주 3회 집밥', '불편|소량이 비쌈', '행동|퇴근길 앱 주문', '채널|맘카페']),
+    'empathy': ('공감 지도', '고객의 생각·감정·행동. 고객 이해 인터뷰 UX 사용자',
+                ['신선한 걸 먹이고 싶다', '마트 전단', '친구 추천', '퇴근길 앱 검색', '가격 비교 피로', '시간 절약', '김지은']),
+    'gap': ('갭 분석', '현재와 목표의 차이 순위. 격차 개선 만족도 진단',
+            ['산지 신뢰도|3.1|4.5|점', '앱 편의|2.8|4.2|점', '가격 만족|3.5|3.6|점']),
+    'minto': ('민토 피라미드', '결론과 근거의 구조. 보고서 논리 메시지 설득 결론',
+              ['확장한다 > 수요가 있다 > 1인 가구 35%', '확장한다 > 할 수 있다 > 생산자 210곳', '확장한다 > 남는다 > 18개월 손익분기']),
+    'decision': ('의사결정 매트릭스', '대안을 가중치 점수로 비교하고 민감도 확인(CSV 가능). 업체 선정 대안 평가 비교 선택',
+                 ['대안|비용:30|품질:40|속도:30', 'A사|3|4|5', 'B사|5|4|2']),
+    'bsc': ('균형성과표', '재무·고객·프로세스·학습 목표와 지표를 인과로 연결. 전략 지도 성과 관리 KPI 목표',
+            ['재무 > 매출 성장|매출 증가율|+15%', '고객 > 재구매 확대|재구매율|70%|매출 성장',
+             '프로세스 > 산지 직송|직송 비중|60%|재구매 확대', '학습 > 데이터 역량|분석 인력|5명|산지 직송']),
+    'roadmap': ('Now/Next/Later 로드맵', '시점별 과제와 확실성. 로드맵 일정 계획 제품 단계',
+                ['Now|구독 개편: 품목 자유 변경', 'Next|산지 라이브', 'Later|지역 확장']),
+    'pricing': ('요금제 비교', '요금제·패키지별 가격과 기능(추천 강조). 가격 플랜 패키지 상품 구성',
+                ['라이트|월 9,900원|1~2인|주 1회 배송; -품목 선택', '스탠다드*|월 19,900원|3~4인|주 2회 배송; 품목 선택']),
+    'golden': ('골든 서클', '왜·어떻게·무엇을. 비전 미션 브랜드 스토리 존재 이유',
+               ['산지와 가까운 식탁', '산지 직송과 수요 예측', '신선 식품 구독']),
+    'vpc': ('가치 제안 캔버스', '고객의 고충·기대와 제품의 적합도. 가치 제안 고객 문제 PMF 적합',
+            ['저녁 차리기', '시간 없음; 금방 상함', '산지 확인', '구독 박스', 'P1 픽업 30분; P2 2일 신선', 'G1 생산자 정보']),
+    'tam': ('TAM/SAM/SOM', '시장 규모와 비율, 산출 근거 검산. 시장 규모 사업계획 투자 유치',
+            ['TAM|12조 원|국내 신선식품 온라인', 'SAM|1.8조 원|수도권 1~2인 가구|420만 가구 × 연 43만 원', 'SOM|540억 원|3년 내 점유|SAM × 3%']),
+    'aarrr': ('AARRR 퍼널', '단계별 사용자 수, 전환율과 최대 이탈. 퍼널 전환 그로스 마케팅 지표 이탈',
+              ['획득|120,000|앱 설치', '활성화|48,000|첫 주문', '유지|21,600|30일 재구매', '추천|3,200|초대', '수익|15,000|유료 구독']),
+    'priority': ('효과·노력 매트릭스', '과제 우선순위(빠른 성과부터). 우선순위 과제 선정 실행 계획 퀵윈',
+                 ['결제 단계 축소|5|2', '지역 확장|5|5', '배너 교체|2|1', '레거시 이전|2|5']),
+    'moscow': ('MoSCoW', "범위 우선순위 Must·Should·Could·Won't(Must 비율 점검). 요구사항 범위 MVP 기능 우선순위",
+               ['결제; 구독 관리', '픽업 예약', '산지 라이브', '해외 배송']),
+    'scenario': ('시나리오 플래닝', '두 불확실성 축과 네 가지 미래(확률 합 점검). 시나리오 불확실성 리스크 미래 대응',
+                 ['규제|완화|강화', '수요|정체|성장', '빠른 확장 (30%)|거점 2배', '기준 성장 (40%)*|계획대로',
+                  '보수 운영 (20%)|비용 절감', '방어 (10%)|핵심 지역 집중']),
+}
+
+
+def guide(words=None):
+    """`pptkit html frameworks`: every kind in one line; with words (목적, 종류 이름) the best matches with a command
+    that runs as it is, so choosing a frame costs a few lines instead of the whole reference."""
+    words = [w for w in ' '.join(words or []).split() if w]
+    found = []
+    for n, (kind, (name, use, example)) in enumerate(GUIDE.items()):
+        hay = f'{kind} {name} {use}'.lower()
+        score = 0
+        for w in words:  # "우선순위를" still finds 우선순위
+            w = w.lower()
+            score += 3 if w == kind else 1 if any(v in hay for v in {w, w[:-1] if len(w) > 2 else w, w[:-2] if len(w) > 3 else w}) else 0
+        if words and not score:
+            continue
+        found.append((-score, n, kind, name, use.split('. ')[0], example))
+    if not found:
+        return f'"{" ".join(words)}"에 맞는 프레임워크가 없습니다. 전체 목록: pptkit html frameworks'
+    found.sort()
+    lines = []
+    for _, _, kind, name, use, example in found[:6] if words else found:
+        lines.append(f'{kind} · {name}: {use}')
+        if words:
+            lines.append('  pptkit html framework ' + kind + ' ' + ' '.join(f'"{e}"' for e in example))
+    lines.append('항목 형식은 예시를 따라 바꾸면 된다. 공통: --takeaway "시사점" --source "출처" --reveal(발표용), 표 자료는 파일 하나(.csv·.xlsx)'
+                 if words else '목적으로 고르기(예시 명령 포함): pptkit html frameworks 우선순위 / pptkit html frameworks swot')
+    return '\n'.join(lines)

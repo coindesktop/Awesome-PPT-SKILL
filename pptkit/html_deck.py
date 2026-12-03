@@ -1416,6 +1416,9 @@ def run(args):
         items=items_from_file(args.items[0],args.kind) if len(args.items)==1 and Path(args.items[0]).suffix.lower() in ('.csv','.xlsx','.xls') else args.items
         return framework(args.kind,items,args.left,args.top,args.width,args.height,args.accent,args.notes,args.plain,
                          args.fourc,args.takeaway,args.source,args.reveal)
+    if action=='frameworks':
+        from .html_frameworks import guide
+        return guide(args.words)
     if action=='photo':
         from .html_photos import photos
         return photos(args.words,args.deck,args.pick,args.n,args.shape,args.by,args.left,args.top,args.width,args.height)
