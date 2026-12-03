@@ -269,10 +269,9 @@ def main(argv=None):
     hp.add_argument("--weight", choices=["line", "fill", "duotone"], default="line")
     hp.add_argument("--color", default="#1F3A68")
     hp.add_argument("--down", action="store_true", help="stack vertically (default: side by side)")
-    hp = hs.add_parser("framework", help="기획 프레임워크: swot·3c·4p·pest·5forces·bmc·lean·journey·okr -> 편집형 조각")
-    hp.add_argument("kind", choices=["swot", "tows", "3c", "4p", "pest", "5forces", "bmc", "lean", "journey", "okr", "asis", "tree",
-                                     "kpitree", "risk", "raci", "bcg", "ansoff", "valuechain", "fishbone", "positioning",
-                                     "stakeholder", "7s", "persona", "empathy", "gap", "minto"])
+    from .html_frameworks import KINDS as FRAMEWORKS
+    hp = hs.add_parser("framework", help="기획 프레임워크 " + str(len(FRAMEWORKS)) + "종: swot·bmc·okr·risk·decision·bsc·roadmap… -> 편집형 조각")
+    hp.add_argument("kind", choices=FRAMEWORKS)
     hp.add_argument("--notes", action="store_true", help="bmc/lean: one sticky note per line (workshop look)")
     hp.add_argument("--plain", action="store_true", help="swot: no helpful/harmful, internal/external axes")
     hp.add_argument("--4c", dest="fourc", action="store_true", help="4p: name the customer's view (4C) on each card")

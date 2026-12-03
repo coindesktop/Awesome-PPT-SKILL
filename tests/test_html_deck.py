@@ -1233,3 +1233,44 @@ def test_framework_reveal_files_and_checks(tmp_path):
     kpi=lambda total:[f'매출|{total}|+12%|×','매출 > 고객|63.7만|+8%','매출 > 객단가|20.7만 원|+4%']
     assert 'numbers add up' in framework('kpitree',kpi('1,321억')) and '하위 계산과' not in framework('kpitree',kpi('1,321억'))
     assert '하위 계산과 12% 차이' in framework('kpitree',kpi('1,500억'))
+
+
+def test_decision_bsc_roadmap_pricing_golden_vpc(tmp_path):
+    from pptkit.html_frameworks import framework, items_from_file
+    bsc=['재무 > 매출*|매출 증가율|+15%','재무 > 원가|물류비|6%','고객 > 재구매|재구매율|70%|매출','고객 > 신뢰|클레임|0.8%|재구매',
+         '프로세스 > 직송|직송 비중|60%|신뢰','프로세스 > 예측|오차|±10%|원가','학습 > 데이터|인력|5명|예측','학습 > 농가|협약|120곳|직송']
+    cases={'decision':['대안|가격:50|품질:50','A안|5|3','B안|3|4.8'],
+           'bsc':bsc,
+           'roadmap':['Now|개편: 자유 변경*; [상] 결제 축소','Next|라이브; 기업 구독','Later|지역 확장'],
+           'pricing':['라이트|월 9,900원|1인|배송; 반품; -선택','스탠다드*|월 19,900원|3인|배송 2회; 반품; 선택*','프로|월 34,900원|가족|매일; 반품; 선택'],
+           'golden':['믿음','방법','제품'],
+           'vpc':['저녁 차리기','시간 없음; 상함; 배송비','산지 확인; 소량','구독 박스','P2 2일 신선; P3 픽업','G1 생산자 정보','김지은']}
+    for kind,items in cases.items():
+        frag=framework(kind,items,top=40,height=600)
+        assert not html_deck.contrast_notes(html_deck._measure(html(tmp_path,frag))), kind
+    dec=framework('decision',cases['decision'])
+    assert dec.index('A안')<dec.index('B안') and '품질 가중치 +10%p면 B안 1위' in dec and '(근소)' in dec
+    assert 'robust' in framework('decision',['대안|가격:50|품질:50','A안|5|5','B안|2|2'])
+    b=framework('bsc',bsc)
+    assert 'all measured' in b and b.count('data-pptx="connector"')==6 and b.count('data-mid=')==1
+    assert 'data-from-side="right" data-to-side="right"' in b and '원인에서 결과로' not in b
+    flagged=framework('bsc',['재무 > 매출||','고객 > 재구매|재구매율|70%'])
+    assert '⚠ 지표 없음' in flagged and '빈 관점 내부 프로세스, 학습과 성장' in flagged and '원인에서 결과로' in flagged
+    assert '상자를 지나는 연결' in framework('bsc',bsc[:4]+['프로세스 > 직송|직송 비중|60%|신뢰, 원가']+bsc[5:])
+    road=framework('roadmap',cases['roadmap'])
+    assert road.count('3건')==0 and '2건' in road and '확정·진행 중' in road and 'linear-gradient' in road
+    price=framework('pricing',cases['pricing'])
+    assert '모든 요금제: 반품' in price and '>추천<' in price and '✕ 선택' in price
+    assert 'G1' in framework('vpc',cases['vpc']) and '고충 3개 중 2개 해소(P1 남음)' in framework('vpc',cases['vpc'])
+    (tmp_path/'d.csv').write_text('대안,가격:50,품질:50\nA안,5,3\nB안,3,4.8\n',encoding='utf-8')
+    assert items_from_file(tmp_path/'d.csv','decision')[0]=='대안|가격:50|품질:50'
+    (tmp_path/'b.csv').write_text('관점,목표,지표,목표값,연결\n재무,매출,증가율,15%,\n고객,재구매,재구매율,70%,매출\n',encoding='utf-8')
+    assert items_from_file(tmp_path/'b.csv','bsc')==['재무 > 매출|증가율|15%|','고객 > 재구매|재구매율|70%|매출']
+    out=tmp_path/'more.pptx'
+    html_deck._assemble(html_deck._measure(html(tmp_path,framework('bsc',bsc,top=40,height=600))),out)
+    assert not _schema_problems(out)
+    for kind,items,msg in (('decision',['대안|가격','A|1'],'대안 2개'),('decision',['대안|가격|품질','A|1|2','B|2|1'],'이름:가중치'),
+                           ('bsc',['매출|a|b'],'관점 > 목표'),('bsc',['재무 > 매출|a|b|없는 목표'],'없는 목표'),
+                           ('roadmap',['a'],'2~5열'),('pricing',['a|b'],'이름\\|가격'),('golden',['a'],'3개'),('vpc',['a'],'6개')):
+        with pytest.raises(ValueError,match=msg):
+            framework(kind,items)

@@ -437,7 +437,8 @@ def frameworks():
     takeaways={'swot':'강점인 픽업 거점을 앞세워 수도권 밖 1인 가구부터 공략합니다.',
                '3c':'경쟁사가 약한 산지 정보와 소량 구성으로 차별화합니다.',
                '4p':'가격보다 체험 기회를 늘려 첫 구매 문턱을 낮춥니다.',
-               'pest':'지원 조례와 1인 가구 증가가 겹치는 지역을 먼저 엽니다.'}
+               'pest':'지원 조례와 1인 가구 증가가 겹치는 지역을 먼저 엽니다.',
+               'decision':'B사와 우선 협상하고, 확장성은 계약 조건으로 보완합니다.'}
     slides=[]
     import importlib.util
     more=[
@@ -478,6 +479,28 @@ def frameworks():
        '수도권 밖 3개 시로 확장한다 > 수요가 있다 > 대기 고객 4,200명','수도권 밖 3개 시로 확장한다 > 할 수 있다 > 생산자 210곳 확보',
        '수도권 밖 3개 시로 확장한다 > 할 수 있다 > 거점 매장 협약','수도권 밖 3개 시로 확장한다 > 남는다 > 18개월 손익분기*',
        '수도권 밖 3개 시로 확장한다 > 남는다 > 물류비 12% 절감']),
+     ('DECISION MATRIX','정시율과 비용에서 앞선 B사가 1위입니다','decision',['대안|비용:30|정시율:30|확장성:20|IT 연동:20',
+       'A사 (전국 택배)|3|4|5|3','B사 (지역 냉장)|5|5|2|4','C사 (자체 배송)|2|3|4|5']),
+     ('BALANCED SCORECARD','데이터·산지 역량이 원가와 재구매로 이어집니다','bsc',['재무 > 매출 성장*|매출 증가율|+15%',
+       '재무 > 원가 절감|물류비 비중|8%→6%','고객 > 재구매 확대|재구매율|70%|매출 성장','고객 > 신선 신뢰|불량 클레임|0.8%↓|재구매 확대',
+       '프로세스 > 산지 직송 체계|직송 비중|60%|신선 신뢰','프로세스 > 수요 예측|예측 오차|±10%|원가 절감',
+       '학습 > 데이터 역량|분석 인력|5명|수요 예측','학습 > 산지 파트너십|협약 농가|120곳|산지 직송 체계']),
+     ('ROADMAP','지금은 구독 개편, 지역 확장은 검토 단계입니다','roadmap',[
+       'Now|정기 구독 개편: 주기·품목 자유 변경*; 픽업 매장 60곳: 수도권 확대; [상] 결제 단계 축소: 5단계→2단계',
+       'Next|산지 라이브: 주 1회 생방송; 기업 구독: 사내 복지몰 연동; 냉장 사물함: 아파트 단지 시범',
+       'Later|[중] 지역 확장: 부산·대구 검토; 밀키트 PB; 탄소 발자국 표시']),
+     ('PRICING','3~4인 가구용 스탠다드를 주력으로 둡니다','pricing',[
+       '라이트|월 9,900원|1~2인 가구|주 1회 배송; 기본 품목 12종; 무료 반품; -품목 직접 선택; -픽업 매장',
+       '스탠다드*|월 19,900원|3~4인 가구|주 2회 배송; 품목 30종 직접 선택*; 무료 반품; 픽업 매장 이용; -산지 라이브 할인',
+       '프리미엄|월 34,900원|미식가·대가족|매일 배송 가능; 전 품목 선택; 무료 반품; 픽업 매장 이용; 산지 라이브 20% 할인']),
+     ('GOLDEN CIRCLE','무엇을 파는지보다 왜 하는지부터 말합니다','golden',[
+       '우리는 동네 식탁이 산지와 가까워져야 한다고 믿습니다; 신선함은 거리에서 나옵니다',
+       '산지 직송과 수요 예측으로 유통 단계를 2단계로 줄입니다; 픽업 매장으로 마지막 1km를 해결합니다',
+       '정기 구독 신선 식품 박스; 픽업 매장; 산지 라이브 커머스']),
+     ('VALUE PROPOSITION','고충 셋 중 둘을 풀고, 기대 이익은 모두 만듭니다','vpc',[
+       '퇴근 후 30분 안에 저녁 차리기; 장보기 계획 세우기','장 볼 시간 없음; 채소가 금방 상함; 배송비 부담',
+       '산지 확인된 식재료; 남기지 않는 양','신선 식품 구독 박스; 픽업 매장','P2 산지 직송 2일 신선; P3 픽업 무료',
+       'G1 생산자 정보 표시; G2 1~2인 소포장','김지은']),
     ]
     bmc=next(x for x in specs if x[2]=='bmc')
     specs.insert(specs.index(bmc)+1,('BMC / STICKY NOTES','워크숍에서는 포스트잇 모양으로 씁니다','bmc',bmc[3]))
@@ -510,9 +533,10 @@ def main():
     (components/'devices.html').write_text(document('devices',devices()),encoding='utf-8')
     (components/'schedule-org.html').write_text(document('schedule-org',schedule_org()),encoding='utf-8')
     (components/'diagrams.html').write_text(document('diagrams',diagrams()),encoding='utf-8')
-    (components/'frameworks.html').write_text(document('frameworks',frameworks()),encoding='utf-8')
+    framework_slides=frameworks()
+    (components/'frameworks.html').write_text(document('frameworks',framework_slides),encoding='utf-8')
     print('Diagram examples: 8 slides')
-    print('Framework examples: 28 slides')
+    print(f'Framework examples: {len(framework_slides)} slides')
     print('Schedule and organisation examples: 2 slides')
     print('Device mockup examples: 2 slides')
     print('Studio specimens: '+', '.join(f'{key} {len(value)} slides' for key,value in modes.items()))

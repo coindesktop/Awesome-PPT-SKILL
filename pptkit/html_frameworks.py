@@ -1,5 +1,5 @@
 """Planning frameworks as editable slides: SWOT, 3C, 4P, PEST(LE), five forces, business model canvas, lean canvas,
-customer journey map, OKR.
+customer journey map, OKR, and more (trees, risk, RACI, BCG, decision matrix, balanced scorecard, roadmap, pricing...).
 
 `pptkit html framework swot "브랜드 인지도; 전국 매장망" "온라인 약함" ...` prints shapes and text boxes placed to the
 pixel. Each argument is one block: "내용; 내용" or "제목|내용; 내용" to rename the block. The text size is the largest
@@ -77,7 +77,7 @@ def _mark(line):
     return None, None, line
 
 
-def _line(t):
+def _line(t, tag=None):
     strong = t.endswith('*') and not t.endswith('\\*')  # "핵심 원인*": the line that matters most, in bold
     t = t[:-1].rstrip() if strong else t
     label, color, rest = _mark(t)
@@ -85,10 +85,12 @@ def _line(t):
     body = f'<b>{body}</b>' if strong else body
     if label:
         return f'<span style="color:{color};font-weight:700">{escape(label)}</span> {body}'
+    if tag:  # a numbered line (P1, G2) that other blocks refer to
+        return f'<span style="color:{tag[1]};font-weight:700">{escape(tag[0])}</span> {body}'
     return ('▶ ' if strong else '• ') + body
 
 
-def _bullets(x, y, w, h, lines, color=INK, sizes=(15, 14, 13, 12)):
+def _bullets(x, y, w, h, lines, color=INK, sizes=(15, 14, 13, 12), tags=None):
     """Bulleted lines in the largest size whose wrapped height fits (h), estimated the way Pretendard sets Korean.
     Lines starting with [상]/[중]/[하], [+]/[-] or [!] get a coloured tag (impact, opportunity/threat, warning)."""
     if not lines:
@@ -99,7 +101,7 @@ def _bullets(x, y, w, h, lines, color=INK, sizes=(15, 14, 13, 12)):
         rows = sum(math.ceil((len(t) + 2) / per) for t in lines)
         if rows * lh <= h:
             break
-    body = '<br>'.join(_line(t) for t in lines)
+    body = '<br>'.join(_line(t, tags[i] if tags and i < len(tags) else None) for i, t in enumerate(lines))
     return (f'<p data-pptx="text" style="position:absolute;margin:0;left:{x:.0f}px;top:{y:.0f}px;width:{w:.0f}px;'
             f'height:{h:.0f}px;font-size:{size}px;line-height:{lh}px;color:{color};text-align:left">{body}</p>')
 
@@ -467,7 +469,8 @@ def _okr(items, left, top, width, height, accent):
 
 
 KINDS = ('swot', 'tows', '3c', '4p', 'pest', '5forces', 'bmc', 'lean', 'journey', 'okr', 'asis', 'tree', 'kpitree', 'risk',
-         'raci', 'bcg', 'ansoff', 'valuechain', 'fishbone', 'positioning', 'stakeholder', '7s', 'persona', 'empathy', 'gap', 'minto')
+         'raci', 'bcg', 'ansoff', 'valuechain', 'fishbone', 'positioning', 'stakeholder', '7s', 'persona', 'empathy', 'gap', 'minto',
+         'decision', 'bsc', 'roadmap', 'pricing', 'golden', 'vpc')
 
 
 def framework(kind, items, left=64, top=170, width=1152, height=480, accent='#1F3A68', notes=False, plain=False,
@@ -512,7 +515,8 @@ def _draw(kind, items, left, top, width, height, accent, notes, plain, fourc):
         return _tree(items, left, top, width, height, accent, kind == 'kpitree')
     more = {'asis': _asis, 'risk': _risk, 'raci': _raci, 'bcg': _bcg, 'ansoff': _ansoff, 'valuechain': _valuechain,
             'fishbone': _fishbone, 'positioning': _positioning, 'stakeholder': _stakeholder, '7s': _7s, 'persona': _persona,
-            'empathy': _empathy, 'gap': _gap, 'minto': _minto}
+            'empathy': _empathy, 'gap': _gap, 'minto': _minto, 'decision': _decision, 'bsc': _bsc, 'roadmap': _roadmap,
+            'pricing': _pricing, 'golden': _golden, 'vpc': _vpc}
     if kind in more:
         return more[kind](items, left, top, width, height, accent)
     return _okr(items, left, top, width, height, accent)
@@ -1216,8 +1220,10 @@ def items_from_file(path, kind):
     cell = lambda v: '' if str(v).strip() in ('', 'nan', 'None') else (f'{v:g}' if isinstance(v, float) else str(v).strip())
     rows = ['|'.join(cell(v) for v in row) for row in df.itertuples(index=False)]
     cols = [str(c).strip() for c in df.columns]
-    if kind == 'raci':
+    if kind in ('raci', 'decision'):  # the header row carries the roles / the criteria with their weights
         rows.insert(0, '|'.join(cols))
+    elif kind == 'bsc':  # 관점, 목표, 지표, 목표값, 이어지는 목표
+        rows = [r.replace('|', ' > ', 1) for r in rows]
     elif kind == 'journey' and len(cols) >= 6:
         rows.insert(0, '#' + '|'.join(cols[1:6]))
     return [r for r in rows if r.strip('|')]
@@ -1232,3 +1238,406 @@ def _num(text):
     if not m:
         return None
     return float(m.group(1).replace(',', '')) * _UNITS.get(m.group(2) or '', 1)
+
+
+# ---------- decision matrix, balanced scorecard, roadmap, pricing tiers, golden circle, value proposition canvas ----------
+
+def _wrap(x, y, w, h, text, sizes=(15, 14, 13, 12), color=INK, bold=False, align='left', html=None):
+    """Wrapping text in the largest size whose lines fit (w, h); `html` is shown instead of the escaped text
+    (spans for colour), measured by `text`. The box is as tall as its lines, starting at y."""
+    size, lh, rows = _fit(text, w, h, sizes)
+    body = html if html is not None else '<br>'.join(escape(p) for p in str(text).split('\n'))
+    return (f'<p data-pptx="text" style="position:absolute;margin:0;left:{x:.0f}px;top:{y:.0f}px;width:{w:.0f}px;'
+            f'height:{rows * lh}px;font-size:{size}px;line-height:{lh}px;color:{color};{"font-weight:700;" if bold else ""}'
+            f'text-align:{align}">{body}</p>')
+
+
+def _decision(items, left, top, width, height, accent):
+    """Weighted decision matrix: first "대안|기준:가중치|…" (any unit; made into shares), then "대안명|점수|점수…"
+    (higher is better). A native table ranked by the weighted total, score cells tinted by score, the winner
+    marked; under it, whether moving any one weight by ±10%p (the others scaled to keep 100%) changes the winner."""
+    rows = [[c.strip() for c in str(i).split('|')] for i in items]
+    if len(rows) < 3 or len(rows[0]) < 3 or any(len(r) != len(rows[0]) for r in rows):
+        raise ValueError('decision은 "대안|기준:가중치|기준:가중치…" 다음 "대안명|점수|점수…"(대안 2개 이상)이고 '
+                         '모든 행의 칸 수가 같아야 합니다.')
+    crit = []
+    for c in rows[0][1:]:
+        name, _, w = c.rpartition(':')
+        try:
+            crit.append((name.strip() or c, float(w.strip().rstrip('%'))))
+        except ValueError:
+            raise ValueError(f'decision 기준은 "이름:가중치"입니다(예: 가격:30): {c}')
+    total = sum(w for _, w in crit)
+    if total <= 0 or any(w < 0 for _, w in crit):
+        raise ValueError('decision 가중치는 0 이상이고 합이 0보다 커야 합니다.')
+    weights = [w / total for _, w in crit]
+    names = [r[0] for r in rows[1:]]
+    try:
+        scores = [[float(v) for v in r[1:]] for r in rows[1:]]
+    except ValueError:
+        raise ValueError('decision 점수는 숫자입니다(1~5 또는 1~10, 높을수록 좋음. 비용은 쌀수록 높은 점수).')
+    peak = max(max(s) for s in scores)
+    scale = 5 if peak <= 5 else 10 if peak <= 10 else 100
+    sums = lambda ws: [sum(w * s for w, s in zip(ws, row)) for row in scores]
+    tot = sums(weights)
+    order = sorted(range(len(names)), key=lambda r: -tot[r])
+    win, second = order[0], order[1]
+    flips = []
+    for i, (name, _) in enumerate(crit):
+        for d in (-0.1, 0.1):
+            wi = min(1.0, max(0.0, weights[i] + d))
+            if abs(wi - weights[i]) < 1e-9:
+                continue
+            rest = 1 - weights[i]
+            ws = [wi if j == i else (w * (1 - wi) / rest if rest > 1e-9 else (1 - wi) / (len(weights) - 1))
+                  for j, w in enumerate(weights)]
+            t = sums(ws)
+            best = max(range(len(t)), key=lambda r: t[r])
+            if t[best] > t[win] + 1e-9:
+                flips.append(f'{name} 가중치 {"+" if d > 0 else "−"}10%p면 {names[best]} 1위')
+    first, tw, rw = width * 0.22, width * 0.13, width * 0.08
+    cw = (width - first - tw - rw) / len(crit)
+    rh = min(50, (height - 64) / len(rows))
+    th = lambda w, body, align='center': (f'<th style="width:{w:.0f}px;background:#F3F5F7;color:{INK};font-size:14px;'
+                                          f'font-weight:700;text-align:{align};padding:6px 8px;border-bottom:2px solid {INK}">{body}</th>')
+    head = ([th(first, '대안', 'left')]
+            + [th(cw, f'{escape(n)} <span style="color:{MUTED};font-weight:400">{w * 100:.0f}%</span>') for (n, _), w in zip(crit, weights)]
+            + [th(tw, '가중 점수'), th(rw, '순위')])
+    cells = [f'<tr style="height:{rh:.0f}px">' + ''.join(head) + '</tr>']
+    best_ink = _mix(accent, INK, 0.25)
+    for rank, r in enumerate(order):
+        tag = f' <span style="color:{best_ink};font-weight:700">추천</span>' if r == win else ''
+        tds = [f'<td style="font-size:15px;color:{INK};font-weight:{700 if r == win else 500};padding:6px 10px;'
+               f'border-bottom:1px solid #E1E5EA">{escape(names[r])}{tag}</td>']
+        for s in scores[r]:
+            bg = _mix('#FFFFFF', accent, 0.06 + 0.5 * max(0.0, min(1.0, s / scale)))
+            tds.append(f'<td style="background:{bg};color:{_ink(bg)};font-size:15px;text-align:center;padding:6px;'
+                       f'border-bottom:1px solid #FFFFFF">{s:g}</td>')
+        bg = accent if r == win else '#F3F5F7'
+        tds.append(f'<td style="background:{bg};color:{_ink(bg)};font-size:16px;font-weight:700;text-align:center;padding:6px;'
+                   f'border-bottom:1px solid #FFFFFF">{tot[r]:.2f}</td>')
+        tds.append(f'<td style="font-size:15px;color:{INK};font-weight:700;text-align:center;padding:6px;'
+                   f'border-bottom:1px solid #E1E5EA">{rank + 1}위</td>')
+        cells.append(f'<tr style="height:{rh:.0f}px">' + ''.join(tds) + '</tr>')
+    y = top + rh * len(rows) + 10
+    margin = tot[win] - tot[second]
+    close = f' · 1·2위 차이 {margin:.2f}점(근소)' if margin < 0.05 * scale else ''
+    verdict = (f'민감도: {flips[0]}' + (f' 외 {len(flips) - 1}건' if len(flips) > 1 else '') + ' → 가중치부터 합의' if flips
+               else f'민감도: 기준 가중치를 하나씩 ±10%p 바꿔도 {names[win]} 1위 유지')
+    state = 'sensitive: ' + ', '.join(flips) if flips else 'robust'
+    return '\n'.join([
+        f'<!-- framework decision: {names[win]} {tot[win]:.2f}/{scale}; {state}; free below from top {y + 64:.0f} -->', _step(1),
+        f'<table data-pptx="table" style="position:absolute;left:{left:.0f}px;top:{top:.0f}px;width:{width:.0f}px;'
+        f'height:{rh * len(rows):.0f}px;border-collapse:collapse;font-family:var(--font)">{"".join(cells)}</table>',
+        _text(left, y, width, 20, f'점수 1~{scale}(높을수록 좋음) · 가중 점수 = Σ 가중치 × 점수(만점 {scale})', 13, MUTED),
+        _step(2), _text(left, y + 26, width, 24, verdict + close, 15, '#8A5300' if flips or close else '#17734A', True)])
+
+
+BSC = [('재무', 'banknote', ('재무',)), ('고객', 'users', ('고객',)), ('내부 프로세스', 'workflow', ('프로세스', '내부')),
+       ('학습과 성장', 'graduation-cap', ('학습', '성장', '조직', '인재'))]
+
+
+def _fit(text, w, h, sizes):
+    """(size, line height, rows) of the largest size whose wrapped lines fit (w, h), as _wrap sets them."""
+    parts = str(text).split('\n')
+    for size in sizes:
+        lh = round(size * 1.4)
+        per = max(3, int((w - 4) / (size * 0.95)))
+        rows = sum(max(1, math.ceil(len(p) / per)) for p in parts)
+        if rows * lh <= h:
+            break
+    return size, lh, rows
+
+
+def _bsc(items, left, top, width, height, accent):
+    """Balanced scorecard as a strategy map: "관점 > 목표|지표|목표값[|이어지는 목표, …]". Four bands with finance on
+    top; each objective a box with its measure and target; links run from cause to effect as glued arrows. A link
+    that skips a band goes up a corridor outside the boxes (its two ends sit at the end of their bands), so no arrow
+    runs through another objective. An objective without a measure, or a perspective without one, is flagged."""
+    objs = []
+    for item in items:
+        path, *rest = [p.strip() for p in str(item).split('|')]
+        if '>' not in path:
+            raise ValueError(f'bsc 항목은 "관점 > 목표|지표|목표값[|이어지는 목표]"입니다: {item}')
+        view, name = [p.strip() for p in path.split('>', 1)]
+        band = next((k for k, (_, _, keys) in enumerate(BSC) if any(w in view for w in keys)), None)
+        if band is None:
+            raise ValueError(f'bsc 관점은 재무·고객·내부 프로세스·학습과 성장 중 하나입니다: {view}')
+        rest += ['', '', '']
+        title, hot = _focus(name)
+        objs.append({'band': band, 'name': title, 'hot': hot, 'kpi': rest[0], 'goal': rest[1],
+                     'to': [t.strip().rstrip('*').strip() for t in rest[2].split(',') if t.strip()]})
+    ids = {o['name']: i for i, o in enumerate(objs)}
+    links = []
+    for i, o in enumerate(objs):
+        for name in o['to']:
+            if name not in ids:
+                raise ValueError(f'bsc "{o["name"]}"이 잇는 "{name}"은 없는 목표입니다. 목표: {", ".join(ids)}')
+            links.append((i, ids[name]))
+    pin, ends, crossing = {}, {}, []  # a band-skipping link: both ends at the right (else left) end of their bands
+    for i, j in links:
+        if abs(objs[i]['band'] - objs[j]['band']) < 2:
+            continue
+        for side in ('right', 'left'):
+            if all(ends.get((objs[k]['band'], side), k) == k and pin.get(k, side) == side for k in (i, j)):
+                for k in (i, j):
+                    ends[(objs[k]['band'], side)], pin[k] = k, side
+                break
+        else:
+            crossing.append(f'{objs[i]["name"]}→{objs[j]["name"]}')
+    lab, gap, sp = 150, 10, 16
+    bh = (height - 3 * gap) / 4
+    avail = width - lab - 16
+    unmeasured = [o['name'] for o in objs if not o['kpi']]
+    empty = [BSC[b][0] for b in range(4) if not any(o['band'] == b for o in objs)]
+    check = '; '.join(filter(None, ['지표 없음 ' + ', '.join(unmeasured) if unmeasured else '',
+                                    '빈 관점 ' + ', '.join(empty) if empty else '',
+                                    '상자를 지나는 연결 ' + ', '.join(crossing) if crossing else '']))
+    out = [f'<!-- framework bsc: {len(objs)} objectives, {len(links)} links; {"check: " + check if check else "all measured"} -->']
+    boxes, rects = [], {}
+    for b, (title, icon, _) in enumerate(BSC):  # the frame first: always visible
+        y = top + b * (bh + gap)
+        out.append(_box(left, y, width, bh, _mix('#FFFFFF', accent, 0.07), 10))
+        out.append(_icon(left + 16, y + bh / 2 - 30, 24, icon, accent))
+        out.append(_text(left + 16, y + bh / 2, lab - 44, 24, title, 15, INK, True))
+        mine = [i for i, o in enumerate(objs) if o['band'] == b]
+        mine = ([i for i in mine if pin.get(i) == 'left'] + [i for i in mine if i not in pin]
+                + [i for i in mine if pin.get(i) == 'right'])
+        if not mine:
+            out.append(_text(left + lab, y, width - lab, bh, '목표 없음', 13, MUTED, False, 'center'))
+            continue
+        bw = min(260, (avail - sp * (len(mine) - 1)) / len(mine))
+        x = left + lab + (avail - (bw * len(mine) + sp * (len(mine) - 1))) / 2
+        for i in mine:
+            rects[i] = (x, y + 10, bw, bh - 20)
+            x += bw + sp
+    if not links:  # no arrows given: one upward arrow says the bands read from cause (bottom) to effect (top)
+        out.append(f'<i data-pptx="vector" aria-label="원인에서 결과로" style="position:absolute;left:{left + lab - 22:.0f}px;'
+                   f'top:{top + 16:.0f}px;width:12px;height:{height - 32:.0f}px;display:block;color:{_mix(accent, "#FFFFFF", 0.45)}">'
+                   f'<svg viewBox="0 0 12 {height - 32:.0f}" width="100%" height="100%" style="display:block"><path d="M4.5 12 L7.5 12 '
+                   f'L7.5 {height - 32:.0f} L4.5 {height - 32:.0f} Z M0 13 L6 0 L12 13 Z" fill="currentColor"/></svg></i>')
+    for i, o in enumerate(objs):
+        x, y, w, h = rects[i]
+        out.append(_step(4 - o['band']))  # the map reads bottom-up: learning first, finance last
+        border = f';border:{2.5 if o["hot"] else 1.5}px solid {accent if o["hot"] else "#C9D1D9"}'
+        out.append(_box(x, y, w, h, '#FFFFFF', 10, border).replace('<div ', f'<div id="bsc-{i}" ', 1))
+        size, lh, rows = _fit(o['name'], w - 24, h - 44, (15, 14, 13))
+        y0 = y + (h - rows * lh - 22) / 2
+        out.append(_wrap(x + 12, y0, w - 24, rows * lh, o['name'], (size,), INK, True, 'center'))
+        note = ' · '.join(filter(None, [o['kpi'], o['goal']]))
+        out.append(_text(x + 10, y0 + rows * lh + 4, w - 20, 18, note or '⚠ 지표 없음', 12, MUTED if note else '#B3261E',
+                         not note, 'center'))
+    right = max(x + w for x, _, w, _ in rects.values()) + 22
+    leftx = min(x for x, _, _, _ in rects.values()) - 22
+    for i, j in links:
+        a, t = objs[i], objs[j]
+        out.append(_step(4 - t['band']))  # an arrow comes with the objective it leads to
+        extra = ''
+        if pin.get(i) and pin.get(i) == pin.get(j) and abs(a['band'] - t['band']) >= 2:
+            sides = (pin[i], pin[i])
+            extra = f' data-mid="{right if pin[i] == "right" else leftx:.1f}"'
+        elif t['band'] != a['band']:
+            sides = ('top', 'bottom') if t['band'] < a['band'] else ('bottom', 'top')
+        else:
+            sides = ('right', 'left') if rects[j][0] > rects[i][0] else ('left', 'right')
+        out.append(f'<div data-pptx="connector" id="bsc-a{i}-{j}" data-from="bsc-{i}" data-to="bsc-{j}" '
+                   f'data-from-side="{sides[0]}" data-to-side="{sides[1]}"{extra} data-width="1.75" style="color:{accent}"></div>')
+    return '\n'.join(out)
+
+
+ROADMAP = {'now': '확정·진행 중', 'next': '준비 중', 'later': '탐색 중'}
+
+
+def _roadmap(items, left, top, width, height, accent):
+    """Now / Next / Later: one item per column, "열 이름|과제: 설명; 과제" (2-5 columns; names default to Now, Next,
+    Later). Each task is a card; nearer columns are darker (more certain). [상]/[중]/[하] tag a card's priority and a
+    trailing * outlines the card that matters most."""
+    if not 2 <= len(items) <= 5:
+        raise ValueError('roadmap은 2~5열입니다(기본 Now·Next·Later). 열마다 "열 이름|과제: 설명; 과제".')
+    cols = [_parse(i) for i in items]
+    n, gap, head, band = len(cols), 16, 62, 30
+    cw = (width - gap * (n - 1)) / n
+    most = max(1, max(len(lines) for _, lines in cols))
+    avail = height - head - 12 - band - 10
+    ch = min(92, (avail - 10 * (most - 1)) / most)
+    if ch < 44:
+        raise ValueError(f'roadmap 한 열에 과제가 {most}개라 카드가 너무 작습니다. 열마다 {int((avail + 10) / 54)}개 이하로 줄이세요.')
+    yb = top + height - band + 6  # certainty: a bar from firm (left) to exploratory (right), always visible
+    out = ['<!-- framework roadmap -->',
+           _box(left, yb, width, 6, f'linear-gradient(90deg,{accent},{_mix(accent, "#FFFFFF", 0.8)})', 3),
+           _text(left, yb + 8, width / 2, 18, '구체적·확정', 12, MUTED, True),
+           _text(left + width / 2, yb + 8, width / 2, 18, '가설·탐색', 12, MUTED, True, 'right')]
+    for c, (title, lines) in enumerate(cols):
+        out.append(_step(c + 1))
+        x = left + c * (cw + gap)
+        fill = accent if c == 0 else _mix(accent, '#FFFFFF', 0.5 + 0.3 * (c - 1) / max(1, n - 2))  # light enough for dark text
+        ink = _ink(fill)
+        name = title or (['Now', 'Next', 'Later'][c] if c < 3 else f'{c + 1}단계')
+        sub = ROADMAP.get(name.lower())
+        out.append(_box(x, top, cw, head, fill, 10))
+        out.append(_text(x + 16, top + (8 if sub else 0), cw - 90, 28 if sub else head, name, 19, ink, True))
+        if sub:
+            out.append(_text(x + 16, top + 34, cw - 90, 20, sub, 12, ink))
+        out.append(_text(x + cw - 76, top, 60, head, f'{len(lines)}건', 13, ink, True, 'right'))
+        for k, line in enumerate(lines):
+            y = top + head + 12 + k * (ch + 10)
+            hot = line.endswith('*') and not line.endswith('\\*')
+            label, color, t = _mark(line[:-1].rstrip() if hot else line)
+            name_, sep, desc = t.partition(': ')
+            border = f';border:{2.5 if hot else 1}px solid {accent if hot else "#D5DBE1"}'
+            out.append(_box(x, y, cw, ch, '#FFFFFF', 8, border))
+            out.append(_box(x + 10, y + 10, 4, ch - 20, fill if c < n - 1 else _mix(accent, '#FFFFFF', 0.45), 2))
+            room = 46 if label else 0
+            body = f'<b>{escape(name_)}</b>' + (f'<br><span style="color:{MUTED}">{escape(desc)}</span>' if sep else '')
+            out.append(_wrap(x + 24, y + 10, cw - 36 - room, ch - 20, name_ + ('\n' + desc if sep else ''), (15, 14, 13, 12),
+                             INK, False, 'left', body))
+            if label:
+                out.append(_box(x + cw - 12 - 36, y + 10, 36, 22, color, 11))
+                out.append(_text(x + cw - 12 - 36, y + 10, 36, 22, label, 12, '#FFFFFF', True, 'center'))
+    return '\n'.join(out)
+
+
+def _pricing(items, left, top, width, height, accent):
+    """Pricing tiers side by side: "이름|가격|대상|기능; 기능; -빠진 기능" (2-4 tiers). A name ending in * is the
+    recommended plan: taller, outlined, badged. Features that every tier has move to one line under the cards, so
+    each card shows what sets it apart."""
+    tiers = []
+    for item in items:
+        p = [x.strip() for x in str(item).split('|')]
+        if len(p) < 4:
+            raise ValueError(f'pricing 항목은 "이름|가격|대상|기능; 기능; -빠진 기능"입니다: {item}')
+        name, hot = _focus(p[0])
+        feats = [t.strip() for t in '|'.join(p[3:]).replace('\n', ';').split(';') if t.strip()]
+        tiers.append((name, hot, p[1], p[2], feats))
+    if not 2 <= len(tiers) <= 4:
+        raise ValueError('pricing은 요금제 2~4개입니다.')
+    common = [f for f in tiers[0][4] if not f.startswith('-') and all(f in t[4] for t in tiers[1:])]
+    n, gap, lift, foot = len(tiers), 20, 14, 30 if common else 0
+    cw = (width - gap * (n - 1)) / n
+    dark = _mix(accent, INK, 0.25)
+    out = [f'<!-- framework pricing: {n} tiers{", shared " + str(len(common)) if common else ""} -->']
+    for k, (name, hot, price, who, feats) in enumerate(tiers):
+        out.append(_step(k + 1))
+        x = left + k * (cw + gap)
+        y = top + 12 + (0 if hot else lift)
+        h = height - foot - 12 - (0 if hot else lift)
+        out.append(_box(x, y, cw, h, '#FFFFFF' if hot else '#F7F8FA', 14,
+                        f';border:{2.5 if hot else 1}px solid {accent if hot else "#D5DBE1"}'))
+        if hot:
+            out.append(_box(x + cw / 2 - 36, y - 12, 72, 24, accent, 12))
+            out.append(_text(x + cw / 2 - 36, y - 12, 72, 24, '추천', 13, _ink(accent), True, 'center'))
+        out.append(_text(x + 24, y + 22, cw - 48, 28, name, 20, INK, True))
+        out.append(_wrap(x + 24, y + 54, cw - 48, 38, who, (13, 12), MUTED))
+        out.append(_wrap(x + 24, y + 98, cw - 48, 44, price, (30, 26, 22, 18), dark, True))
+        out.append(_box(x + 24, y + 150, cw - 48, 1, '#D5DBE1'))
+        rest = [f for f in feats if f not in common]
+        lines = [(f'<span style="color:{MUTED}">✕ {escape(f[1:].strip())}</span>' if f.startswith('-')
+                  else f'<span style="color:{dark};font-weight:700">✓</span> {escape(f.rstrip("*").strip())}'
+                  if not f.endswith('*') else f'<span style="color:{dark};font-weight:700">✓</span> <b>{escape(f[:-1].strip())}</b>')
+                 for f in rest]
+        if lines:
+            out.append(_wrap(x + 24, y + 166, cw - 48, h - 182, '\n'.join('  ' + f for f in rest), (17, 16, 15, 14, 13, 12), INK,
+                             False, 'left', '<br>'.join(lines)))
+    if common:
+        out.append(_step(n + 1))
+        out.append(_text(left, top + height - 24, width, 24, '모든 요금제: ' + ' · '.join(c.rstrip('*') for c in common),
+                         14, MUTED, False, 'center'))
+    return '\n'.join(out)
+
+
+def _golden(items, left, top, width, height, accent):
+    """Golden circle (Sinek): Why in the centre, How, What outside, each explained on the right in the same colour,
+    revealed from the inside out. Items in the order Why, How, What ("제목|내용; 내용", titles optional)."""
+    if len(items) != 3:
+        raise ValueError('golden은 3개(Why, How, What 순서)입니다.')
+    names = [('WHY', '왜 하는가'), ('HOW', '어떻게 하는가'), ('WHAT', '무엇을 하는가')]
+    R = min(height / 2 - 4, width * 0.2)
+    cx, cy = left + R + 4, top + height / 2
+    radii = [R * 0.36, R * 0.68, R]
+    fills = [accent, _mix(accent, '#FFFFFF', 0.5), _mix(accent, '#FFFFFF', 0.82)]
+    out = ['<!-- framework golden -->']
+    for k in (2, 1, 0):  # outermost drawn first (underneath); the steps still go Why, How, What
+        out.append(_step(k + 1))
+        out.append(_dot(cx, cy, radii[k], fills[k], ';border:3px solid #FFFFFF'))
+        ly = cy if k == 0 else cy - (radii[k - 1] + radii[k]) / 2
+        out.append(_text(cx - radii[k], ly - 14, 2 * radii[k], 28, names[k][0], 20 if k == 0 else 16, _ink(fills[k]), True, 'center'))
+    x0 = cx + R + 56
+    rw = left + width - x0
+    sp = 16
+    rh = (height - 2 * sp) / 3
+    for k, item in enumerate(items):
+        out.append(_step(k + 1))
+        title, lines = _parse(item)
+        y = top + k * (rh + sp)
+        out.append(_box(x0, y, rw, rh, '#F7F8FA', 10))
+        out.append(_box(x0, y, 6, rh, fills[k] if k < 2 else _mix(accent, '#FFFFFF', 0.6), 3))
+        out.append(_text(x0 + 24, y + 12, rw - 40, 28, title or f'{names[k][0]} · {names[k][1]}', 17,
+                         _mix(accent, INK, 0.2), True))
+        out.append(_bullets(x0 + 24, y + 46, rw - 48, rh - 56, lines, sizes=(18, 17, 16, 15, 14, 13)))
+    return '\n'.join(out)
+
+
+VPC = [('고객 업무', 'briefcase'), ('고충', 'frown'), ('기대 이익', 'smile'), ('제품·서비스', 'package'),
+       ('고충 해소', 'pill'), ('이익 창출', 'sparkles')]
+
+
+def _vpc(items, left, top, width, height, accent):
+    """Value proposition canvas: the value map (square: products and services, gain creators, pain relievers) on
+    the left, the customer profile (circle: gains, pains, jobs) on the right. Items in the order jobs, pains, gains,
+    products, relievers, creators (+ the customer's name). Pains are numbered P1…, gains G1…; relievers and creators
+    that name them ("P2 …") make the fit line: which pains are relieved and which gains created."""
+    if len(items) not in (6, 7):
+        raise ValueError('vpc는 6개(고객 업무, 고충, 기대 이익, 제품·서비스, 고충 해소, 이익 창출) + 고객 이름(선택)입니다.')
+    blocks = [_parse(i) for i in items[:6]]
+    who = str(items[6]).strip() if len(items) == 7 else ''
+    head, foot, mid = 32, 34, 130
+    s = min(height - head - foot, (width - mid) / 2)
+    x_sq = left + (width - 2 * s - mid) / 2
+    x_ci, y = x_sq + s + mid, top + head
+    r = s / 2
+    cx, cy = x_ci + r, y + r
+    tint = _mix('#FFFFFF', accent, 0.08)
+    out = ['', _text(x_sq, top, s, 24, '가치 지도', 16, INK, True, 'center'),
+           _text(x_ci, top, s, 24, '고객 프로필' + (f' · {who}' if who else ''), 16, INK, True, 'center'),
+           _box(x_sq, y, s, s, tint, 6, f';border:2px solid {accent}'), _box(x_sq + s / 2 - 1, y, 2, s, accent),
+           _box(x_sq + s / 2, y + s / 2 - 1, s / 2, 2, accent),
+           _dot(cx, cy, r, tint, f';border:2px solid {accent}'), _box(cx + 0.2 * r - 1, cy - 0.98 * r, 2, 1.96 * r, accent),
+           _box(cx - r, cy - 1, 1.2 * r, 2, accent)]
+    pains, gains = blocks[1][1], blocks[2][1]
+    tag = _mix(accent, INK, 0.3)
+    tags = {1: [(f'P{i + 1}', tag) for i in range(len(pains))], 2: [(f'G{i + 1}', tag) for i in range(len(gains))]}
+    # regions: (title x, title y, width, bullets y, bullets height); circle text stays inside the curve
+    spots = {0: (cx + 0.26 * r, cy - 0.56 * r, 0.58 * r, cy - 0.38 * r, 0.88 * r),
+             2: (cx - 0.66 * r, cy - 0.8 * r, 0.8 * r, cy - 0.6 * r, 0.5 * r),
+             1: (cx - 0.66 * r, cy + 0.08 * r, 0.8 * r, cy + 0.26 * r, 0.46 * r),
+             3: (x_sq + 14, y + 14, s / 2 - 28, y + 52, s - 66),
+             5: (x_sq + s / 2 + 14, y + 14, s / 2 - 28, y + 52, s / 2 - 62),
+             4: (x_sq + s / 2 + 14, y + s / 2 + 14, s / 2 - 28, y + s / 2 + 52, s / 2 - 62)}
+    for k in range(6):
+        out.append(_step(k + 1))
+        tx, ty, tw, by, bh = spots[k]
+        title, lines = blocks[k]
+        name, icon = VPC[k]
+        out.append(_icon(tx, ty + 3, 20, icon, accent))
+        out.append(_text(tx + 26, ty, tw - 26, 26, title or name, 15, INK, True))
+        out.append(_bullets(tx, by, tw, bh, lines, sizes=(14, 13, 12), tags=tags.get(k)))
+    used = lambda k, letter: {int(m) for line in blocks[k][1] for m in re.findall(rf'(?<![A-Za-z]){letter}(\d+)', line)}
+    hit_p, hit_g = used(4, 'P'), used(5, 'G')
+    fit = 'not linked'
+    out.append(_step(7))
+    w = mid - 30
+    out.append(f'<i data-pptx="vector" aria-label="적합" style="position:absolute;left:{x_sq + s + 15:.0f}px;top:{cy - 14:.0f}px;'
+               f'width:{w:.0f}px;height:28px;display:block;color:{accent}"><svg viewBox="0 0 {w:.0f} 28" width="100%" height="100%" '
+               f'style="display:block"><path d="M0 14 L14 0 L14 9 L{w - 14:.0f} 9 L{w - 14:.0f} 0 L{w:.0f} 14 L{w - 14:.0f} 28 '
+               f'L{w - 14:.0f} 19 L14 19 L14 28 Z" fill="currentColor"/></svg></i>')
+    out.append(_text(x_sq + s, cy + 18, mid, 22, '적합', 14, _mix(accent, INK, 0.2), True, 'center'))
+    if hit_p or hit_g:
+        miss_p = [f'P{i}' for i in range(1, len(pains) + 1) if i not in hit_p]
+        miss_g = [f'G{i}' for i in range(1, len(gains) + 1) if i not in hit_g]
+        line = (f'고충 {len(pains)}개 중 {len(pains) - len(miss_p)}개 해소' + (f'({"·".join(miss_p)} 남음)' if miss_p else '')
+                + f' · 기대 이익 {len(gains)}개 중 {len(gains) - len(miss_g)}개 창출' + (f'({"·".join(miss_g)} 남음)' if miss_g else ''))
+        fit = line
+        out.append(_text(left, top + height - 24, width, 24, '적합도: ' + line, 15,
+                         '#8A5300' if miss_p or miss_g else '#17734A', True, 'center'))
+    out[0] = f'<!-- framework vpc: fit {fit} -->'
+    return '\n'.join(out)
