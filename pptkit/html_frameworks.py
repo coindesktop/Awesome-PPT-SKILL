@@ -6,6 +6,7 @@ pixel. Each argument is one block: "내용; 내용" or "제목|내용; 내용" t
 that fits each block (15 to 12 px); a block that still overflows stops the preview, so long notes get cut down.
 """
 import math
+import re
 from html import escape
 
 from .html_diagrams import _box, _icon, _ink, _mix, _text, progress
@@ -61,10 +62,14 @@ def _mark(line):
 
 
 def _line(t):
+    strong = t.endswith('*') and not t.endswith('\\*')  # "핵심 원인*": the line that matters most, in bold
+    t = t[:-1].rstrip() if strong else t
     label, color, rest = _mark(t)
+    body = escape(rest if label else t)
+    body = f'<b>{body}</b>' if strong else body
     if label:
-        return f'<span style="color:{color};font-weight:700">{escape(label)}</span> {escape(rest)}'
-    return '• ' + escape(t)
+        return f'<span style="color:{color};font-weight:700">{escape(label)}</span> {body}'
+    return ('▶ ' if strong else '• ') + body
 
 
 def _bullets(x, y, w, h, lines, color=INK, sizes=(15, 14, 13, 12)):
@@ -83,9 +88,15 @@ def _bullets(x, y, w, h, lines, color=INK, sizes=(15, 14, 13, 12)):
             f'height:{h:.0f}px;font-size:{size}px;line-height:{lh}px;color:{color};text-align:left">{body}</p>')
 
 
+def _focus(title):
+    """("가치 제안*") -> ("가치 제안", True): a block the slide is about gets an accent border."""
+    return (title[:-1].rstrip(), True) if title and title.endswith('*') else (title, False)
+
+
 def _block(x, y, w, h, title, lines, accent, fill, eng=None, icon=None, letter=None, head=None):
     """A card: tinted body, a title row (letter badge or icon), bullets below."""
-    out = [_box(x, y, w, h, fill, 10)]
+    title, hot = _focus(title)
+    out = [_box(x, y, w, h, fill, 10, f';border:2.5px solid {head or accent}' if hot else '')]
     tx = x + 16
     if letter:
         out.append(_box(x + 14, y + 14, 34, 34, head or accent, 8))
@@ -101,7 +112,10 @@ def _block(x, y, w, h, title, lines, accent, fill, eng=None, icon=None, letter=N
     return '\n'.join(out)
 
 
-def _cards(kind, items, left, top, width, height, accent, cols):
+FOUR_C = ['고객 가치', '고객 비용', '편의성', '소통']  # Customer value, Cost, Convenience, Communication
+
+
+def _cards(kind, items, left, top, width, height, accent, cols, fourc=False):
     spec = BLOCKS[kind][:len(items)] if kind in ('pest', '4p') else BLOCKS[kind]
     if kind == 'pest' and len(items) not in (4, 6):
         raise ValueError('pest는 4개(PEST)나 6개(PESTLE) 항목입니다.')
@@ -122,8 +136,11 @@ def _cards(kind, items, left, top, width, height, accent, cols):
         title, lines = _parse(item)
         x, y = left + (i % cols) * (w + gap), top + (i // cols) * (h + gap)
         head = color or accent
-        out.append(_block(x, y, w, h, title or ko, lines, accent, _mix('#FFFFFF', head, 0.08), en,
+        out.append(_block(x, y, w, h, title or ko, lines, accent, _mix('#FFFFFF', head, 0.08),
+                          (f'→ {FOUR_C[i]}' if fourc and kind == '4p' and i < 4 else en),
                           icon=mark if not color else None, letter=mark if color else None, head=head if color else None))
+    if fourc and kind == '4p':
+        out.append(f'<!-- 4P x 4C: each card names the customer view at the top right ({", ".join(FOUR_C)}) -->')
     return '\n'.join(out)
 
 
@@ -147,6 +164,7 @@ def _tows(items, left, top, width, height, accent):
     if len(items) not in (4, 8):
         raise ValueError('tows는 전략 4개(SO, WO, ST, WT) 또는 요인 4개(S, W, O, T)와 전략 4개입니다.')
     factors = [_parse(i)[1] for i in items[:4]] if len(items) == 8 else [[], [], [], []]
+    factors = [[f'{"SWOT"[k]}{n}. {t}' for n, t in enumerate(lines, 1)] for k, lines in enumerate(factors)]  # S1, O2 ...
     plans = items[-4:]
     side, head, gap = width * 0.22, (150 if len(items) == 8 else 64), 10
     cw, rh = (width - side - gap * 2) / 2, (height - head - gap * 2) / 2
@@ -244,8 +262,9 @@ def _canvas(kind, items, left, top, width, height, accent, notes=False):
         title, lines = _parse(item)
         x, y = left + c * cw + gap / 2, top + r * rh + gap / 2
         w, h = cs * cw - gap, rs * rh - gap
+        title, hot = _focus(title)
         fill = _mix('#FFFFFF', accent, 0.16) if i == centre else '#F3F5F7'
-        out.append(_box(x, y, w, h, fill, 8))
+        out.append(_box(x, y, w, h, fill, 8, f';border:2.5px solid {accent}' if hot else ''))
         out.append(_text(x + 12, y + 10, w - 24, 26, title or ko, 15, accent if i == centre else INK, True))
         out.append(_text(x + 12, y + 34, w - 24, 18, en, 10, MUTED))
         if notes:  # workshop look: one sticky note per line
@@ -280,7 +299,14 @@ def _forces(items, left, top, width, height, accent):
             color = {'상': '#B3261E', '중': '#8A5300', '하': '#245B87'}[level]
             out.append(_box(x + w - 78, y + 12, 64, 24, color, 12))
             out.append(_text(x + w - 78, y + 12, 64, 24, f'강도 {level}', 12, '#FFFFFF', True, 'center'))
-        out.append(_bullets(x + 14, y + 58, w - 28, h - 66, lines, sizes=(16, 15, 14, 13, 12)))
+        room = 40 if i == 0 else 0  # the centre keeps room for the attractiveness badge
+        out.append(_bullets(x + 14, y + 58, w - 28, h - 66 - room, lines, sizes=(16, 15, 14, 13, 12)))
+    if all(power.values()):  # every force rated: the industry's pull, stronger forces making it less attractive
+        score = sum({'상': 3, '중': 2, '하': 1}[v] for v in power.values())
+        word, color = (('낮음', '#B3261E') if score >= 12 else ('보통', '#8A5300') if score >= 9 else ('높음', '#17734A'))
+        x, y, w, h = places[0]
+        out.append(_box(x + w / 2 - 70, y + h - 34, 140, 26, '#FFFFFF', 13, f';border:1.5px solid {color}'))
+        out.append(_text(x + w / 2 - 70, y + h - 34, 140, 26, f'산업 매력도 {word}', 12, color, True, 'center'))
     for i, (a, b) in enumerate((('f5-1', 'top'), ('f5-2', 'bottom'), ('f5-3', 'left'), ('f5-4', 'right'))):
         side = {'top': ('bottom', 'top'), 'bottom': ('top', 'bottom'), 'left': ('right', 'left'), 'right': ('left', 'right')}[b]
         level = power[i + 1]
@@ -295,6 +321,12 @@ def _journey(items, left, top, width, height, accent):
     """Stages left to right; rows 행동, 접점, 감정 (a curve through scores -2..2), 불편, 기회.
     Each item: "단계|행동|접점|감정점수|불편|기회"."""
     from .sketch import _curve
+    names = ['행동', '접점', '감정', '불편', '기회']
+    if items and str(items[0]).startswith('#'):  # "#행동|채널|감정|고충|아이디어": the rows in this team's words
+        given = [n.strip() for n in str(items[0])[1:].split('|')]
+        if len(given) != 5:
+            raise ValueError('행 이름은 "#행동|접점|감정|불편|기회"처럼 다섯 개입니다.')
+        names, items = given, items[1:]
     stages = []
     for item in items:
         parts = [p.strip() for p in str(item).split('|')] + [''] * 6
@@ -305,7 +337,8 @@ def _journey(items, left, top, width, height, accent):
         stages.append((parts[0], parts[1], parts[2], score, parts[4], parts[5]))
     if len(stages) < 3:
         raise ValueError('고객 여정은 3단계 이상입니다: "단계|행동|접점|감정(-2~2)|불편|기회"')
-    head, rows = 112, [('행동', 1.1), ('접점', 0.8), ('감정', 1.2), ('불편', 1.0), ('기회', 1.0)]
+    head, rows = 112, list(zip(names, (1.1, 0.8, 1.2, 1.0, 1.0)))
+    role = dict(zip(names, ('행동', '접점', '감정', '불편', '기회')))  # what each row holds, whatever it is called
     unit = (height - 48 - 8 * len(rows)) / sum(r for _, r in rows)
     cw = (width - head) / len(stages)
     out = ['<!-- framework journey -->']
@@ -322,15 +355,15 @@ def _journey(items, left, top, width, height, accent):
         out.append(_text(left + 10, y, head - 30, h, label, 15, INK, True))
         for i, stage in enumerate(stages):
             x = left + head + i * cw
-            if label == '감정':
+            if role[label] == '감정':
                 points.append((x + cw / 2, y + h / 2 - stage[3] / 2 * (h / 2 - 14)))
                 continue
-            text = {'행동': stage[1], '접점': stage[2], '불편': stage[4], '기회': stage[5]}[label]
-            tint = {'불편': '#FBEDEC', '기회': _mix('#FFFFFF', accent, 0.1)}.get(label, '#FFFFFF')
+            text = {'행동': stage[1], '접점': stage[2], '불편': stage[4], '기회': stage[5]}[role[label]]
+            tint = {'불편': '#FBEDEC', '기회': _mix('#FFFFFF', accent, 0.1)}.get(role[label], '#FFFFFF')
             out.append(_box(x + 4, y, cw - 8, h, tint, 6, ';border:1px solid #E1E5EA'))
             out.append(_bullets(x + 12, y + 8, cw - 24, h - 14, [t.strip() for t in text.split(';') if t.strip()],
                                 sizes=(14, 13, 12, 11)))
-        if label == '감정':
+        if role[label] == '감정':
             out.append(_box(left + head, y + h / 2, width - head, 1, '#C9D1D9'))  # neutral line
             x0, y0 = left + head, y
             rel = [(px - x0, py - y0) for px, py in points]
@@ -411,10 +444,26 @@ KINDS = ('swot', 'tows', '3c', '4p', 'pest', '5forces', 'bmc', 'lean', 'journey'
          'raci', 'bcg', 'ansoff', 'valuechain', 'fishbone')
 
 
-def framework(kind, items, left=64, top=170, width=1152, height=480, accent='#1F3A68', notes=False, plain=False):
-    """notes: canvases as sticky notes; plain: SWOT without the helpful/harmful and internal/external axes."""
+def framework(kind, items, left=64, top=170, width=1152, height=480, accent='#1F3A68', notes=False, plain=False,
+              fourc=False, takeaway=None, source=None):
+    """notes: canvases as sticky notes; plain: SWOT without the axes; fourc: 4P with the customer's 4C;
+    takeaway: the one-line conclusion under the frame; source: where the facts come from."""
     if kind not in KINDS:
         raise ValueError(f'프레임워크는 {", ".join(KINDS)} 중 하나입니다.')
+    reserve = (64 if takeaway else 0) + (24 if source else 0)
+    frag = _draw(kind, items, left, top, width, height - reserve, accent, notes, plain, fourc)
+    out = [frag]
+    if takeaway:  # in the room short cards leave, else at the bottom of the area
+        free = re.search(r'free below from top (\d+)', frag)
+        y = int(free.group(1)) if free else top + height - reserve + 14
+        out += [_box(left, y, width, 1, '#C9D1D9'), _text(left, y + 16, 110, 30, '시사점', 15, _mix(accent, INK, 0.2), True),
+                _text(left + 120, y + 12, width - 120, 36, takeaway, 20, INK, True)]
+    if source:
+        out.append(_text(left, top + height - 20, width, 20, f'자료: {source}', 12, MUTED))
+    return '\n'.join(out)
+
+
+def _draw(kind, items, left, top, width, height, accent, notes, plain, fourc):
     if kind == 'swot':
         return _cards(kind, items, left, top, width, height, accent, 2) if plain else _swot(items, left, top, width, height, accent)
     if kind == 'tows':
@@ -422,7 +471,7 @@ def framework(kind, items, left=64, top=170, width=1152, height=480, accent='#1F
     if kind == '3c':
         return _venn(items, left, top, width, height, accent) if len(items) == 4 else _cards(kind, items, left, top, width, height, accent, 3)
     if kind == '4p':
-        return _cards(kind, items, left, top, width, height, accent, 4)
+        return _cards(kind, items, left, top, width, height, accent, 4, fourc)
     if kind == 'pest':
         return _cards(kind, items, left, top, width, height, accent, 4 if len(items) == 4 else 3)
     if kind in ('bmc', 'lean'):
@@ -454,25 +503,41 @@ def _vertical(x, y, w, h, text, size=13, color=INK):
 
 def _asis(items, left, top, width, height, accent):
     """Rows "구분|현재(AS-IS)|개선(TO-BE)[|효과]": grey now, an arrow, the improvement in the accent."""
-    rows = [([p.strip() for p in str(i).split('|')] + ['', '', ''])[:4] for i in items]
-    if not rows or any(not r[1] or not r[2] for r in rows):
-        raise ValueError('asis 항목은 "구분|현재|개선[|효과]"입니다.')
+    raw = [[p.strip() for p in str(i).split('|')] for i in items]
+    tasks = any(len(r) >= 5 for r in raw)  # "구분|현재|과제|개선|효과": the work between now and then gets a column
+    rows = []
+    for r in raw:
+        r = r + [''] * 5
+        rows.append((r[0], r[1], r[2], r[3], r[4]) if tasks else (r[0], r[1], '', r[2], r[3]))
+    if not rows or any(not r[1] or not r[3] for r in rows):
+        raise ValueError('asis 항목은 "구분|현재|개선[|효과]" 또는 과제 열이 있는 "구분|현재|과제|개선|효과"입니다.')
     lab, arrow, head, gap = width * 0.14, 46, 40, 10
-    cw = (width - lab - arrow - gap * 2) / 2
+    mid = width * 0.2 if tasks else 0
+    cw = (width - lab - arrow - gap * 2 - mid - (arrow if tasks else 0)) / 2
     rh = min(120, (height - head - gap * len(rows)) / len(rows))
-    xa, xb = left + lab + gap, left + lab + gap + cw + arrow
+    xa = left + lab + gap
+    xt = xa + cw + arrow
+    xb = (xt + mid + arrow) if tasks else (xa + cw + arrow)
     out = ['<!-- framework asis -->', _box(xa, top, cw, head - 6, '#5B6570', 8),
            _text(xa, top, cw, head - 6, 'AS-IS 현재', 16, '#FFFFFF', True, 'center'),
            _box(xb, top, cw, head - 6, accent, 8), _text(xb, top, cw, head - 6, 'TO-BE 개선', 16, _ink(accent), True, 'center')]
-    for n, (name, now, new, effect) in enumerate(rows):
+    if tasks:
+        out += [_box(xt, top, mid, head - 6, _mix('#FFFFFF', accent, 0.3), 8),
+                _text(xt, top, mid, head - 6, '개선 과제', 16, INK, True, 'center')]
+    for n, (name, now, task, new, effect) in enumerate(rows):
         y = top + head + n * (rh + gap)
         out.append(_box(left, y, lab, rh, '#EEF1F4', 8))
         out.append(_text(left + 8, y, lab - 16, rh, name, 16, INK, True, 'center'))
         out.append(_box(xa, y, cw, rh, '#F3F5F7', 8))
         out.append(_bullets(xa + 14, y + 12, cw - 28, rh - 20, [t.strip() for t in now.split(';') if t.strip()], MUTED,
                             sizes=(17, 16, 15, 14, 13, 12)))
-        out.append(f'<div data-pptx="shape" data-shape="arrow-right" style="position:absolute;left:{xa + cw + 8:.0f}px;'
-                   f'top:{y + rh / 2 - 14:.0f}px;width:{arrow - 16:.0f}px;height:28px;background:{_mix("#FFFFFF", accent, 0.45)}"></div>')
+        for ax in ([xa + cw, xt + mid] if tasks else [xa + cw]):
+            out.append(f'<div data-pptx="shape" data-shape="arrow-right" style="position:absolute;left:{ax + 8:.0f}px;'
+                       f'top:{y + rh / 2 - 14:.0f}px;width:{arrow - 16:.0f}px;height:28px;background:{_mix("#FFFFFF", accent, 0.45)}"></div>')
+        if tasks:
+            out.append(_box(xt, y, mid, rh, '#FFFFFF', 8, f';border:1.5px solid {_mix("#FFFFFF", accent, 0.6)}'))
+            out.append(_bullets(xt + 12, y + 12, mid - 24, rh - 20, [t.strip() for t in task.split(';') if t.strip()],
+                                sizes=(15, 14, 13, 12)))
         out.append(_box(xb, y, cw, rh, _mix('#FFFFFF', accent, 0.1), 8, f';border:1.5px solid {_mix("#FFFFFF", accent, 0.5)}'))
         space = 120 if effect else 0
         out.append(_bullets(xb + 14, y + 12, cw - 28 - space, rh - 20, [t.strip() for t in new.split(';') if t.strip()],
@@ -517,7 +582,8 @@ def _tree(items, left, top, width, height, accent, kpi=False):
     gapx = 56 if kpi else 44
     colw = (width - gapx * (depth - 1)) / depth
     slot = height / len(leaves)
-    bh = min(76 if kpi else 56, slot - 10)
+    noted = not kpi and any(nodes[i]['extra'][0] for i in leaves)
+    bh = min(76 if kpi else 56, slot - (28 if noted else 10))
     if bh < 30:
         raise ValueError(f'잎이 {len(leaves)}개라 칸이 너무 낮습니다. --height를 키우거나 가지를 묶으세요.')
     centre = {}
@@ -549,6 +615,9 @@ def _tree(items, left, top, width, height, accent, kpi=False):
                 c = ('#B3D9C4' if n['depth'] == 0 else '#17734A') if up else ('#F2B8B5' if n['depth'] == 0 else '#B3261E')
                 out.append(_text(x + 10, y + bh - 24, colw - 20, 20, change, 12, c, True, 'center'))
         else:
+            note = n['extra'][0] if not n['kids'] else ''
+            if note:  # the evidence for a leaf, under its box
+                out.append(_text(x, y + bh + 1, colw, 16, note, 11, MUTED, False, 'center'))
             size = 16 if n['depth'] == 0 else 14
             lines = max(1, math.ceil(len(name) / max(4, int((colw - 20) / (size * 0.95)))))
             lh = round(size * 1.35)
@@ -579,21 +648,25 @@ def _risk(items, left, top, width, height, accent):
     for item in items:
         p = [x.strip() for x in str(item).split('|')] + ['', '', '']
         try:
-            risks.append((p[0], min(5, max(1, int(float(p[1])))), min(5, max(1, int(float(p[2])))), p[3]))
+            risks.append((p[0], min(5, max(1, int(float(p[1].replace('상', '3').replace('중', '2').replace('하', '1'))))),
+                          min(5, max(1, int(float(p[2].replace('상', '3').replace('중', '2').replace('하', '1'))))), p[3]))
         except ValueError:
             raise ValueError(f'리스크 항목은 "이름|가능성(1-5)|영향(1-5)[|대응]"입니다: {item}')
+    g = 3 if max(max(r[1], r[2]) for r in risks) <= 3 else 5  # 상·중·하 (1-3) teams get a 3x3 grid
     axis = 34
     side = min(height - axis - 30, width * 0.48)
-    cell = side / 5
+    cell = side / g
     gx, gy = left + axis + 26, top
-    out = ['<!-- framework risk -->']
-    tone = lambda s: '#DDF3D8' if s <= 4 else '#FFF1A8' if s <= 9 else '#FFD9B3' if s <= 15 else '#F8C8C4'
-    for li in range(1, 6):
-        for im in range(1, 6):
-            out.append(_box(gx + (li - 1) * cell + 2, gy + (5 - im) * cell + 2, cell - 4, cell - 4, tone(li * im), 4))
-    for k in range(1, 6):
-        out.append(_text(gx + (k - 1) * cell, gy + side + 2, cell, 22, str(k), 12, MUTED, False, 'center'))
-        out.append(_text(gx - 24, gy + (5 - k) * cell, 20, cell, str(k), 12, MUTED, False, 'center'))
+    out = [f'<!-- framework risk {g}x{g} -->']
+    scale = 25 / (g * g)
+    tone = lambda s: (lambda v: '#DDF3D8' if v <= 4 else '#FFF1A8' if v <= 9 else '#FFD9B3' if v <= 15 else '#F8C8C4')(s * scale)
+    for li in range(1, g + 1):
+        for im in range(1, g + 1):
+            out.append(_box(gx + (li - 1) * cell + 2, gy + (g - im) * cell + 2, cell - 4, cell - 4, tone(li * im), 4))
+    names = ['하', '중', '상'] if g == 3 else [str(k) for k in range(1, 6)]
+    for k in range(1, g + 1):
+        out.append(_text(gx + (k - 1) * cell, gy + side + 2, cell, 22, names[k - 1], 12, MUTED, False, 'center'))
+        out.append(_text(gx - 24, gy + (g - k) * cell, 20, cell, names[k - 1], 12, MUTED, False, 'center'))
     out.append(_text(gx, gy + side + 24, side, 22, '발생 가능성 →', 13, INK, True, 'center'))
     out.append(_vertical(left, gy, axis, side, '영향도↑'))
     taken = {}
@@ -601,7 +674,7 @@ def _risk(items, left, top, width, height, accent):
         k = taken.get((li, im), 0)
         taken[(li, im)] = k + 1
         cx = gx + (li - 0.5) * cell + (k % 3 - 1) * 26
-        cy = gy + (5 - im + 0.5) * cell + (k // 3) * 26
+        cy = gy + (g - im + 0.5) * cell + (k // 3) * 26
         out.append(_box(cx - 13, cy - 13, 26, 26, INK, 13))
         out.append(_text(cx - 13, cy - 13, 26, 26, str(n), 13, '#FFFFFF', True, 'center'))
     lx, lw = gx + side + 40, left + width - (gx + side + 40)
@@ -625,6 +698,11 @@ def _raci(items, left, top, width, height, accent):
     if len(rows) < 2 or any(len(r) != len(rows[0]) for r in rows):
         raise ValueError('raci는 "구분|역할1|역할2…" 다음 "업무|R|A|C|I…"로, 모든 행의 칸 수가 같아야 합니다.')
     style = {'R': (accent, _ink(accent)), 'A': (INK, '#FFFFFF'), 'C': (_mix('#FFFFFF', accent, 0.22), INK), 'I': ('#EEF1F4', MUTED)}
+    broken = []  # the RACI rule: exactly one A (the one accountable) and at least one R per task
+    for row in rows[1:]:
+        letters = [v.upper()[:1] for v in row[1:]]
+        if letters.count('A') != 1 or 'R' not in letters:
+            broken.append(row[0])
     rh = min(52, height / len(rows))
     first = width * 0.3
     cw = (width - first) / (len(rows[0]) - 1)
@@ -637,7 +715,8 @@ def _raci(items, left, top, width, height, accent):
                 tds.append(f'<th style="width:{w:.0f}px;background:#F3F5F7;color:{INK};font-size:14px;font-weight:700;'
                            f'text-align:{"left" if c == 0 else "center"};padding:6px 10px;border-bottom:2px solid {INK}">{escape(v)}</th>')
             elif c == 0:
-                tds.append(f'<td style="font-size:14px;color:{INK};padding:6px 10px;border-bottom:1px solid #E1E5EA">{escape(v)}</td>')
+                flag = '<span style="color:#B3261E;font-weight:700">⚠ </span>' if v in broken else ''
+                tds.append(f'<td style="font-size:14px;color:{INK};padding:6px 10px;border-bottom:1px solid #E1E5EA">{flag}{escape(v)}</td>')
             else:
                 key = v.upper()[:1]
                 bg, fg = style.get(key, ('#FFFFFF', INK))
@@ -645,7 +724,9 @@ def _raci(items, left, top, width, height, accent):
                            f'padding:6px;border-bottom:1px solid #FFFFFF">{escape(v)}</td>')
         cells.append(f'<tr style="height:{rh:.0f}px">' + ''.join(tds) + '</tr>')
     legend = ' · '.join(f'{k} {v}' for k, v in (('R', '실행'), ('A', '최종 책임'), ('C', '협의'), ('I', '공유')))
-    return ('<!-- framework raci -->\n'
+    if broken:
+        legend += f' · ⚠ A가 하나가 아니거나 R이 없음: {", ".join(broken)}'
+    return (f'<!-- framework raci{": check " + ", ".join(broken) if broken else ""} -->\n'
             f'<table data-pptx="table" style="position:absolute;left:{left:.0f}px;top:{top:.0f}px;width:{width:.0f}px;'
             f'height:{rh * len(rows):.0f}px;border-collapse:collapse;font-family:var(--font)">{"".join(cells)}</table>\n'
             + _text(left, top + rh * len(rows) + 10, width, 22, legend, 13, MUTED))
@@ -658,7 +739,8 @@ def _bcg(items, left, top, width, height, accent):
     for item in items:
         p = [x.strip() for x in str(item).split('|')] + ['', '', '', '']
         try:
-            units.append((p[0], float(p[1]), float(p[2]), float(p[3] or 1)))
+            was = (float(p[4]), float(p[5])) if len(p) > 5 and p[4] and p[5] else None
+            units.append((p[0], float(p[1]), float(p[2]), float(p[3] or 1), was))
         except ValueError:
             raise ValueError(f'bcg 항목은 "사업|성장률(%)|상대 점유율|매출"입니다: {item}')
     axis = 40
@@ -682,12 +764,23 @@ def _bcg(items, left, top, width, height, accent):
     out.append(_vertical(left, gy, axis, gh, '시장성장률↑'))
     out.append(_text(mx - 40, gy + gh + 2, 80, 18, '1.0배', 11, MUTED, False, 'center'))
     biggest = max(u[3] for u in units)
-    for name, g, share, money in units:
+    for name, g, share, money, was in units:
+        if was:  # last year's spot, a dashed ring and an arrow to this year
+            ox, oy, nx, ny = sx(was[1]), sy(was[0]), sx(share), sy(g)
+            out.append(_box(ox - 12, oy - 12, 24, 24, '#FFFFFF', 12, ';border:1.5px solid #9AA3AD'))
+            x0, y0 = min(ox, nx) - 8, min(oy, ny) - 8
+            path = f'M{ox - x0:.1f} {oy - y0:.1f} L{nx - x0:.1f} {ny - y0:.1f}'
+            out.append(f'<i data-pptx="vector" aria-label="{escape(name)} 이동" style="position:absolute;left:{x0:.0f}px;top:{y0:.0f}px;'
+                       f'width:{abs(nx - ox) + 16:.0f}px;height:{abs(ny - oy) + 16:.0f}px;display:block;color:#7A848E">'
+                       f'<svg viewBox="0 0 {abs(nx - ox) + 16:.1f} {abs(ny - oy) + 16:.1f}" width="100%" height="100%" style="display:block">'
+                       f'<path d="{path}" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="5 4"/></svg></i>')
         r = 14 + 46 * math.sqrt(money / biggest)
         x, y = sx(share), sy(g)
         rgb = tuple(int(accent.lstrip('#')[k:k + 2], 16) for k in (0, 2, 4))
         out.append(_box(x - r, y - r, 2 * r, 2 * r, f'rgba({rgb[0]},{rgb[1]},{rgb[2]},0.55)', r, ';border:2px solid #FFFFFF'))
         out.append(_text(x - 80, y + r + 2, 160, 20, f'{name}', 13, INK, True, 'center'))
+    if any(u[4] for u in units):
+        out.append(_text(gx + gw - 260, gy + gh + 2, 260, 18, '작은 원과 점선: 이전 위치에서 이동', 11, MUTED, False, 'right'))
     return '\n'.join(out)
 
 
@@ -707,8 +800,9 @@ def _ansoff(items, left, top, width, height, accent):
         out.append(_text(left, top + head + r * (rh + gap), side - 10, rh, label, 15, INK, True, 'center'))
     for n, (item, (ko, en, tint)) in enumerate(zip(items, names)):
         title, lines = _parse(item)
+        title, hot = _focus(title)
         x, y = left + side + (n % 2) * (cw + gap), top + head + (n // 2) * (rh + gap)
-        out.append(_box(x, y, cw, rh, _mix('#FFFFFF', accent, tint), 10))
+        out.append(_box(x, y, cw, rh, _mix('#FFFFFF', accent, tint), 10, f';border:3px solid {accent}' if hot else ''))
         out.append(_text(x + 16, y + 12, cw - 120, 28, title or ko, 18, INK, True))
         out.append(_text(x + cw - 190, y + 16, 174, 22, en, 11, '#3D4752', False, 'right'))
         out.append(_bullets(x + 16, y + 50, cw - 32, rh - 60, lines, sizes=(17, 16, 15, 14, 13, 12)))
@@ -739,8 +833,9 @@ def _valuechain(items, left, top, width, height, accent):
     pw = (body - gap * 4) / 5
     for n, (name, item) in enumerate(zip(primary, items[4:])):
         title, lines = _parse(item)
+        title, hot = _focus(title)
         x = left + n * (pw + gap)
-        out.append(_box(x, py, pw, ph, _mix('#FFFFFF', accent, 0.1 + 0.04 * n), 6))
+        out.append(_box(x, py, pw, ph, _mix('#FFFFFF', accent, 0.1 + 0.04 * n), 6, f';border:2.5px solid {accent}' if hot else ''))
         out.append(_text(x + 10, py + 10, pw - 20, 26, title or name, 15, INK, True, 'center'))
         out.append(_bullets(x + 10, py + 44, pw - 20, ph - 52, lines, sizes=(14, 13, 12, 11)))
     out.append(f'<div data-pptx="shape" data-shape="arrow-right" style="position:absolute;left:{left + body + gap:.0f}px;'

@@ -1164,3 +1164,26 @@ def test_more_frameworks_and_seethrough_fill(tmp_path):
     A='{http://schemas.openxmlformats.org/drawingml/2006/main}'
     alphas=[a.get('val') for s in Presentation(out).slides[0].shapes for a in s._element.iter(A+'alpha')]
     assert '10000' in alphas and '55000' in alphas and not _schema_problems(out)
+
+
+def test_framework_depth_options(tmp_path):
+    from pptkit.html_frameworks import framework
+    tows=framework('tows',['a; b','c','d','e','S1×O1 핵심*','w','s','t'])
+    assert 'S1. a' in tows and 'S2. b' in tows and 'O1. d' in tows and '<b>S1×O1 핵심</b>' in tows
+    card=framework('4p',['제품*|꾸러미','b','c','d'],fourc=True,takeaway='체험을 늘립니다.',source='설문(가상)')
+    assert '→ 고객 가치' in card and 'border:2.5px solid' in card and '시사점' in card and '자료: 설문(가상)' in card
+    assert '산업 매력도 보통' in framework('5forces',['[상] a','[중] b','[하] c','[하] d','[상] e'])
+    assert '산업 매력도' not in framework('5forces',['a','b','c','d','e'])
+    journey=framework('journey',['#하는 일|채널|기분|고충|아이디어','a|b|c|1|d|e','f|g|h|-1|i|j','k|l|m|2|n|o'])
+    assert '>하는 일<' in journey and '>아이디어<' in journey
+    asis=framework('asis',['주문|전화|앱 개발|앱 주문|-70%'])
+    assert '개선 과제' in asis and asis.count('data-shape="arrow-right"')==2
+    assert 'CTR 1.2%' in framework('tree',['r > a > b|CTR 1.2%','r > a > c'])
+    assert 'risk 3x3' in framework('risk',['a|중|상','b|하|하'])
+    raci=framework('raci',['업무|기획|개발','정의|R|R','개발|A|R'])
+    assert 'check 정의' in raci and '⚠' in raci
+    bcg=framework('bcg',['구독|18|1.8|620|22|1.2','매장|2|0.4|120'])
+    assert '구독 이동' in bcg and '이전 위치' in bcg
+    for frag in (tows,card,asis,bcg):
+        data=html_deck._measure(html(tmp_path,frag))
+        assert not html_deck.contrast_notes(data)
