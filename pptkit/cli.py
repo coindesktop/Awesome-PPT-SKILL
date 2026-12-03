@@ -278,6 +278,7 @@ def main(argv=None):
     hp.add_argument("--4c", dest="fourc", action="store_true", help="4p: name the customer's view (4C) on each card")
     hp.add_argument("--takeaway", help="the one-line conclusion under the frame (시사점)")
     hp.add_argument("--source", help="where the facts come from (자료: …)")
+    hp.add_argument("--reveal", action="store_true", help="slide show: blocks, levels or ranks appear click by click")
     hp.add_argument("items", nargs="+", help='"브랜드 인지도; 전국 매장망" (block contents, ; between lines; "제목|내용" renames)')
     for k, v in (("--left", 64), ("--top", 170), ("--width", 1152), ("--height", 480)):
         hp.add_argument(k, type=float, default=v)

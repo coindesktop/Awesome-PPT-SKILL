@@ -118,6 +118,10 @@ pptkit html diagram matrix   "결제 흐름 개선|82|78" "추천 기능|78|30" 
 pptkit html diagram cycle    "계획|목표 설정" "실행|과제 추진" "점검|분기 리뷰" "개선|반영"
 ```
 
+발표용: `--reveal`이면 칸·행·가지가 읽는 순서대로 한 클릭씩 나타나고 시사점 띠가 마지막 클릭이다(`data-anim`·`data-step`이 붙은 조각). 표로 정리된 자료는 인자 대신 파일 하나를 준다: `pptkit html framework risk 리스크.csv`(첫 행은 머리글, 행마다 `|`로 이은 항목. `raci`는 머리글 행이 역할, `journey`는 2~6열의 머리글이 행 이름). xlsx도 된다.
+
+숫자를 읽는 틀: `risk`는 점수(가능성×영향) 높은 순으로 번호를 매기고 15점 이상 점은 빨강·10점 이상은 주황, `gap`은 차이가 큰 항목부터 놓고 맨 위에 `최대 차이`, `okr`은 목표 띠에 결과들의 평균 진척, `raci`는 맨 아래 `역할별 업무량`(R·A 개수)을 단다. `kpitree`는 값(조·억·만·천·%·%p)을 읽어 자식의 곱(×)·합(+)이 부모와 5% 넘게 어긋나면 그 마디 아래 `⚠ 하위 계산과 N% 차이`를 적고, 조각 첫 줄 주석이 `numbers add up` 또는 `numbers check: 마디`로 결과를 알린다. 숫자가 맞지 않으면 원자료부터 확인한다.
+
 공통 옵션은 `--left --top --width --height --accent`다. 항목은 `"라벨|설명"`(funnel은 `"라벨|값"`, matrix는 `"이름|가로 0-100|세로 0-100"`).
 안쪽 라벨은 색면 밝기에 따라 흰색이나 진한 색이 된다. 출력은 `data-shape` 도형과 글 상자뿐이라 PowerPoint에서 바로 고친다.
 견본: `deck.assets/components/diagrams.html`.

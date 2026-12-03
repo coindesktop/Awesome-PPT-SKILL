@@ -1,6 +1,7 @@
 """Browser-to-PPT tests for observable editability and fail-closed export behavior."""
 from io import BytesIO
 import math
+import re
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -1207,3 +1208,28 @@ def test_people_and_reasoning_frameworks(tmp_path):
                            ('gap',['a|x|1'],'gap 항목'),('minto',['a > b > c > d > e'],'4단계')):
         with pytest.raises(ValueError,match=msg):
             framework(kind,items)
+
+
+def test_framework_reveal_files_and_checks(tmp_path):
+    from pptkit.html_frameworks import framework, items_from_file, _num
+    swot=framework('swot',['산지 직송','물류비','1인 가구','대형 마트'],takeaway='물류 거점이 관건',reveal=True)
+    assert '<!--step' not in swot and sorted(set(re.findall(r'data-step="(\d+)"',swot)))==['1','2','3','4','5']
+    assert 'data-anim' not in framework('swot',['a','b','c','d'])
+    pptx=tmp_path/'reveal.pptx'
+    html_deck._assemble(html_deck._measure(html(tmp_path,framework('okr',['목표|이유','고객|50|100','재구매|60|70'],top=40,height=600,reveal=True))),pptx)
+    assert b'<p:timing' in Presentation(str(pptx)).slides[0].part.blob and not _schema_problems(pptx)
+    (tmp_path/'risk.csv').write_text('리스크,가능성,영향,대응\n파업,2,5,대체 계약\n가격 급등,4,3,계약 재배\n앱 장애,3,4,이중화\n',encoding='utf-8')
+    items=items_from_file(tmp_path/'risk.csv','risk')
+    assert items[0]=='파업|2|5|대체 계약' and len(items)==3
+    risk=framework('risk',items)
+    assert risk.index('가격 급등')<risk.index('앱 장애')<risk.index('파업') and '#8A5300' in risk and '#B3261E' not in risk
+    (tmp_path/'raci.csv').write_text('업무,기획,개발\n정의,A,R\n개발,C,A\n',encoding='utf-8')
+    raci=framework('raci',items_from_file(tmp_path/'raci.csv','raci'))
+    assert '역할별 업무량' in raci and 'R 1 · A 1' in raci
+    gap=framework('gap',['가격|3.5|3.6|점','편의|2.8|4.6|점'])
+    assert gap.index('편의')<gap.index('가격') and '최대 차이' in gap
+    assert '평균 진척 75%' in framework('okr',['목표|이유','a|50|100','b|100|100'])
+    assert _num('1,321억')==132100000000 and _num('7.8%')==0.078 and _num('없음') is None
+    kpi=lambda total:[f'매출|{total}|+12%|×','매출 > 고객|63.7만|+8%','매출 > 객단가|20.7만 원|+4%']
+    assert 'numbers add up' in framework('kpitree',kpi('1,321억')) and '하위 계산과' not in framework('kpitree',kpi('1,321억'))
+    assert '하위 계산과 12% 차이' in framework('kpitree',kpi('1,500억'))

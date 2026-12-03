@@ -40,6 +40,22 @@ CANVAS = [(0, 0, 2, 2.7), (2, 0, 2, 1.35), (2, 1.35, 2, 1.35), (4, 0, 2, 2.7), (
 LEAN = CANVAS
 
 
+def _step(n):
+    """A click-step marker; framework() turns it into data-anim/data-step with --reveal and drops it otherwise."""
+    return f'<!--step:{int(n)}-->'
+
+
+def _reveal(frag, on):
+    """Everything after a step marker joins that click: the same number, the same click, wherever it sits."""
+    parts = re.split(r'<!--step:(\d+)-->', frag)
+    if not on:
+        return ''.join(parts[0::2])
+    out = [parts[0]]
+    for step, chunk in zip(parts[1::2], parts[2::2]):
+        out.append(re.sub(r'<(div|p|i|table)\b(?=[^>]*data-pptx=)', rf'<\1 data-anim="fade" data-step="{step}"', chunk))
+    return ''.join(out)
+
+
 def _parse(item):
     """'제목|가; 나' -> ('제목', ['가', '나']); '가; 나' -> (None, [...])."""
     title, _, body = str(item).rpartition('|') if '|' in str(item) else ('', '', str(item))
@@ -134,6 +150,7 @@ def _cards(kind, items, left, top, width, height, accent, cols, fourc=False):
     used = rows * h + gap * (rows - 1)
     out = [f'<!-- framework {kind}: {used:.0f}px of {height:.0f}px used; free below from top {top + used + 24:.0f} -->']
     for i, ((mark, ko, en, color), item) in enumerate(zip(spec, items)):
+        out.append(_step(i + 1))
         title, lines = _parse(item)
         x, y = left + (i % cols) * (w + gap), top + (i // cols) * (h + gap)
         head = color or accent
@@ -187,6 +204,7 @@ def _tows(items, left, top, width, height, accent):
     names = [('SO 전략', '강점으로 기회를 잡는다'), ('WO 전략', '약점을 보완해 기회를 잡는다'),
              ('ST 전략', '강점으로 위협을 피한다'), ('WT 전략', '약점과 위협을 함께 줄인다')]
     for n, item in enumerate(plans):
+        out.append(_step(n + 1))
         title, lines = _parse(item)
         x, y = left + side + gap + (n % 2) * (cw + gap), top + head + gap + (n // 2) * (rh + gap)
         fill = _mix('#FFFFFF', accent, 0.16) if n == 0 else '#F3F5F7'
@@ -260,6 +278,7 @@ def _canvas(kind, items, left, top, width, height, accent, notes=False):
     out = [f'<!-- framework {kind} -->']
     centre = 3  # value proposition: the accent block
     for i, ((_, ko, en, _), item, (c, r, cs, rs)) in enumerate(zip(spec, items, grid)):
+        out.append(_step(i + 1))
         title, lines = _parse(item)
         x, y = left + c * cw + gap / 2, top + r * rh + gap / 2
         w, h = cs * cw - gap, rs * rh - gap
@@ -286,6 +305,7 @@ def _forces(items, left, top, width, height, accent):
     out = ['<!-- framework 5forces -->']
     power = {}
     for i, ((_, ko, en, _), item, (x, y, w, h)) in enumerate(zip(spec, items, places)):
+        out.append(_step(i + 1))
         title, lines = _parse(item)
         level = None
         if lines and lines[0][:3] in ('[상]', '[중]', '[하]'):  # "[상] 전환 비용 낮음; ..." rates the force itself
@@ -309,6 +329,7 @@ def _forces(items, left, top, width, height, accent):
         out.append(_box(x + w / 2 - 70, y + h - 34, 140, 26, '#FFFFFF', 13, f';border:1.5px solid {color}'))
         out.append(_text(x + w / 2 - 70, y + h - 34, 140, 26, f'산업 매력도 {word}', 12, color, True, 'center'))
     for i, (a, b) in enumerate((('f5-1', 'top'), ('f5-2', 'bottom'), ('f5-3', 'left'), ('f5-4', 'right'))):
+        out.append(_step(i + 2))
         side = {'top': ('bottom', 'top'), 'bottom': ('top', 'bottom'), 'left': ('right', 'left'), 'right': ('left', 'right')}[b]
         level = power[i + 1]
         width_px = {'상': 5, '중': 3, '하': 1.5}.get(level, 2)  # a stronger force, a heavier arrow
@@ -351,6 +372,7 @@ def _journey(items, left, top, width, height, accent):
     y = top + 48
     points = []
     for r, (label, weight) in enumerate(rows):
+        out.append(_step(r + 1))
         h = unit * weight
         out.append(_box(left, y, head - 10, h, '#F3F5F7', 8))
         out.append(_text(left + 10, y, head - 30, h, label, 15, INK, True))
@@ -416,7 +438,9 @@ def _okr(items, left, top, width, height, accent):
     y, k = top, 0
     for g, (obj, krs) in enumerate(groups):
         out.append(_box(left, y, width, band, accent, 12))
-        out.append(_text(left + 24, y + 8, 200, 24, 'OBJECTIVE' + (f' {g + 1}' if len(groups) > 1 else ''), 13,
+        ratios = [min(1.0, (goal / now if now else 1.0) if low else (now / goal if goal else 0)) for _, now, goal, _, low in krs]
+        avg = round(sum(ratios) / len(ratios) * 100)
+        out.append(_text(left + 24, y + 8, 320, 24, 'OBJECTIVE' + (f' {g + 1}' if len(groups) > 1 else '') + f' · 평균 진척 {avg}%', 13,
                          _mix('#FFFFFF', accent, 0.18), True))
         out.append(_text(left + 24, y + (34 if band > 60 else 26), width * 0.6, band - (44 if band > 60 else 30), obj[0],
                          26 if band > 60 else 20, _ink(accent), True))
@@ -426,6 +450,7 @@ def _okr(items, left, top, width, height, accent):
         y += band + 14
         for name, now, goal, owner, lower in krs:
             k += 1
+            out.append(_step(k))
             ratio = (min(1.0, goal / now) if now else 1.0) if lower else (now / goal if goal else 0)
             word, color = status(ratio)
             out.append(_box(left, y, width, rh, '#F3F5F7', 10))
@@ -446,19 +471,21 @@ KINDS = ('swot', 'tows', '3c', '4p', 'pest', '5forces', 'bmc', 'lean', 'journey'
 
 
 def framework(kind, items, left=64, top=170, width=1152, height=480, accent='#1F3A68', notes=False, plain=False,
-              fourc=False, takeaway=None, source=None):
+              fourc=False, takeaway=None, source=None, reveal=False):
     """notes: canvases as sticky notes; plain: SWOT without the axes; fourc: 4P with the customer's 4C;
     takeaway: the one-line conclusion under the frame; source: where the facts come from."""
     if kind not in KINDS:
         raise ValueError(f'프레임워크는 {", ".join(KINDS)} 중 하나입니다.')
     reserve = (64 if takeaway else 0) + (24 if source else 0)
     frag = _draw(kind, items, left, top, width, height - reserve, accent, notes, plain, fourc)
-    out = [frag]
+    last = max([int(n) for n in re.findall(r'<!--step:(\d+)-->', frag)] or [0])
+    out = [_reveal(frag, reveal)]  # --reveal: blocks, levels or ranks appear click by click in the slide show
     if takeaway:  # in the room short cards leave, else at the bottom of the area
         free = re.search(r'free below from top (\d+)', frag)
         y = int(free.group(1)) if free else top + height - reserve + 14
-        out += [_box(left, y, width, 1, '#C9D1D9'), _text(left, y + 16, 110, 30, '시사점', 15, _mix(accent, INK, 0.2), True),
-                _text(left + 120, y + 12, width - 120, 36, takeaway, 20, INK, True)]
+        band = (_box(left, y, width, 1, '#C9D1D9') + _text(left, y + 16, 110, 30, '시사점', 15, _mix(accent, INK, 0.2), True)
+                + _text(left + 120, y + 12, width - 120, 36, takeaway, 20, INK, True))
+        out.append(_reveal(_step(last + 1) + band, reveal))  # the conclusion comes last
     if source:
         out.append(_text(left, top + height - 20, width, 20, f'자료: {source}', 12, MUTED))
     return '\n'.join(out)
@@ -527,6 +554,7 @@ def _asis(items, left, top, width, height, accent):
         out += [_box(xt, top, mid, head - 6, _mix('#FFFFFF', accent, 0.3), 8),
                 _text(xt, top, mid, head - 6, '개선 과제', 16, INK, True, 'center')]
     for n, (name, now, task, new, effect) in enumerate(rows):
+        out.append(_step(n + 1))
         y = top + head + n * (rh + gap)
         out.append(_box(left, y, lab, rh, '#EEF1F4', 8))
         out.append(_text(left + 8, y, lab - 16, rh, name, 16, INK, True, 'center'))
@@ -596,6 +624,7 @@ def _tree(items, left, top, width, height, accent, kpi=False):
             centre[i] = sum(centre[c] for c in nodes[i]['kids']) / len(nodes[i]['kids'])
     out = [f'<!-- framework {"kpitree" if kpi else "tree"}: {len(nodes)} nodes, {depth} levels -->']
     for i, n in enumerate(nodes):
+        out.append(_step(n['depth'] + 1))
         x, y = left + n['depth'] * (colw + gapx), centre[i] - bh / 2
         star = n['name'].endswith('*')
         name = n['name'].rstrip('*').strip()
@@ -637,10 +666,27 @@ def _tree(items, left, top, width, height, accent, kpi=False):
             for a, b in zip(n['kids'], n['kids'][1:]):
                 if not op:
                     break
+                out.append(_step(n['depth'] + 2))
                 ox = left + n['depth'] * (colw + gapx) + colw + gapx / 2
                 oy = (centre[a] + centre[b]) / 2
                 out.append(_box(ox - 13, oy - 13, 26, 26, '#FFFFFF', 13, f';border:1.5px solid {accent}'))
                 out.append(_text(ox - 13, oy - 13, 26, 26, op, 15, accent, True, 'center'))
+    if kpi:  # do the numbers add up? children multiplied (x) or added (+) against the parent, 5 % slack
+        wrong = []
+        for i, n in enumerate(nodes):
+            op = n['extra'][2]
+            if not n['kids'] or op not in ('×', 'x', '*', '+'):
+                continue
+            parent, kids = _num(n['extra'][0]), [_num(nodes[c]['extra'][0]) for c in n['kids']]
+            if not parent or None in kids:
+                continue
+            calc = sum(kids) if op == '+' else math.prod(kids)
+            if abs(calc / parent - 1) > 0.05:
+                wrong.append(n['name'])
+                x = left + n['depth'] * (colw + gapx)
+                out.append(_text(x, centre[i] + bh / 2 + 2, colw, 16, f'⚠ 하위 계산과 {abs(calc / parent - 1) * 100:.0f}% 차이',
+                                 11, '#B3261E', True, 'center'))
+        out[0] = out[0].replace(' -->', f'; numbers {"check: " + ", ".join(wrong) if wrong else "add up"} -->')
     return '\n'.join(out)
 
 
@@ -654,6 +700,7 @@ def _risk(items, left, top, width, height, accent):
                           min(5, max(1, int(float(p[2].replace('상', '3').replace('중', '2').replace('하', '1'))))), p[3]))
         except ValueError:
             raise ValueError(f'리스크 항목은 "이름|가능성(1-5)|영향(1-5)[|대응]"입니다: {item}')
+    risks.sort(key=lambda r: -r[1] * r[2])  # numbered by rank: 1 is the risk to handle first
     g = 3 if max(max(r[1], r[2]) for r in risks) <= 3 else 5  # 상·중·하 (1-3) teams get a 3x3 grid
     axis = 34
     side = min(height - axis - 30, width * 0.48)
@@ -673,15 +720,19 @@ def _risk(items, left, top, width, height, accent):
     out.append(_vertical(left, gy, axis, side, '영향도↑'))
     taken = {}
     for n, (name, li, im, _) in enumerate(risks, 1):
+        out.append(_step(n))
         k = taken.get((li, im), 0)
         taken[(li, im)] = k + 1
         cx = gx + (li - 0.5) * cell + (k % 3 - 1) * 26
         cy = gy + (g - im + 0.5) * cell + (k // 3) * 26
-        out.append(_box(cx - 13, cy - 13, 26, 26, INK, 13))
+        level = li * im * 25 / (g * g)
+        dot = '#B3261E' if level >= 15 else '#8A5300' if level >= 10 else INK
+        out.append(_box(cx - 13, cy - 13, 26, 26, dot, 13))
         out.append(_text(cx - 13, cy - 13, 26, 26, str(n), 13, '#FFFFFF', True, 'center'))
     lx, lw = gx + side + 40, left + width - (gx + side + 40)
     rowh = min(64, (side + 40) / max(len(risks), 1))
     for n, (name, li, im, plan) in enumerate(risks, 1):
+        out.append(_step(n))
         y = top + (n - 1) * rowh
         score = li * im
         out.append(_box(lx, y + 6, 26, 26, INK, 13))
@@ -725,13 +776,18 @@ def _raci(items, left, top, width, height, accent):
                 tds.append(f'<td style="background:{bg};color:{fg};font-size:15px;font-weight:700;text-align:center;'
                            f'padding:6px;border-bottom:1px solid #FFFFFF">{escape(v)}</td>')
         cells.append(f'<tr style="height:{rh:.0f}px">' + ''.join(tds) + '</tr>')
+    load = ['<td style="font-size:12px;color:#4E5968;padding:6px 10px;font-weight:700">역할별 업무량</td>']
+    for c in range(1, len(rows[0])):  # how much each role carries: R and A counts
+        col = [r[c].upper()[:1] for r in rows[1:]]
+        load.append(f'<td style="font-size:12px;color:#4E5968;text-align:center;padding:6px">R {col.count("R")} · A {col.count("A")}</td>')
+    cells.append(f'<tr style="height:{min(rh, 34):.0f}px">' + ''.join(load) + '</tr>')
     legend = ' · '.join(f'{k} {v}' for k, v in (('R', '실행'), ('A', '최종 책임'), ('C', '협의'), ('I', '공유')))
     if broken:
         legend += f' · ⚠ A가 하나가 아니거나 R이 없음: {", ".join(broken)}'
     return (f'<!-- framework raci{": check " + ", ".join(broken) if broken else ""} -->\n'
             f'<table data-pptx="table" style="position:absolute;left:{left:.0f}px;top:{top:.0f}px;width:{width:.0f}px;'
-            f'height:{rh * len(rows):.0f}px;border-collapse:collapse;font-family:var(--font)">{"".join(cells)}</table>\n'
-            + _text(left, top + rh * len(rows) + 10, width, 22, legend, 13, MUTED))
+            f'height:{rh * len(rows) + min(rh, 34):.0f}px;border-collapse:collapse;font-family:var(--font)">{"".join(cells)}</table>\n'
+            + _text(left, top + rh * len(rows) + min(rh, 34) + 10, width, 22, legend, 13, MUTED))
 
 
 def _bcg(items, left, top, width, height, accent):
@@ -767,6 +823,7 @@ def _bcg(items, left, top, width, height, accent):
     out.append(_text(mx - 40, gy + gh + 2, 80, 18, '1.0배', 11, MUTED, False, 'center'))
     biggest = max(u[3] for u in units)
     for name, g, share, money, was in units:
+        out.append(_step(units.index((name, g, share, money, was)) + 1))
         if was:  # last year's spot, a dashed ring and an arrow to this year
             ox, oy, nx, ny = sx(was[1]), sy(was[0]), sx(share), sy(g)
             out.append(_box(ox - 12, oy - 12, 24, 24, '#FFFFFF', 12, ';border:1.5px solid #9AA3AD'))
@@ -801,6 +858,7 @@ def _ansoff(items, left, top, width, height, accent):
         out.append(_box(left, top + head + r * (rh + gap), side - 10, rh, '#EEF1F4', 8))
         out.append(_text(left, top + head + r * (rh + gap), side - 10, rh, label, 15, INK, True, 'center'))
     for n, (item, (ko, en, tint)) in enumerate(zip(items, names)):
+        out.append(_step(n + 1))
         title, lines = _parse(item)
         title, hot = _focus(title)
         x, y = left + side + (n % 2) * (cw + gap), top + head + (n // 2) * (rh + gap)
@@ -824,6 +882,7 @@ def _valuechain(items, left, top, width, height, accent):
     srh = height * 0.46 / 4
     out = ['<!-- framework valuechain -->']
     for n, (name, item) in enumerate(zip(support, items[:4])):
+        out.append(_step(n + 1))
         title, lines = _parse(item)
         y = top + n * srh
         out.append(_box(left, y + 2, body, srh - 4, '#F3F5F7', 6))
@@ -834,6 +893,7 @@ def _valuechain(items, left, top, width, height, accent):
     ph = height - 4 * srh - 8
     pw = (body - gap * 4) / 5
     for n, (name, item) in enumerate(zip(primary, items[4:])):
+        out.append(_step(n + 5))
         title, lines = _parse(item)
         title, hot = _focus(title)
         x = left + n * (pw + gap)
@@ -868,6 +928,7 @@ def _fishbone(items, left, top, width, height, accent):
     per_side = math.ceil(len(cats) / 2)
     step = (x1 - x0) / per_side
     for n, (title, lines) in enumerate(cats):
+        out.append(_step(n + 1))
         up = n % 2 == 0
         k = n // 2
         bx = x0 + step * (k + 0.85)  # where the bone meets the spine
@@ -910,6 +971,7 @@ def _positioning(items, left, top, width, height, accent):
            _text(gx - 170, cy - 12, 160, 24, axes[0], 14, INK, True, 'right'), _text(gx + side + 10, cy - 12, 160, 24, axes[1], 14, INK, True),
            _text(cx - 150, gy + side + 6, 300, 24, axes[2], 14, INK, True, 'center'), _text(cx - 150, gy - 26, 300, 22, axes[3], 14, INK, True, 'center')]
     for item in items[1:]:
+        out.append(_step(items.index(item)))
         p = [x.strip() for x in str(item).split('|')] + ['', '', '']
         try:
             x, y = float(p[1]), float(p[2])
@@ -958,6 +1020,7 @@ def _stakeholder(items, left, top, width, height, accent):
     out.append(_text(gx, gy + gh + 4, gw, 22, '관심도 →', 13, INK, True, 'center'))
     out.append(_vertical(left, gy, axis, gh, '영향력↑'))
     for name, power, interest in people:
+        out.append(_step(people.index((name, power, interest)) + 1))
         x = gx + 20 + (min(10, max(1, interest)) - 1) / 9 * (gw - 40)
         y = gy + 20 + (1 - (min(10, max(1, power)) - 1) / 9) * (gh - 40)
         out.append(_dot(x, y, 9, INK, ';border:2px solid #FFFFFF'))
@@ -984,6 +1047,7 @@ def _7s(items, left, top, width, height, accent):
            f'height:{height:.0f}px;display:block;color:#C9D1D9"><svg viewBox="0 0 {width:.1f} {height:.1f}" width="100%" height="100%" '
            f'style="display:block"><path d="{lines}" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></i>']
     for k, ((x, y), item) in enumerate(zip(spots, items)):
+        out.append(_step(k + 1))
         title, notes = _parse(item)
         fill = accent if k == 0 else _mix('#FFFFFF', accent, 0.32 if k in hard else 0.12)
         ink = _ink(fill)
@@ -1028,6 +1092,7 @@ def _persona(items, left, top, width, height, accent):
     bw, bh = (gw - gap * (cols - 1)) / cols, (height - gap * (rows - 1)) / rows
     icons = {'목표': 'target', '불편': 'frown', '고충': 'frown', '행동': 'footprints', '채널': 'smartphone', '니즈': 'heart'}
     for n, item in enumerate(blocks):
+        out.append(_step(n + 2))
         title, lines = _parse(item)
         title = title or ['목표', '불편', '행동', '채널'][n]
         x, y = gx + (n % cols) * (bw + gap), top + (n // cols) * (bh + gap)
@@ -1049,6 +1114,7 @@ def _empathy(items, left, top, width, height, accent):
     out = ['<!-- framework empathy -->']
     d = min(96, bh * 0.66)
     for n in range(4):
+        out.append(_step(n + 1))
         title, lines = _parse(items[n])
         x, y = left + (n % 2) * (bw + gap), top + (n // 2) * (bh + gap)
         # the person sits on the inner corners: the lower right card starts its title past the circle
@@ -1058,6 +1124,7 @@ def _empathy(items, left, top, width, height, accent):
     out.append(_icon(cx - 18, cy - d * 0.3, 36, 'user-round', _ink(accent)))
     out.append(_text(cx - d / 2 + 6, cy + 6, d - 12, 26, who, 15, _ink(accent), True, 'center'))
     for n, tint in ((4, '#FBEDEC'), (5, '#EAF5EE')):
+        out.append(_step(n + 1))
         title, lines = _parse(items[n])
         x = left + (n - 4) * (bw + gap)
         out.append(_block(x, top + top_h + gap, bw, bottom, title or names[n][0], lines, accent, tint, names[n][1]))
@@ -1073,6 +1140,7 @@ def _gap(items, left, top, width, height, accent):
             rows.append((p[0], float(p[1]), float(p[2]), p[3]))
         except ValueError:
             raise ValueError(f'gap 항목은 "항목|현재|목표[|단위]"입니다: {item}')
+    rows.sort(key=lambda r: -(r[2] - r[1]))  # the biggest shortfall first
     top_value = max(max(r[1], r[2]) for r in rows)
     scale = 5 if top_value <= 5 else 10 if top_value <= 10 else 100 if top_value <= 100 else top_value * 1.1
     lab, tail, gap = width * 0.22, 140, 12
@@ -1081,10 +1149,13 @@ def _gap(items, left, top, width, height, accent):
     out = ['<!-- framework gap -->', _text(left + lab, top, tw / 2, 22, '■ 현재', 12, MUTED, True),
            _text(left + lab + 80, top, 200, 22, '│ 목표', 12, accent, True)]
     for n, (name, now, goal, unit) in enumerate(rows):
+        out.append(_step(n + 1))
         y = top + 30 + n * (rh + gap)
         bar = min(rh * 0.42, 26)
         by = y + (rh - bar) / 2
         out.append(_text(left, y, lab - 16, rh, name, 15, INK, True))
+        if n == 0 and goal - now > 0:
+            out.append(_text(left, y + rh / 2 + 8, lab - 16, 18, '최대 차이', 11, '#B3261E', True))
         out.append(_box(left + lab, by, tw, bar, '#EEF1F4', bar / 2))
         out.append(_box(left + lab, by, max(bar, tw * now / scale), bar, '#8C96A1', bar / 2))
         gx = left + lab + tw * goal / scale
@@ -1114,6 +1185,7 @@ def _minto(items, left, top, width, height, accent):
             cx[i] = sum(cx[c] for c in nodes[i]['kids']) / len(nodes[i]['kids'])
     out = [f'<!-- framework minto: {len(nodes)} boxes, {depth} levels -->']
     for i, n in enumerate(nodes):
+        out.append(_step(n['depth'] + 1))
         y = top + n['depth'] * (rowh + gapy)
         w = min(width * 0.6, slot * 2.2) if n['depth'] == 0 else min(slot - 12, 260) if not n['kids'] else min(slot * len(n['kids']) - 16, 300)
         x = cx[i] - w / 2
@@ -1134,3 +1206,29 @@ def _minto(items, left, top, width, height, accent):
             out.append(f'<div data-pptx="connector" id="mt-a{i}" data-from="mt-{n["parent"]}" data-to="{sid}" data-from-side="bottom" '
                        f'data-to-side="top" data-mid="{mid:.1f}" data-width="1.5" data-arrow="none" style="color:#9AA3AD"></div>')
     return '\n'.join(out)
+
+
+def items_from_file(path, kind):
+    """A CSV or Excel sheet as framework items: each row joined with "|" (risk registers, RACI charts, stakeholder
+    lists kept in Excel). RACI keeps the header row (the roles); a journey's headers become its row names."""
+    from . import data
+    df = data.load(path)
+    cell = lambda v: '' if str(v).strip() in ('', 'nan', 'None') else (f'{v:g}' if isinstance(v, float) else str(v).strip())
+    rows = ['|'.join(cell(v) for v in row) for row in df.itertuples(index=False)]
+    cols = [str(c).strip() for c in df.columns]
+    if kind == 'raci':
+        rows.insert(0, '|'.join(cols))
+    elif kind == 'journey' and len(cols) >= 6:
+        rows.insert(0, '#' + '|'.join(cols[1:6]))
+    return [r for r in rows if r.strip('|')]
+
+
+_UNITS = {'조': 1e12, '억': 1e8, '만': 1e4, '천': 1e3, '%': 0.01, '%p': 0.01}
+
+
+def _num(text):
+    """'1,321억' -> 1.321e11, '63.7만 명' -> 637000, '7.8%' -> 0.078; None when there is no number."""
+    m = re.match(r'\s*([+-]?[\d,]*\.?\d+)\s*(조|억|만|천|%p|%)?', str(text))
+    if not m:
+        return None
+    return float(m.group(1).replace(',', '')) * _UNITS.get(m.group(2) or '', 1)
