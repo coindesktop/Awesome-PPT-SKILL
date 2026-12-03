@@ -82,7 +82,7 @@ Claude Code에서 "이 CSV로 본부장 보고용 PPT 8장 만들어줘"처럼 �
 | 아이콘 | `pptkit icons 매출 [--weight fill]` / HTML `<i data-pptx="icon" data-icon="users" [data-weight="duotone"]>` / deck.md `icon: users` | 선 아이콘 Lucide 2,151개와 면 아이콘 Phosphor 1,512개(채움·듀오톤, MIT), 한국어로 검색, PPT에서는 색을 바꿀 수 있는 곡선 벡터 도형 |
 | 지도 | `pptkit pivot ... --rows 지역\|국가 --emit map` / HTML `data-pptx="map"` | 대한민국 17개 시도·서울 25개 자치구·세계 241개국 단계구분도와 지점 버블(도시 1,190곳·위경도), 권역(수도권·아세안·EU 등) 값, PPT에서는 지역별 편집형 도형 그룹 |
 | 달력·공휴일 | `pptkit html calendar 2026-09 "9.14-9.18\|교육 주간"` / `gantt --holidays` | 2024~2035 대한민국 공휴일(대체 휴일 포함), 월간 일정표, 간트 공휴일·주말 음영 |
-| 기획 프레임워크 19종 | `pptkit html framework <종류> "내용; 내용"` | SWOT(축·TOWS 전략)·3C(카드·벤)·4P/7P·PEST(LE)·5 Forces(강도)·BMC·린 캔버스(포스트잇)·고객 여정(표정·최대 불편)·OKR(여러 목표·상태 색)·AS-IS/TO-BE·로직 트리·KPI 트리·리스크 매트릭스·RACI 표·BCG·앤소프·가치 사슬·피시본, 칸에 맞는 글 크기와 `[상]·[+]` 표시 |
+| 기획 프레임워크 26종 | `pptkit html framework <종류> "내용; 내용"` | SWOT(축·TOWS 전략)·3C(카드·벤)·4P/7P·PEST(LE)·5 Forces(강도)·BMC·린 캔버스(포스트잇)·고객 여정(표정·최대 불편)·OKR(여러 목표·상태 색)·AS-IS/TO-BE(과제 열)·로직 트리(근거 메모)·KPI 트리·리스크 매트릭스(3×3·5×5)·RACI 표(규칙 점검)·BCG(이동)·앤소프·가치 사슬·피시본·포지셔닝 맵·이해관계자 맵·7S·페르소나·공감 지도·갭 분석·민토 피라미드, 칸에 맞는 글 크기, `[상]·[+]` 표시, `--takeaway`·`--source` |
 | 실무 도식 | `pptkit html diagram process\|funnel\|timeline\|pyramid\|matrix\|cycle "라벨\|설명"` | 단계·깔때기(전환율 자동)·연혁·피라미드·2×2·순환도를 편집형 도형으로, 화살표·마름모 등 기본 도형(`data-shape`) |
 | 업무 흐름도 | `pptkit html flow 절차.csv` / HTML `data-pptx="connector"` | 담당별 레인·판단 마름모·반려 되돌림을 자동 배치, 화살표는 상자에 붙은 PowerPoint 연결선이라 상자를 옮기면 따라옴 |
 | 애니메이션·전환 | HTML `data-anim="fade"` `data-step="1"`, `<section data-transition="morph">` | 클릭마다 나타나기(나타내기·서서히·닦아내기·떠오르기), 장 전환(서서히·밀어내기·닦아내기·모프), ISO 스키마 검사 통과 |

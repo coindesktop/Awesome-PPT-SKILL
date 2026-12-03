@@ -7,7 +7,7 @@
 |---|---|---|
 | 항목을 구별하는 기호 | `<i data-pptx="icon" data-icon="users">` (선, Lucide). 이름은 `pptkit icons 매출` | 장식으로 모든 제목에 붙이지 않는다 |
 | KPI 카드처럼 면으로 보이는 기호 | 같은 태그에 `data-weight="duotone"`·`"fill"` (Phosphor). `pptkit icons 원화 --weight fill` | 한 장 안에서 선과 면을 섞지 않는다 |
-| 기획 프레임워크 | `pptkit html framework <종류> "내용; 내용" ...` — swot·tows·3c·4p·pest·5forces·bmc·lean·journey·okr·asis·tree·kpitree·risk·raci·bcg·ansoff·valuechain·fishbone (항목 형식은 계약의 기획 프레임워크 절) (칸마다 인자 하나, `"제목\|내용"`이면 칸 이름 변경). journey는 `"단계\|행동\|접점\|감정(-2~2)\|불편\|기회"`, okr는 `"목표\|이유"` 다음 `"결과\|현재\|목표"` | 틀을 채우는 것이 목적이 아니다: 칸마다 근거 있는 내용 2~4줄, 남는 아래 공간(`free below from top`)에 시사점 한 줄 |
+| 기획 프레임워크 | `pptkit html framework <종류> "내용; 내용" ...` — swot·tows·3c·4p·pest·5forces·bmc·lean·journey·okr·asis·tree·kpitree·risk·raci·bcg·ansoff·valuechain·fishbone·positioning·stakeholder·7s·persona·empathy·gap·minto (항목 형식은 계약의 기획 프레임워크 절) (칸마다 인자 하나, `"제목\|내용"`이면 칸 이름 변경). journey는 `"단계\|행동\|접점\|감정(-2~2)\|불편\|기회"`, okr는 `"목표\|이유"` 다음 `"결과\|현재\|목표"` | 틀을 채우는 것이 목적이 아니다: 칸마다 근거 있는 내용 2~4줄, 남는 아래 공간(`free below from top`)에 시사점 한 줄 |
 | 단계·깔때기·연혁·피라미드·2×2·순환 | `pptkit html diagram <종류> "라벨\|설명" ...` | 화살표·마름모 하나는 shape에 `data-shape="chevron"` 등 |
 | 10명 중 7명·하비 볼·평점·달성률 | `pptkit html infographic pictogram\|harvey\|rating\|progress` | |
 | 업무 절차·결재 흐름 | `pptkit html flow 절차.csv` (단계·담당·다음·종류) | 화살표는 상자에 붙어 PowerPoint에서 옮겨도 이어진다 |

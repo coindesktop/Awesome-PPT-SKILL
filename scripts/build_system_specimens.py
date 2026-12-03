@@ -461,6 +461,24 @@ def frameworks():
        '방법|가입 단계 7개; 본인 인증 중복','설비|앱 첫 화면 느림; 구형 기기 오류','재료|상품 사진 품질 낮음','측정|이탈 지점 추적 없음','환경|경쟁사 첫 구매 할인']),
     ]
     specs+=more
+    specs+=[
+     ('POSITIONING','산지 큐레이션 쪽 빈자리로 옮겨 갑니다','positioning',['가격 낮음|가격 높음|범용 상품|산지 큐레이션',
+       '우리 서비스*|1|1.5|2.5,3.5','대형 플랫폼 A|-3|-2','대형 플랫폼 B|-1.5|-3','프리미엄 마켓|3.5|3','동네 마트|-3.5|1']),
+     ('STAKEHOLDER','지자체는 만족 유지, 생산자 협회는 정보 공유','stakeholder',['경영진|9|8','지자체|8|4','생산자 협회|5|9','물류 협력사|7|3',
+       '고객 커뮤니티|3|8','언론|4|2']),
+     ('7S','확장 전에 일곱 요소의 정렬을 점검합니다','7s',['공유 가치|지역과 함께 크는 신선함','전략|수도권 밖 3개 시 확장','구조|지역 거점 팀 체제',
+       '시스템|산지 이력 추적','스타일|현장 중심 의사결정','인력|생산자 큐레이터 20명','기술|수요 예측·검수']),
+     ('PERSONA','핵심 고객은 시간이 부족한 맞벌이 부모입니다','persona',['김지은|34세 · 맞벌이 회사원|퇴근하고 장 볼 시간이 없어요',
+       '목표|주 3회 집밥; 아이 간식은 믿을 수 있는 재료로','불편|소량 구매가 비쌈; 새벽 배송 마감이 이름','행동|퇴근길 앱 주문; 주말 대량 구매',
+       '채널|맘카페; 인스타그램; 지역 앱']),
+     ('EMPATHY MAP','믿을 수 있는 재료를 빠르게 사고 싶어 합니다','empathy',['신선한 걸 먹이고 싶다; 장보기 시간이 아깝다','마트 할인 전단; 이웃의 택배 상자',
+       '"산지 직송이 달라"; 친구의 추천','퇴근길 앱 검색; 주말에 몰아서 장보기','가격 비교 피로; 배송 시간이 안 맞음','시간 절약; 믿을 수 있는 산지','김지은(34)']),
+     ('GAP ANALYSIS','신뢰와 편의의 차이가 가장 큽니다','gap',['산지 신뢰도|3.1|4.5|점','앱 사용 편의|2.8|4.2|점','배송 정시율|3.9|4.5|점','가격 만족|3.5|3.6|점']),
+     ('MINTO PYRAMID','결론부터: 세 가지 근거로 확장을 제안합니다','minto',['수도권 밖 3개 시로 확장한다 > 수요가 있다 > 1인 가구 35%',
+       '수도권 밖 3개 시로 확장한다 > 수요가 있다 > 대기 고객 4,200명','수도권 밖 3개 시로 확장한다 > 할 수 있다 > 생산자 210곳 확보',
+       '수도권 밖 3개 시로 확장한다 > 할 수 있다 > 거점 매장 협약','수도권 밖 3개 시로 확장한다 > 남는다 > 18개월 손익분기*',
+       '수도권 밖 3개 시로 확장한다 > 남는다 > 물류비 12% 절감']),
+    ]
     bmc=next(x for x in specs if x[2]=='bmc')
     specs.insert(specs.index(bmc)+1,('BMC / STICKY NOTES','워크숍에서는 포스트잇 모양으로 씁니다','bmc',bmc[3]))
     for n,(label,title,kind,items) in enumerate(specs,1):
@@ -494,7 +512,7 @@ def main():
     (components/'diagrams.html').write_text(document('diagrams',diagrams()),encoding='utf-8')
     (components/'frameworks.html').write_text(document('frameworks',frameworks()),encoding='utf-8')
     print('Diagram examples: 8 slides')
-    print('Framework examples: 21 slides')
+    print('Framework examples: 28 slides')
     print('Schedule and organisation examples: 2 slides')
     print('Device mockup examples: 2 slides')
     print('Studio specimens: '+', '.join(f'{key} {len(value)} slides' for key,value in modes.items()))

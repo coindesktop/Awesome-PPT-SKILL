@@ -1187,3 +1187,23 @@ def test_framework_depth_options(tmp_path):
     for frag in (tows,card,asis,bcg):
         data=html_deck._measure(html(tmp_path,frag))
         assert not html_deck.contrast_notes(data)
+
+
+def test_people_and_reasoning_frameworks(tmp_path):
+    from pptkit.html_frameworks import framework
+    cases={'positioning':['싸다|비싸다|범용|전문','우리*|1|1|3,3','A|-3|-2','B|2|-1'],
+           'stakeholder':['경영진|9|8','지자체|8|3','협회|4|9'],
+           '7s':['가치|신선함','전략|확장','구조|거점','시스템|추적','스타일|현장','인력|큐레이터','기술|예측'],
+           'persona':['김지은|34세 · 회사원|시간이 없어요','목표|집밥','불편|비쌈','행동|앱 주문','채널|맘카페'],
+           'empathy':['생각','보기','듣기','말','고충','이득','김지은'],
+           'gap':['신뢰|3.1|4.5|점','편의|2.8|4.2|점'],
+           'minto':['결론 > 근거1 > 세부1','결론 > 근거1 > 세부2','결론 > 근거2 > 세부3*']}
+    for kind,items in cases.items():
+        data=html_deck._measure(html(tmp_path,framework(kind,items,top=40,height=600)))
+        assert not html_deck.contrast_notes(data), kind
+    assert '목표 위치' in framework('positioning',cases['positioning']) and '집중 관리' in framework('stakeholder',cases['stakeholder'])
+    assert framework('minto',cases['minto']).count('data-from-side="bottom"')==5 and '(+1.4)' in framework('gap',cases['gap'])
+    for kind,items,msg in (('positioning',['a|b'],'왼쪽'),('7s',['a'],'7개'),('empathy',['a'],'6개'),('persona',['김'],'칸'),
+                           ('gap',['a|x|1'],'gap 항목'),('minto',['a > b > c > d > e'],'4단계')):
+        with pytest.raises(ValueError,match=msg):
+            framework(kind,items)

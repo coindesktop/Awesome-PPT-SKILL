@@ -93,11 +93,12 @@ def _focus(title):
     return (title[:-1].rstrip(), True) if title and title.endswith('*') else (title, False)
 
 
-def _block(x, y, w, h, title, lines, accent, fill, eng=None, icon=None, letter=None, head=None):
-    """A card: tinted body, a title row (letter badge or icon), bullets below."""
+def _block(x, y, w, h, title, lines, accent, fill, eng=None, icon=None, letter=None, head=None, inset=0):
+    """A card: tinted body, a title row (letter badge or icon), bullets below. inset pushes the title right (room for
+    something drawn over the card's corner)."""
     title, hot = _focus(title)
     out = [_box(x, y, w, h, fill, 10, f';border:2.5px solid {head or accent}' if hot else '')]
-    tx = x + 16
+    tx = x + 16 + inset
     if letter:
         out.append(_box(x + 14, y + 14, 34, 34, head or accent, 8))
         out.append(_text(x + 14, y + 14, 34, 34, letter, 20, _ink(head or accent), True, 'center'))
@@ -441,7 +442,7 @@ def _okr(items, left, top, width, height, accent):
 
 
 KINDS = ('swot', 'tows', '3c', '4p', 'pest', '5forces', 'bmc', 'lean', 'journey', 'okr', 'asis', 'tree', 'kpitree', 'risk',
-         'raci', 'bcg', 'ansoff', 'valuechain', 'fishbone')
+         'raci', 'bcg', 'ansoff', 'valuechain', 'fishbone', 'positioning', 'stakeholder', '7s', 'persona', 'empathy', 'gap', 'minto')
 
 
 def framework(kind, items, left=64, top=170, width=1152, height=480, accent='#1F3A68', notes=False, plain=False,
@@ -483,7 +484,8 @@ def _draw(kind, items, left, top, width, height, accent, notes, plain, fourc):
     if kind in ('tree', 'kpitree'):
         return _tree(items, left, top, width, height, accent, kind == 'kpitree')
     more = {'asis': _asis, 'risk': _risk, 'raci': _raci, 'bcg': _bcg, 'ansoff': _ansoff, 'valuechain': _valuechain,
-            'fishbone': _fishbone}
+            'fishbone': _fishbone, 'positioning': _positioning, 'stakeholder': _stakeholder, '7s': _7s, 'persona': _persona,
+            'empathy': _empathy, 'gap': _gap, 'minto': _minto}
     if kind in more:
         return more[kind](items, left, top, width, height, accent)
     return _okr(items, left, top, width, height, accent)
@@ -883,4 +885,252 @@ def _fishbone(items, left, top, width, height, accent):
         ly = (ty + 34) if up else (spine_y + 12)
         out.append(_bullets(tx - 70 - step * 0.05, ly, step * 0.62, (spine_y - 10 - ly) if up else (ty - 8 - ly), lines,
                             MUTED, sizes=(13, 12, 11)))
+    return '\n'.join(out)
+
+
+# ---------- positioning map, stakeholder map, 7S, persona, empathy map, gap analysis, Minto pyramid ----------
+
+def _dot(x, y, r, fill, extra=''):
+    return _box(x - r, y - r, 2 * r, 2 * r, fill, r, extra)
+
+
+def _positioning(items, left, top, width, height, accent):
+    """First item: the axes "왼쪽|오른쪽|아래|위"; then "이름|x|y" on -5..5. A name ending in * is us; "|x,y" after
+    our point marks where we want to be."""
+    axes = [a.strip() for a in str(items[0]).split('|')]
+    if len(axes) != 4 or len(items) < 3:
+        raise ValueError('positioning은 첫 항목 "왼쪽|오른쪽|아래|위" 다음 "이름|x(-5~5)|y(-5~5)"를 둘 이상 줍니다.')
+    side = min(height - 40, width * 0.62)
+    gx, gy = left + (width - side) / 2, top + 10
+    cx, cy = gx + side / 2, gy + side / 2
+    px = lambda v: cx + max(-5.0, min(5.0, v)) / 5 * (side / 2 - 30)
+    py = lambda v: cy - max(-5.0, min(5.0, v)) / 5 * (side / 2 - 30)
+    out = ['<!-- framework positioning -->', _box(gx, gy, side, side, '#F7F8FA', 8),
+           _box(gx + 10, cy, side - 20, 1.5, '#9AA3AD'), _box(cx, gy + 10, 1.5, side - 20, '#9AA3AD'),
+           _text(gx - 170, cy - 12, 160, 24, axes[0], 14, INK, True, 'right'), _text(gx + side + 10, cy - 12, 160, 24, axes[1], 14, INK, True),
+           _text(cx - 150, gy + side + 6, 300, 24, axes[2], 14, INK, True, 'center'), _text(cx - 150, gy - 26, 300, 22, axes[3], 14, INK, True, 'center')]
+    for item in items[1:]:
+        p = [x.strip() for x in str(item).split('|')] + ['', '', '']
+        try:
+            x, y = float(p[1]), float(p[2])
+        except ValueError:
+            raise ValueError(f'좌표는 -5~5 숫자입니다: {item}')
+        us = p[0].endswith('*')
+        name = p[0].rstrip('*').strip()
+        if us and p[3]:  # where we want to go: a ring and a dashed line from today
+            tx, ty = (float(v) for v in p[3].split(','))
+            ax, ay, bx, by = px(x), py(y), px(tx), py(ty)
+            x0, y0 = min(ax, bx) - 6, min(ay, by) - 6
+            out.append(f'<i data-pptx="vector" aria-label="목표 이동" style="position:absolute;left:{x0:.0f}px;top:{y0:.0f}px;'
+                       f'width:{abs(bx - ax) + 12:.0f}px;height:{abs(by - ay) + 12:.0f}px;display:block;color:{accent}"><svg '
+                       f'viewBox="0 0 {abs(bx - ax) + 12:.1f} {abs(by - ay) + 12:.1f}" width="100%" height="100%" style="display:block">'
+                       f'<path d="M{ax - x0:.1f} {ay - y0:.1f} L{bx - x0:.1f} {by - y0:.1f}" fill="none" stroke="currentColor" '
+                       f'stroke-width="2.5" stroke-dasharray="6 5"/></svg></i>')
+            out.append(_dot(bx, by, 16, '#FFFFFF', f';border:2.5px solid {accent}'))
+            out.append(_text(bx - 60, by + 18, 120, 20, '목표 위치', 12, accent, True, 'center'))
+        r = 13 if us else 9
+        out.append(_dot(px(x), py(y), r, accent if us else '#8C96A1', ';border:2px solid #FFFFFF'))
+        if us:
+            out.append(_text(px(x) - 90, py(y) - r - 26, 180, 22, name, 15, accent, True, 'center'))
+        else:  # rivals labelled at their right: close points do not stack their names
+            out.append(_text(px(x) + r + 4, py(y) - 11, 150, 22, name, 13, INK, True))
+    return '\n'.join(out)
+
+
+def _stakeholder(items, left, top, width, height, accent):
+    """Power x interest: "이름|영향력 1-10|관심도 1-10"; the quadrant says how to handle each one."""
+    people = []
+    for item in items:
+        p = [x.strip() for x in str(item).split('|')] + ['', '']
+        try:
+            people.append((p[0], float(p[1]), float(p[2])))
+        except ValueError:
+            raise ValueError(f'stakeholder 항목은 "이름|영향력(1-10)|관심도(1-10)"입니다: {item}')
+    axis = 36
+    gx, gy, gw, gh = left + axis + 10, top, width - axis - 10, height - 30
+    out = ['<!-- framework stakeholder -->']
+    quads = [(0, 0, '만족 유지', 'Keep satisfied', 0.08), (1, 0, '집중 관리', 'Manage closely', 0.2),
+             (0, 1, '모니터링', 'Monitor', 0.03), (1, 1, '정보 공유', 'Keep informed', 0.1)]
+    for c, r, ko, en, tint in quads:
+        x, y = gx + c * gw / 2, gy + r * gh / 2
+        out.append(_box(x + 3, y + 3, gw / 2 - 6, gh / 2 - 6, _mix('#FFFFFF', accent, tint), 8))
+        out.append(_text(x + 16, y + (10 if r == 0 else gh / 2 - 36), 260, 24, f'{ko} · {en}', 13, _mix(accent, INK, 0.3), True))
+    out.append(_text(gx, gy + gh + 4, gw, 22, '관심도 →', 13, INK, True, 'center'))
+    out.append(_vertical(left, gy, axis, gh, '영향력↑'))
+    for name, power, interest in people:
+        x = gx + 20 + (min(10, max(1, interest)) - 1) / 9 * (gw - 40)
+        y = gy + 20 + (1 - (min(10, max(1, power)) - 1) / 9) * (gh - 40)
+        out.append(_dot(x, y, 9, INK, ';border:2px solid #FFFFFF'))
+        out.append(_text(x + 12, y - 11, 170, 22, name, 13, INK, True))
+    return '\n'.join(out)
+
+
+def _7s(items, left, top, width, height, accent):
+    """McKinsey 7S: shared values in the middle, strategy, structure, systems (hard) and style, staff, skills (soft)
+    around it, every element linked. Items in that order, each "이름|짧은 설명" or just the note."""
+    if len(items) != 7:
+        raise ValueError('7s는 7개(공유 가치, 전략, 구조, 시스템, 스타일, 인력, 기술)입니다.')
+    names = ['공유 가치', '전략', '구조', '시스템', '스타일', '인력', '기술']
+    hard = {1, 2, 3}
+    cx, cy = left + width / 2, top + height / 2
+    d = min(height * 0.3, width * 0.16)
+    R = min(height / 2 - d / 2 - 4, width / 2 - d / 2 - 4)
+    spots = [(cx, cy)] + [(cx + R * math.cos(math.radians(-90 + 60 * k)), cy + R * math.sin(math.radians(-90 + 60 * k))) for k in range(6)]
+    x0, y0 = left, top
+    lines = ''.join(f'M{a[0] - x0:.1f} {a[1] - y0:.1f} L{b[0] - x0:.1f} {b[1] - y0:.1f}'
+                    for i, a in enumerate(spots) for b in spots[i + 1:])
+    out = ['<!-- framework 7s -->',
+           f'<i data-pptx="vector" aria-label="7S 연결" style="position:absolute;left:{x0:.0f}px;top:{y0:.0f}px;width:{width:.0f}px;'
+           f'height:{height:.0f}px;display:block;color:#C9D1D9"><svg viewBox="0 0 {width:.1f} {height:.1f}" width="100%" height="100%" '
+           f'style="display:block"><path d="{lines}" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></i>']
+    for k, ((x, y), item) in enumerate(zip(spots, items)):
+        title, notes = _parse(item)
+        fill = accent if k == 0 else _mix('#FFFFFF', accent, 0.32 if k in hard else 0.12)
+        ink = _ink(fill)
+        out.append(_dot(x, y, d / 2, fill, ';border:3px solid #FFFFFF'))
+        out.append(_text(x - d / 2 + 8, y - d * 0.22, d - 16, 24, title or names[k], 16, ink, True, 'center'))
+        note = '; '.join(notes)
+        if note:
+            size = 12
+            per = max(4, int((d * 0.78) / (size * 0.95)))
+            rows = min(3, math.ceil(len(note) / per))
+            out.append(f'<p data-pptx="text" style="position:absolute;margin:0;left:{x - d * 0.39:.0f}px;top:{y + 2:.0f}px;'
+                       f'width:{d * 0.78:.0f}px;height:{rows * 16}px;font-size:{size}px;line-height:16px;color:{ink};text-align:center">'
+                       f'{escape(note[:per * 3])}</p>')
+    out.append(_text(left, top + height - 20, width, 20, '진한 원: 하드 요소(전략·구조·시스템) · 옅은 원: 소프트 요소', 12, MUTED, False, 'right'))
+    return '\n'.join(out)
+
+
+def _persona(items, left, top, width, height, accent):
+    """First item "이름|나이·직업|한마디"; then up to four blocks "목표|…", "불편|…", "행동|…", "채널|…"."""
+    head = [p.strip() for p in str(items[0]).split('|')] + ['', '']
+    blocks = items[1:5]
+    if not blocks:
+        raise ValueError('persona는 "이름|나이·직업|한마디" 다음 "목표|…" 같은 칸을 하나 이상 줍니다.')
+    lw = width * 0.3
+    out = ['<!-- framework persona -->', _box(left, top, lw, height, _mix('#FFFFFF', accent, 0.1), 12)]
+    d = min(120, lw * 0.5)
+    out.append(_dot(left + lw / 2, top + 30 + d / 2, d / 2, accent))
+    out.append(_text(left + lw / 2 - d / 2, top + 30, d, d, head[0][:1], 44, _ink(accent), True, 'center'))
+    out.append(_text(left + 16, top + 44 + d, lw - 32, 34, head[0], 24, INK, True, 'center'))
+    out.append(_text(left + 16, top + 80 + d, lw - 32, 24, head[1], 15, MUTED, False, 'center'))
+    if head[2]:
+        out.append(_box(left + 20, top + 120 + d, lw - 40, 1, '#C9D1D9'))
+        q = f'“{head[2]}”'
+        per = max(4, int((lw - 48) / (17 * 0.95)))
+        rows = min(4, math.ceil(len(q) / per))
+        out.append(f'<p data-pptx="text" style="position:absolute;margin:0;left:{left + 24:.0f}px;top:{top + 136 + d:.0f}px;'
+                   f'width:{lw - 48:.0f}px;height:{rows * 26}px;font-size:17px;line-height:26px;color:{INK};text-align:center">'
+                   f'{escape(q)}</p>')
+    gx, gw, gap = left + lw + 16, width - lw - 16, 14
+    cols = 2 if len(blocks) > 1 else 1
+    rows = math.ceil(len(blocks) / cols)
+    bw, bh = (gw - gap * (cols - 1)) / cols, (height - gap * (rows - 1)) / rows
+    icons = {'목표': 'target', '불편': 'frown', '고충': 'frown', '행동': 'footprints', '채널': 'smartphone', '니즈': 'heart'}
+    for n, item in enumerate(blocks):
+        title, lines = _parse(item)
+        title = title or ['목표', '불편', '행동', '채널'][n]
+        x, y = gx + (n % cols) * (bw + gap), top + (n // cols) * (bh + gap)
+        out.append(_block(x, y, bw, bh, title, lines, accent, '#F3F5F7', icon=icons.get(title.rstrip('*'), 'circle-dot')))
+    return '\n'.join(out)
+
+
+def _empathy(items, left, top, width, height, accent):
+    """Empathy map: 생각·감정, 보는 것, 듣는 것, 말·행동 around the person; 고충 and 얻는 것 below. Six items
+    (a seventh names the person)."""
+    if len(items) not in (6, 7):
+        raise ValueError('empathy는 6개(생각·감정, 보는 것, 듣는 것, 말·행동, 고충, 얻는 것)와 선택으로 이름입니다.')
+    names = [('생각·감정', 'Think & feel'), ('보는 것', 'See'), ('듣는 것', 'Hear'), ('말·행동', 'Say & do'),
+             ('고충', 'Pains'), ('얻는 것', 'Gains')]
+    who = str(items[6]) if len(items) == 7 else '고객'
+    gap, bottom = 12, height * 0.27
+    top_h = height - bottom - gap
+    bw, bh = (width - gap) / 2, (top_h - gap) / 2
+    out = ['<!-- framework empathy -->']
+    d = min(96, bh * 0.66)
+    for n in range(4):
+        title, lines = _parse(items[n])
+        x, y = left + (n % 2) * (bw + gap), top + (n // 2) * (bh + gap)
+        # the person sits on the inner corners: the lower right card starts its title past the circle
+        out.append(_block(x, y, bw, bh, title or names[n][0], lines, accent, '#F3F5F7', inset=d / 2 + 4 if n == 3 else 0))
+    cx, cy = left + width / 2, top + top_h / 2
+    out.append(_dot(cx, cy, d / 2, accent, ';border:5px solid #FFFFFF'))
+    out.append(_icon(cx - 18, cy - d * 0.3, 36, 'user-round', _ink(accent)))
+    out.append(_text(cx - d / 2 + 6, cy + 6, d - 12, 26, who, 15, _ink(accent), True, 'center'))
+    for n, tint in ((4, '#FBEDEC'), (5, '#EAF5EE')):
+        title, lines = _parse(items[n])
+        x = left + (n - 4) * (bw + gap)
+        out.append(_block(x, top + top_h + gap, bw, bottom, title or names[n][0], lines, accent, tint, names[n][1]))
+    return '\n'.join(out)
+
+
+def _gap(items, left, top, width, height, accent):
+    """Gap analysis: "항목|현재|목표[|단위]" -> a track, today's bar, the target mark and the gap."""
+    rows = []
+    for item in items:
+        p = [x.strip() for x in str(item).split('|')] + ['', '', '']
+        try:
+            rows.append((p[0], float(p[1]), float(p[2]), p[3]))
+        except ValueError:
+            raise ValueError(f'gap 항목은 "항목|현재|목표[|단위]"입니다: {item}')
+    top_value = max(max(r[1], r[2]) for r in rows)
+    scale = 5 if top_value <= 5 else 10 if top_value <= 10 else 100 if top_value <= 100 else top_value * 1.1
+    lab, tail, gap = width * 0.22, 140, 12
+    tw = width - lab - tail
+    rh = min(70, (height - 30 - gap * (len(rows) - 1)) / len(rows))
+    out = ['<!-- framework gap -->', _text(left + lab, top, tw / 2, 22, '■ 현재', 12, MUTED, True),
+           _text(left + lab + 80, top, 200, 22, '│ 목표', 12, accent, True)]
+    for n, (name, now, goal, unit) in enumerate(rows):
+        y = top + 30 + n * (rh + gap)
+        bar = min(rh * 0.42, 26)
+        by = y + (rh - bar) / 2
+        out.append(_text(left, y, lab - 16, rh, name, 15, INK, True))
+        out.append(_box(left + lab, by, tw, bar, '#EEF1F4', bar / 2))
+        out.append(_box(left + lab, by, max(bar, tw * now / scale), bar, '#8C96A1', bar / 2))
+        gx = left + lab + tw * goal / scale
+        out.append(_box(gx - 2, by - 8, 4, bar + 16, accent, 2))
+        diff = goal - now
+        sign = '+' if diff > 0 else ''
+        out.append(_text(left + lab + tw + 16, y, tail - 16, rh, f'{now:g}→{goal:g}{unit}  ({sign}{diff:g})', 13,
+                         '#B3261E' if diff > 0 else '#17734A', True))
+    out.append(_text(left + lab, top + height - 18, tw, 18, f'눈금 0~{scale:g}', 11, MUTED, False, 'right'))
+    return '\n'.join(out)
+
+
+def _minto(items, left, top, width, height, accent):
+    """Minto pyramid top-down: the key message, its supporting points, their evidence ("핵심 > 근거 > 세부")."""
+    nodes = _tree_nodes(items, 1)
+    depth = max(n['depth'] for n in nodes) + 1
+    if depth > 4:
+        raise ValueError('피라미드는 4단계까지입니다.')
+    leaves = [i for i, n in enumerate(nodes) if not n['kids']]
+    gapy = 36
+    rowh = (height - gapy * (depth - 1)) / depth
+    bh = min(rowh, 72 if depth <= 3 else 56)
+    slot = width / len(leaves)
+    cx = {i: left + slot * (k + 0.5) for k, i in enumerate(leaves)}
+    for i in sorted(range(len(nodes)), key=lambda i: -nodes[i]['depth']):
+        if nodes[i]['kids']:
+            cx[i] = sum(cx[c] for c in nodes[i]['kids']) / len(nodes[i]['kids'])
+    out = [f'<!-- framework minto: {len(nodes)} boxes, {depth} levels -->']
+    for i, n in enumerate(nodes):
+        y = top + n['depth'] * (rowh + gapy)
+        w = min(width * 0.6, slot * 2.2) if n['depth'] == 0 else min(slot - 12, 260) if not n['kids'] else min(slot * len(n['kids']) - 16, 300)
+        x = cx[i] - w / 2
+        name = n['name'].rstrip('*').strip()
+        fill, ink = (accent, _ink(accent)) if n['depth'] == 0 else (_mix('#FFFFFF', accent, 0.14), INK) if n['kids'] else ('#FFFFFF', INK)
+        border = '' if n['depth'] == 0 else ';border:1px solid #D5DBE1' if not n['name'].endswith('*') else f';border:2px solid {accent}'
+        sid = f'mt-{i}'
+        out.append(_box(x, y, w, bh, fill, 8, border).replace('<div ', f'<div id="{sid}" ', 1))
+        size = 18 if n['depth'] == 0 else 15 if n['kids'] else 13
+        per = max(4, int((w - 20) / (size * 0.95)))
+        rows = max(1, min(3, math.ceil(len(name) / per)))
+        lh = round(size * 1.35)
+        out.append(f'<p data-pptx="text" data-in="{sid}" style="position:absolute;margin:0;left:{x + 10:.0f}px;'
+                   f'top:{y + (bh - lh * rows) / 2:.0f}px;width:{w - 20:.0f}px;height:{lh * rows}px;font-size:{size}px;'
+                   f'line-height:{lh}px;color:{ink};font-weight:{700 if n["kids"] else 500};text-align:center">{escape(name)}</p>')
+        if n['parent'] is not None:
+            mid = top + n['depth'] * (rowh + gapy) - gapy / 2
+            out.append(f'<div data-pptx="connector" id="mt-a{i}" data-from="mt-{n["parent"]}" data-to="{sid}" data-from-side="bottom" '
+                       f'data-to-side="top" data-mid="{mid:.1f}" data-width="1.5" data-arrow="none" style="color:#9AA3AD"></div>')
     return '\n'.join(out)
