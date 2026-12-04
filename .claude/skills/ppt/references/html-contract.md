@@ -377,6 +377,7 @@ pptkit qa deck.pptx --com
   것으로 보고, 이동은 6px 안의 위치까지 맞아야 한다. 버려도 되면 `--force`를 준다.
   pptkit 기록이 없는 같은 이름의 파일도 `--force` 없이는 덮어쓰지 않는다.
 - `preview`는 PPT 쪽에서 만들 수 없는 차트 종류나 빠진 키(categories·series·source)를 바로 오류로 알린다.
+- `preview`·`build`의 `배치` 줄은 늦게 눈에 띄는 깨짐을 알린다: 이미지·차트·표·지도·로고·아이콘끼리 겹침, 뒤에 그린 그림이나 불투명한 상자에 가려지는 글(PowerPoint도 HTML 순서대로 쌓는다), 놓인 상자 밖으로 나간 글, 글 위로 지나가는 선(축·눈금·연결선, 글 밑에 칩을 깔면 괜찮다), 슬라이드 끝에서 16px 안쪽의 내용, 원본보다 1.25배 넘게 늘린 이미지(흐림), `object-fit: fill`로 찌그러진 이미지, 절반 넘게 잘린 `cover` 이미지. 일부러 겹친 요소(사진 위 배지, 노트북 위 휴대폰)는 `data-overlap`을 붙인다.
 - `render`: Windows PowerPoint 또는 다른 OS의 LibreOffice로 PNG 생성. 미적 통과를 뜻하지 않는다.
   `--pdf [경로]`를 주면 같은 렌더러로 배포용 PDF도 만든다. 슬라이드 제목이 PDF 책갈피가 된다.
   LibreOffice 렌더는 덱 옆의 `*.assets/fonts`(또는 `--fonts <폴더>`)를 이번 렌더에만 등록한다. 덱이 쓰는 서체가

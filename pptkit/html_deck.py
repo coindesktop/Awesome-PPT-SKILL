@@ -157,6 +157,126 @@ def overlap_notes(data):
     return notes
 
 
+SOLID = {'image': '이미지', 'chart': '차트', 'table': '표', 'map': '지도', 'qr': 'QR', 'brand': '로고', 'icon': '아이콘'}
+
+
+def detail_notes(data):
+    """Breakage the eye finds late: pictures, charts or tables running into each other; text that a later picture
+    or opaque shape covers (PowerPoint stacks in the same order); text spilling out of the card it sits on;
+    content a few pixels from the slide edge; pictures blown up past their pixels, squashed (fill) or cropped
+    to less than half. `data-overlap` on an element says its overlap is meant (a badge on a photo, a collage)."""
+    notes = []
+    def inter(a, b):
+        return (min(a['x'] + a['w'], b['x'] + b['w']) - max(a['x'], b['x']),
+                min(a['y'] + a['h'], b['y'] + b['h']) - max(a['y'], b['y']))
+    def inside(a, b, tol=2):
+        return (a['x'] >= b['x'] - tol and a['y'] >= b['y'] - tol and a['x'] + a['w'] <= b['x'] + b['w'] + tol
+                and a['y'] + a['h'] <= b['y'] + b['h'] + tol)
+    def name(e):
+        if e['kind'] == 'text':
+            return "'" + ''.join(r['text'] for r in e.get('runs', [])).strip().replace('\n', ' ')[:14] + "'"
+        if e['kind'] == 'image':
+            return f"이미지({Path(str(e.get('src', ''))).name[:24] or e['name']})"
+        return SOLID.get(e['kind'], e['kind'])
+    def opaque(e):
+        return (e['kind'] in ('image', 'chart', 'table', 'map')
+                or (e['kind'] == 'shape' and not e.get('gradient') and (e.get('fill') or {}).get('alpha', 0) >= 0.95))
+    for n, slide in enumerate(data['slides'], 1):
+        es = slide['entries']
+        # 1. solid parts running into each other (full containment in a photo or map is a choice: a badge on it)
+        solid = [e for e in es if e['kind'] in SOLID and not e.get('overlapOk')]
+        for i, a in enumerate(solid):
+            for b in solid[i + 1:]:
+                ix, iy = inter(a['box'], b['box'])
+                if ix <= 4 or iy <= 4:
+                    continue
+                big, small = (a, b) if a['box']['w'] * a['box']['h'] >= b['box']['w'] * b['box']['h'] else (b, a)
+                if big['kind'] in ('image', 'map') and inside(small['box'], big['box']):
+                    continue
+                notes.append(f'S{n}: {name(a)}와 {name(b)}가 가로 {round(ix)}px·세로 {round(iy)}px 겹칩니다. 한쪽을 옮기거나 줄이세요'
+                             ' (일부러 겹친 것이면 data-overlap).')
+        for i, t in enumerate(es):
+            if t['kind'] != 'text' or t.get('into') or t.get('overlapOk'):
+                continue
+            ink = t.get('ink', t['box'])
+            area = max(ink['w'] * ink['h'], 1)
+            # 2. text drawn first and covered by a later picture or opaque shape
+            for e in es[i + 1:]:
+                if e.get('overlapOk') or not opaque(e):
+                    continue
+                ix, iy = inter(ink, e['box'])
+                if ix > 0 and iy > 0 and ix * iy >= 0.5 * area:
+                    notes.append(f'S{n}: 글 {name(t)}가 뒤에 오는 {name(e) if e["kind"] != "shape" else "색 상자"}에 가려집니다. '
+                                 'HTML에서 글을 그 요소 뒤에 쓰세요(PowerPoint도 같은 순서로 쌓습니다).')
+                    break
+            # 3. text spilling out of the card it sits on: the topmost shape under where the text starts
+            under = [e for e in es[:i] if e['kind'] == 'shape' and e['box']['w'] >= 40 and e['box']['h'] >= 24
+                     and (opaque(e) or any(sd['width'] for sd in e.get('sides', [])))
+                     and e['box']['x'] <= ink['x'] + 2 <= e['box']['x'] + e['box']['w']
+                     and e['box']['y'] <= ink['y'] + 2 <= e['box']['y'] + e['box']['h']]
+            card = under[-1] if under else None
+            if (card and not card.get('overlapOk') and not card.get('preset') and not card.get('ellipse')
+                    and (card.get('radius') or 0) < 0.4 * min(card['box']['w'], card['box']['h'])  # a circle's box is not its edge
+                    and card['box']['w'] * card['box']['h'] > 0.25 * area):
+                c = card['box']
+                spill = max(c['x'] - ink['x'], ink['x'] + ink['w'] - c['x'] - c['w'], c['y'] - ink['y'], ink['y'] + ink['h'] - c['y'] - c['h'])
+                if spill > 3:
+                    notes.append(f'S{n}: 글 {name(t)}가 놓인 상자 밖으로 {round(spill)}px 나갑니다. 글을 줄이거나 상자를 키우세요.')
+            # 4. a line (axis, rule, connector leg) running through the words, unless the words have their own
+            #    backing laid over the line (a chip, a badge)
+            for j, e in enumerate(es):
+                if e.get('overlapOk') or (j < i and any(opaque(k) and inside(ink, k['box'], 4) for k in es[j + 1:i])):
+                    continue
+                legs = []
+                if e['kind'] == 'shape' and min(e['box']['w'], e['box']['h']) <= 3 and max(e['box']['w'], e['box']['h']) >= 20:
+                    legs = [e['box']]
+                elif e['kind'] == 'connector':
+                    pts = (e.get('route') or {}).get('points') or []
+                    legs = [{'x': min(a[0], b[0]) - 1, 'y': min(a[1], b[1]) - 1, 'w': abs(a[0] - b[0]) + 2, 'h': abs(a[1] - b[1]) + 2}
+                            for a, b in zip(pts, pts[1:]) if a[0] == b[0] or a[1] == b[1]]
+                def crosses(leg):  # through the glyphs, not along their edge
+                    ix, iy = inter(ink, leg)
+                    if ix <= 0 or iy <= 0:
+                        return False
+                    if leg['w'] <= 4:
+                        return iy > 4 and ink['x'] + 3 < leg['x'] + leg['w'] / 2 < ink['x'] + ink['w'] - 3
+                    return leg['h'] <= 4 and ix > 4 and ink['y'] + 3 < leg['y'] + leg['h'] / 2 < ink['y'] + ink['h'] - 3
+                if any(crosses(leg) for leg in legs):
+                    notes.append(f'S{n}: 글 {name(t)} 위로 {"연결선" if e["kind"] == "connector" else "선"}이 지나갑니다. 글이나 선을 옮기세요.')
+                    break
+        # 5. content a few pixels from the slide edge (full-bleed pictures and bands are meant)
+        for e in es:
+            if e['kind'] not in ('text', 'image', 'chart', 'table', 'map', 'qr', 'brand', 'icon') or e.get('overlapOk'):
+                continue
+            b = e.get('ink', e['box']) if e['kind'] == 'text' else e['box']
+            gaps = {'왼쪽': b['x'], '오른쪽': WIDTH - b['x'] - b['w'], '위': b['y'], '아래': HEIGHT - b['y'] - b['h']}
+            tight = [(side, g) for side, g in gaps.items() if 0.5 < g < 16]
+            if tight and not (e['kind'] == 'image' and min(gaps.values()) <= 0.5):
+                side, g = min(tight, key=lambda t: t[1])
+                notes.append(f'S{n}: {name(e)}가 슬라이드 {side} 끝에서 {round(g)}px입니다. 바깥 여백(56~72px) 안으로 들이세요.')
+        # 6. pictures: blown up, squashed, cropped to less than half
+        for e in es:
+            if e['kind'] != 'image' or not e.get('natural') or not e['natural'][0]:
+                continue
+            src = str(e.get('src', '')).lower()
+            if src.endswith('.svg') or src.startswith('data:image/svg'):
+                continue
+            nw, nh = e['natural']
+            w, h = e['box']['w'], e['box']['h']
+            fit = e.get('fit', 'fill')
+            scale = max(w / nw, h / nh) if fit == 'cover' else min(w / nw, h / nh) if fit == 'contain' else max(w / nw, h / nh)
+            if scale > 1.25:
+                notes.append(f'S{n}: {name(e)}가 원본({nw}×{nh}px)의 {scale:.1f}배로 늘어나 흐리게 보입니다. 더 큰 원본을 쓰거나 작게 놓으세요.')
+            if fit == 'fill' and abs((w / h) / (nw / nh) - 1) > 0.03:
+                notes.append(f'S{n}: {name(e)}의 가로세로 비율이 원본과 {abs((w / h) / (nw / nh) - 1):.0%} 달라 찌그러집니다. '
+                             'object-fit: cover(잘라 채움)나 contain(전체 보임)을 쓰세요.')
+            if fit == 'cover':
+                shown = (w * h) / (nw * scale * nh * scale)
+                if shown < 0.5:
+                    notes.append(f'S{n}: {name(e)}의 {1 - shown:.0%}가 잘려 보이지 않습니다. 중요한 부분이 남는지 보고, 필요하면 원본을 미리 잘라 두세요.')
+    return notes
+
+
 def _luminance(hex_color):
     def channel(v):
         v = v / 255
@@ -1516,6 +1636,7 @@ def run(args):
         notes=layout_notes(data)
         return (f'HTML 구조 검사 통과: {len(data["slides"])}장 → {out}\n'
                 + ''.join(f'겹침 {n}\n' for n in overlap_notes(data))
+                + ''.join(f'배치 {n}\n' for n in detail_notes(data))
                 + ''.join(f'{n}\n' for n in _template_notes(data,template))
                 + ''.join(f'대비 {n}\n' for n in contrast_notes(data))
                 + ''.join(f'접근성 {n}\n' for n in access_notes(data))
@@ -1533,7 +1654,8 @@ def run(args):
         kept=settle(out,draft,state,force)  # stops here if an edit made in PowerPoint is not in the HTML yet
         draft.replace(out)
         draft.with_suffix('.editable.json').replace(out.with_suffix('.editable.json'))
-    overlaps=(''.join(f'겹침 {n}\n' for n in overlap_notes(data))+''.join(f'{n}\n' for n in _template_notes(data,template))
+    overlaps=(''.join(f'겹침 {n}\n' for n in overlap_notes(data))+''.join(f'배치 {n}\n' for n in detail_notes(data))
+              +''.join(f'{n}\n' for n in _template_notes(data,template))
               +''.join(f'대비 {n}\n' for n in contrast_notes(data)))
     from .html_fonts import missing
     lost=missing(_deck_fonts(out))

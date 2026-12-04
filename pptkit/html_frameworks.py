@@ -230,8 +230,10 @@ def _venn(items, left, top, width, height, accent):
         rgb = tuple(int(color.lstrip('#')[k:k + 2], 16) for k in (0, 2, 4))
         out.append(_box(x - r, y - r, 2 * r, 2 * r, f'rgba({rgb[0]},{rgb[1]},{rgb[2]},0.10)', r, f';border:2px solid {color}'))
     # each circle's notes where it does not overlap: above, lower left, lower right
-    spots = [(cx - r * 0.75, cy - d - r * 0.92, r * 1.5, r * 0.62), (cx - d * 0.95 - r * 1.0, cy + d * 0.55 - r * 0.1, r * 0.95, r * 0.9),
-             (cx + d * 0.95 + r * 0.05, cy + d * 0.55 - r * 0.1, r * 0.95, r * 0.9)]
+    # boxes whose corners stay inside their own circle and outside the other two (checked for d = 0.62 r)
+    spots = [(cx - r * 0.55, cy - d - r * 0.86, r * 1.1, r * 0.56),
+             (cx - d * 0.95 - r * 0.78, cy + d * 0.55 - r * 0.05, r * 0.9, r * 0.62),
+             (cx + d * 0.95 - r * 0.12, cy + d * 0.55 - r * 0.05, r * 0.9, r * 0.62)]
     for (mark, ko, en, _), item, (x, y, w, h), color in zip(spec, items[:3], spots, colors):
         title, lines = _parse(item)
         out.append(_text(x, y, w, 26, title or f'{ko} {en}', 16, _mix(color, INK, 0.35), True, 'center'))
@@ -904,7 +906,9 @@ def _bcg(items, left, top, width, height, accent):
         x, y = sx(sh), sy(g)
         rgb = tuple(int(accent.lstrip('#')[k:k + 2], 16) for k in (0, 2, 4))
         out.append(_box(x - r, y - r, 2 * r, 2 * r, f'rgba({rgb[0]},{rgb[1]},{rgb[2]},0.55)', r, ';border:2px solid #FFFFFF'))
-        out.append(_text(x - 80, y + r + 2, 160, 20, f'{name}', 13, INK, True, 'center'))
+        floor = my if y < my else gy + gh  # the name stays inside the bubble's own quadrant: above when below won't fit
+        ny = y + r + 2 if y + r + 24 <= floor else y - r - 22
+        out.append(_text(x - 80, ny, 160, 20, f'{name}', 13, INK, True, 'center'))
     out.append(_step(len(units) + 1))
     mix = '매출 비중: ' + ' · '.join(f'{q} {share[q]:.0%}' for q in ('스타', '캐시카우', '물음표', '개') if count[q])
     warn = ('⚠ ' + ' · '.join(checks)) if checks else ''
@@ -1132,28 +1136,49 @@ def _positioning(items, left, top, width, height, accent):
         out.append(_text(gx + side + 10, gy + side - 22, 170, 20, f'원 넓이 = {meaning}', 12, MUTED))
     hit = lambda a, b: a[0] < b[0] + b[2] and b[0] < a[0] + a[2] and a[1] < b[1] + b[3] and b[1] < a[1] + a[3]
     taken = [(px(b[2]) - radius(b), py(b[3]) - radius(b), 2 * radius(b), 2 * radius(b)) for b in brands]
-    goal = {}
-    for k, b in enumerate(brands):  # our target ring, and its label where no bubble is
+    taken += [(gx + 10, cy - 2, side - 20, 5), (cx - 2, gy + 10, 5, side - 20)]  # names keep off the two axes
+    labels = []  # (key, width, height, options in order of preference); fixed obstacles stay in `taken`
+    for k, b in enumerate(brands):  # our target ring and the dashed path to it
         if b[1] and b[5]:
             bx, by = px(b[5][0]), py(b[5][1])
             taken.append((bx - 16, by - 16, 32, 32))
-            ax, ay = px(b[2]), py(b[3])  # the dashed path there: names keep off it too
+            ax, ay = px(b[2]), py(b[3])
             taken += [(ax + (bx - ax) * t / 8 - 3, ay + (by - ay) * t / 8 - 3, 6, 6) for t in range(1, 8)]
-            spots_ = [(bx - 32, by + 18), (bx - 32, by - 40), (bx + 20, by - 10), (bx - 84, by - 10)]
-            goal[k] = next((o for o in spots_ if not any(hit((*o, 64, 20), t) for t in taken)), spots_[0])
-            taken.append((*goal[k], 64, 20))
-    spots = {}
+            labels.append((('goal', k), 64, 20, [(bx - 32, by + 18), (bx - 32, by - 40), (bx + 20, by - 10), (bx - 84, by - 10)]))
     for k, b in sorted(enumerate(brands), key=lambda kb: -kb[1][1]):  # our name first, then the rest by input order
         name, us, x, y = b[:4]
         r, size = radius(b), 15 if us else 13
         w, h = sum(size * (0.6 if ord(ch) < 128 else 1.0) for ch in name) + 6, size + 9
         X, Y = px(x), py(y)
-        options = [(X - w / 2, Y - r - h - 2), (X - w / 2, Y + r + 2), (X + r + 4, Y - h / 2), (X - r - 4 - w, Y - h / 2)] if us else \
-                  [(X + r + 4, Y - h / 2), (X - r - 4 - w, Y - h / 2), (X - w / 2, Y - r - h - 2), (X - w / 2, Y + r + 2)]
-        own = taken[k]
-        pick = next((o for o in options if not any(hit((*o, w, h), t) for t in taken if t is not own)), options[0])
-        spots[k] = (*pick, w, h)
-        taken.append(spots[k])
+        labels.append((('name', k), w, h,
+                       [(X - w / 2, Y - r - h - 2), (X - w / 2, Y + r + 2), (X + r + 4, Y - h / 2), (X - r - 4 - w, Y - h / 2)] if us else
+                       [(X + r + 4, Y - h / 2), (X - r - 4 - w, Y - h / 2), (X - w / 2, Y - r - h - 2), (X - w / 2, Y + r + 2)]))
+    dots = {k: taken[k] for k in range(len(brands))}
+    placed = {}
+    def good(key, o, w, h, skip=None):  # inside the plot and clear of every dot, line and other name
+        own = dots.get(key[1]) if key[0] == 'name' else None
+        rect = (*o, w, h)
+        return (gx + 4 <= o[0] and o[0] + w <= gx + side - 4 and gy + 4 <= o[1] and o[1] + h <= gy + side - 4
+                and not any(hit(rect, t) for t in taken if t is not own)
+                and not any(hit(rect, v) for kk, v in placed.items() if kk not in (key, skip)))
+    for key, w, h, options in labels:
+        pick = next((o for o in options if good(key, o, w, h)), None)
+        if pick is None:  # move one name placed earlier to another good spot if that frees one here
+            for other, ow, oh, oopts in labels:
+                if other not in placed or pick:
+                    continue
+                for alt in oopts:
+                    if alt == placed[other][:2] or not good(other, alt, ow, oh, skip=other):
+                        continue
+                    keep = placed[other]
+                    placed[other] = (*alt, ow, oh)
+                    pick = next((o for o in options if good(key, o, w, h)), None)
+                    if pick:
+                        break
+                    placed[other] = keep
+        placed[key] = (*(pick or options[0]), w, h)
+    goal = {k: v[:2] for (kind, k), v in placed.items() if kind == 'goal'}
+    spots = {k: v for (kind, k), v in placed.items() if kind == 'name'}
     for n, (k, b) in enumerate(sorted(enumerate(brands), key=lambda kb: -(kb[1][4] or 0)), 1):  # big bubbles first
         name, us, x, y, size, target = b
         out.append(_step(n))
@@ -2894,13 +2919,14 @@ def _breakeven(items, left, top, width, height, accent):
         out.append(_text(px(xmax * f) - 50, gy + gh + 6, 100, 18, vol(xmax * f), 12, MUTED, False, 'center'))
     out.append(_text(gx, gy + gh + 28, gw, 20, f'판매량({unit}) →', 13, INK, True, 'center'))
     out.append(_step(1))
+    for k, (label, color, h) in enumerate((('매출', accent, 4), ('총비용', INK, 3), (f'고정비 {_won(fixed)}', '#9AA3AD', 2))):
+        lx = gx + 14 + k * 92  # a legend in the empty top-left corner: labels at the line ends would sit on the lines
+        out.append(_box(lx, gy + 15 - h / 2, 18, h, color, 1))
+        out.append(_text(lx + 24, gy + 6, 130 if k == 2 else 60, 18, label, 12, INK, k < 2))
     out.append(_segment(px(0), py(fixed), px(xmax), py(fixed), '#9AA3AD', '고정비', True, 2))
-    out.append(_text(px(xmax) - 160, py(fixed) + 4, 156, 18, f'고정비 {_won(fixed)}', 12, MUTED, False, 'right'))
     out.append(_segment(px(0), py(fixed), px(xmax), py(fixed + var * xmax), INK, '총비용', False, 3))
-    out.append(_text(px(xmax) - 160, py(fixed + var * xmax) + 6, 156, 18, '총비용', 13, INK, True, 'right'))
     out.append(_step(2))
     out.append(_segment(px(0), py(0), px(xmax), py(ymax), accent, '매출', False, 3.5))
-    out.append(_text(px(xmax) - 160, py(ymax) - 4, 156, 18, '매출', 13, accent, True, 'right'))
     out.append(_step(3))
     bx, by = px(bep), py(bep * price)
     out.append(_segment(bx, by, bx, gy + gh, '#B3261E', '손익분기 판매량', True, 1.5))
@@ -2911,7 +2937,7 @@ def _breakeven(items, left, top, width, height, accent):
                      _mix(accent, INK, 0.2), True, 'center'))
     if volume:
         vx = px(volume)
-        out.append(_segment(vx, gy + 4, vx, gy + gh, _mix(accent, '#FFFFFF', 0.2), '예상 판매량', True, 1.5))
+        out.append(_segment(vx, gy + 26, vx, gy + gh, _mix(accent, '#FFFFFF', 0.2), '예상 판매량', True, 1.5))  # starts under its label
         out.append(_text(vx - 70, gy + 4, 140, 18, f'예상 {vol(volume)}', 12, _mix(accent, INK, 0.2), True, 'center'))
     out.append(_step(4))
     cards = [('손익분기 판매량', vol(bep)), ('손익분기 매출', _won(bep * price)),

@@ -297,7 +297,7 @@ def devices():
     c+=t('웹 대시보드에서 전체 현황을 보고,<br>모바일에서 바로 처리합니다.',64,300,400,'body muted')
     c+=r(64,430,56,4,'var(--accent)')+t('pptkit html device laptop · phone',64,456,400,'label muted')
     c+=laptop(520,126,560,'../assets/ui-dashboard.png','3분기 운영 현황 대시보드(가상 서비스)')
-    c+=phone(1012,236,392,'../assets/ui-mobile.png','모바일 오늘의 현황 화면(가상 서비스)')
+    c+=phone(1012,236,392,'../assets/ui-mobile.png','모바일 오늘의 현황 화면(가상 서비스)').replace('<img ','<img data-overlap ')  # laid over the laptop on purpose
     slides.append(slide('strategy',c,'기기 틀은 도형, 화면은 그림이다. 스크린숏만 바꾸면 그대로 재사용한다.'))
     c=folio('PRODUCT / ONE SCREEN, THREE JOBS',2,'화면: assets/ui-dashboard.png (견본용 가상 서비스) · 아이콘: Lucide')
     c+=t('한 화면에서 세 가지를 끝냅니다',64,104,1100,'title',tag='h2')

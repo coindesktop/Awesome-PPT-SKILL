@@ -1477,3 +1477,41 @@ def test_framework_depth_baseline_portfolio_allocation_cost_traits_weights_rice_
                              ('persona', ['a|b|c'], '하나 이상')):
         with pytest.raises(ValueError, match=msg):
             framework(kind, items)
+
+
+def test_detail_notes_catch_overlaps_hidden_text_spills_edges_and_bad_pictures(tmp_path):
+    Image.new('RGB', (100, 60), '#336699').save(tmp_path / 'small.png')
+    Image.new('RGB', (1000, 200), '#996633').save(tmp_path / 'wide.png')
+    Image.new('RGB', (800, 600), '#669933').save(tmp_path / 'photo.png')
+    body = '''
+    <img data-pptx="image" src="photo.png" alt="a" style="position:absolute;left:64px;top:60px;width:400px;height:300px;object-fit:cover">
+    <img data-pptx="image" src="photo.png" alt="b" style="position:absolute;left:400px;top:100px;width:300px;height:225px;object-fit:cover">
+    <p data-pptx="text" style="position:absolute;left:760px;top:80px;width:300px;font-size:24px">가려지는 글</p>
+    <div data-pptx="shape" style="position:absolute;left:740px;top:70px;width:360px;height:60px;background:#164F46"></div>
+    <div data-pptx="shape" style="position:absolute;left:740px;top:200px;width:160px;height:50px;background:#EEF1F4"></div>
+    <p data-pptx="text" style="position:absolute;left:750px;top:210px;width:400px;font-size:24px">상자보다 훨씬 긴 문장입니다</p>
+    <p data-pptx="text" style="position:absolute;left:6px;top:660px;width:300px;font-size:18px">가장자리 글</p>
+    <img data-pptx="image" src="small.png" alt="c" style="position:absolute;left:64px;top:400px;width:400px;height:240px;object-fit:cover">
+    <img data-pptx="image" src="wide.png" alt="d" style="position:absolute;left:520px;top:400px;width:200px;height:200px;object-fit:cover">
+    <img data-pptx="image" src="photo.png" alt="e" style="position:absolute;left:760px;top:400px;width:400px;height:150px;object-fit:fill">
+    <img data-pptx="image" data-overlap src="photo.png" alt="f" style="position:absolute;left:1000px;top:380px;width:120px;height:90px;object-fit:cover">
+    '''
+    data = html_deck._measure(html(tmp_path, body))
+    notes = '\n'.join(html_deck.detail_notes(data))
+    assert '이미지(photo.png)와 이미지(photo.png)가 가로 64px·세로 225px 겹칩니다' in notes
+    assert "글 '가려지는 글'가 뒤에 오는 색 상자에 가려집니다" in notes
+    assert "글 '상자보다 훨씬 긴 문장입니'가 놓인 상자 밖으로" in notes
+    assert "'가장자리 글'가 슬라이드 왼쪽 끝에서" in notes
+    assert '이미지(small.png)가 원본(100×60px)의 4.0배로 늘어나 흐리게 보입니다' in notes
+    assert '이미지(wide.png)의 80%가 잘려 보이지 않습니다' in notes
+    assert '이미지(photo.png)의 가로세로 비율이 원본과 100% 달라 찌그러집니다' in notes
+    assert notes.count('겹칩니다') == 1  # the data-overlap picture on top of the squashed one is meant
+    for name in ('frameworks', 'diagrams', 'devices'):  # the specimens stay clean
+        assert not html_deck.detail_notes(html_deck._measure(html_deck.HERE / 'system' / 'components' / f'{name}.html')), name
+    line = '''<p data-pptx="text" style="position:absolute;left:200px;top:300px;width:300px;font-size:24px">선이 지나가는 이름</p>
+    <div data-pptx="shape" style="position:absolute;left:300px;top:250px;width:2px;height:150px;background:#9AA3AD"></div>
+    <div data-pptx="shape" style="position:absolute;left:700px;top:250px;width:2px;height:150px;background:#9AA3AD"></div>
+    <div data-pptx="shape" style="position:absolute;left:640px;top:300px;width:140px;height:34px;background:#FFFFFF"></div>
+    <p data-pptx="text" style="position:absolute;left:650px;top:302px;width:120px;font-size:20px">칩 위 이름</p>'''
+    notes = html_deck.detail_notes(html_deck._measure(html(tmp_path, line)))
+    assert notes == ["S1: 글 '선이 지나가는 이름' 위로 선이 지나갑니다. 글이나 선을 옮기세요."]  # the chipped name is fine

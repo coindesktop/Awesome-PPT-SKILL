@@ -258,6 +258,8 @@
           entries.push({kind,name,box,data});
         } catch { errors.push(`${label}: data-source가 올바른 JSON script를 가리켜야 합니다.`); }
       } else errors.push(`${label}: 알 수 없는 data-pptx 종류입니다.`);
+      // data-overlap: this element is meant to sit over or under its neighbours (a badge on a photo, a collage)
+      if (el.hasAttribute('data-overlap') && entries.length > before) entries[entries.length - 1].overlapOk = true;
       if (el.dataset.anim !== undefined && entries.length > before) {
         if (!ANIMS.includes(el.dataset.anim)) errors.push(`${label}: data-anim은 ${ANIMS.join(', ')} 중 하나입니다.`);
         if (el.dataset.step !== undefined && !/^\d+$/.test(el.dataset.step)) errors.push(`${label}: data-step은 1, 2처럼 숫자입니다.`);

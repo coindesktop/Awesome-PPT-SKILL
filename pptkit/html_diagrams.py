@@ -172,9 +172,12 @@ def gantt(df, left=64, top=150, width=1152, height=None, unit=None, start=None, 
             cx = x_of(r['a']) + tw / days / 2
             out.append(_shape(cx - d / 2 - 1, y + (row_h - d) / 2 - 1, d + 2, d + 2, c, 'diamond'))  # milestone
             label = f'{r["a"].month}.{r["a"].day}'
+            lw = len(label) * (size - 3) * 0.62 + 8  # a white chip under the date: grid lines do not run through it
             if cx + d / 2 + 4 + 48 <= left + width:
+                out.append(_box(cx + d / 2 + 2, y + row_h / 2 - size / 2 - 1, lw, size + 2, '#FFFFFF', 3))
                 out.append(_text(cx + d / 2 + 4, y, 48, row_h, label, size - 3, '#5B6570'))
             else:  # no room at the right edge: the date goes left of the dot
+                out.append(_box(cx - d / 2 - 4 - lw, y + row_h / 2 - size / 2 - 1, lw + 2, size + 2, '#FFFFFF', 3))
                 out.append(_text(cx - d / 2 - 52, y, 48, row_h, label, size - 3, '#5B6570', False, 'right'))
         elif r['b'] >= t0 and r['a'] <= t1:  # bars are clipped to the shown period (--start/--end)
             x0, x1 = x_of(max(r['a'], t0)), x_of(min(r['b'], t1) + timedelta(days=1))
@@ -425,7 +428,12 @@ def matrix(items, left, top, width, height, accent, x_label='', y_label='', quad
         cx, cy = ax + px * side, ay + (1 - py) * side
         hot = px >= 0.5 and py >= 0.5
         out.append(_box(cx - 8, cy - 8, 16, 16, accent if hot else '#7A848E', 8))
-        out.append(_text(cx + 12, cy - 13, 180, 26, label, 15, '#1B2430', hot))
+        w = sum(15 if ord(c) > 127 else 8.5 for c in label) + 6  # the name's width, roughly as Pretendard sets it
+        edge = ax + (half + 2 if px >= 0.5 else 0) + half - 8  # right edge of the dot's own quadrant
+        if cx + 12 + w > edge:  # would run into the next quadrant: the name goes left of the dot
+            out.append(_text(cx - 12 - w, cy - 13, w, 26, label, 15, '#1B2430', hot, 'right'))
+        else:
+            out.append(_text(cx + 12, cy - 13, w, 26, label, 15, '#1B2430', hot))
     if len(rows):
         out.append('<!-- 항목은 "이름|가로 0-100|세로 0-100", 오른쪽 위 칸이 강조된다 -->')
     return '\n'.join(out)
