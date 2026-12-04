@@ -1557,3 +1557,37 @@ def test_panels_facts_and_intent_notes(tmp_path, capsys):
     data = html_deck._measure(page)
     assert len(data['slides']) == 6 and not html_deck.intent_notes(data, page) and not html_deck.detail_notes(data)
     assert not html_deck.contrast_notes(data) and not html_deck.overlap_notes(data)
+
+
+def test_no_errors_auto_fit_and_whole_frame_scaling(tmp_path):
+    from pptkit.html_frameworks import framework, GUIDE, _shrink
+    from pptkit import html_diagrams as hd
+    # overflowing text: smaller type instead of a stop, reported; a little more: the box grows; far too much: still an error
+    slight = '<p data-pptx="text" style="position:absolute;left:64px;top:100px;width:220px;height:30px;font-size:24px;line-height:30px">조금 긴 제목 문장입니다</p>'
+    data = html_deck._measure(html(tmp_path, slight))
+    assert data['fitted'] and data['fitted'][0]['to'] < 24 and '글자를 24→' in html_deck.fit_notes(data)[0]
+    grow = '<p data-pptx="text" style="position:absolute;left:64px;top:100px;width:200px;height:24px;font-size:20px;line-height:24px">한 줄에 다 들어가지 않는 긴 설명 문장입니다</p>'
+    data = html_deck._measure(html(tmp_path, grow))
+    assert data['fitted'][0].get('grow') and '상자를' in html_deck.fit_notes(data)[0]
+    with pytest.raises(ValueError, match='내용이 요소 크기'):
+        html_deck._measure(html(tmp_path, '<p data-pptx="text" style="position:absolute;left:64px;top:100px;width:20px;height:20px">긴 한국어 텍스트 넘침</p>'))
+    nofit = slight.replace('<p data-pptx="text"', '<p data-pptx="text" data-nofit')
+    with pytest.raises(ValueError, match='내용이 요소 크기'):
+        html_deck._measure(html(tmp_path, nofit))
+    # frames in areas too small for them: drawn where they fit, shrunk whole, never refused or overflowing
+    assert _shrink('swot', 752, 436)[2] == 1.0 and _shrink('vpc', 376, 436)[2] < 1
+    for kind in ('bmc', 'vpc', '5forces', 'roadmap', 'moscow', 'breakeven'):
+        frag = framework(kind, GUIDE[kind][2], 64, 170, 376, 436, '#164F46')
+        data = html_deck._measure(html(tmp_path, frag))
+        assert not html_deck.detail_notes(data) and not html_deck.overlap_notes(data), kind
+    small = framework('vpc', GUIDE['vpc'][2], 64, 170, 376, 436, '#164F46')
+    assert 'scaled' in small.splitlines()[0]
+    src = html(tmp_path, small)
+    assert '줄였습니다' in ''.join(html_deck.intent_notes(html_deck._measure(src), src))
+    rows = [dict(zip(('label', 'lane', 'next', 'kind'), r)) for r in
+            [('시작', 'A', '', '시작'), ('검토', 'A', '', ''), ('판단?', 'B', '예:승인, 아니오:반려', '판단'), ('승인', 'B', '', ''),
+             ('반려', 'C', '', ''), ('보완', 'C', '', ''), ('끝', 'C', '', '끝')]]
+    for frag in (hd.flow(rows, 64, 170, 376, 436, '#164F46'), hd.diagram('cycle', ['계획|목표', '실행|시범', '점검|지표', '개선|기준'], 64, 170, 376, 436),
+                 hd.diagram('matrix', ['결제 흐름 개선|80|70', '온보딩 개편|65|55', '알림 문구 수정|20|30'], 64, 170, 376, 436)):
+        data = html_deck._measure(html(tmp_path, frag))
+        assert 'scaled' in frag.splitlines()[0] and not html_deck.detail_notes(data) and not html_deck.overlap_notes(data)

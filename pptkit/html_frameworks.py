@@ -9,7 +9,19 @@ import math
 import re
 from html import escape
 
-from .html_diagrams import _box, _icon, _ink, _mix, _text, progress
+from .html_diagrams import _box, _icon, _ink, _mix, _scale, progress
+from .html_diagrams import _text as _plain_text
+
+
+def _text(x, y, w, h, text, size, color='#1B2430', bold=False, align='left', extra=''):
+    """A one-line label; in a slot too narrow for "한글 · English" (or "한글 English") the English half goes, so
+    a framework drawn in a small panel keeps its Korean names whole instead of overflowing."""
+    text = str(text)
+    est = lambda t: sum(size * (0.58 if ord(c) < 128 else 0.98) for c in t)
+    m = re.match(r'^(.*[가-힣)].*?)\s*(?:·|\s)\s*([A-Za-z][A-Za-z .&/\-]*)$', text)
+    if m and est(text) > w - 4:
+        text = m.group(1).rstrip(' ·')
+    return _plain_text(x, y, w, h, text, size, color, bold, align, extra)
 
 INK, MUTED = '#1B2430', '#4E5968'
 BLOCKS = {
@@ -500,13 +512,24 @@ KINDS = ('swot', 'tows', '3c', '4p', 'pest', '5forces', 'bmc', 'lean', 'journey'
 
 
 def framework(kind, items, left=64, top=170, width=1152, height=480, accent='#1F3A68', notes=False, plain=False,
-              fourc=False, takeaway=None, source=None, reveal=False):
+              fourc=False, takeaway=None, source=None, reveal=False, fit=True):
     """notes: canvases as sticky notes; plain: SWOT without the axes; fourc: 4P with the customer's 4C;
-    takeaway: the one-line conclusion under the frame; source: where the facts come from."""
+    takeaway: the one-line conclusion under the frame; source: where the facts come from. fit: in an area smaller
+    than the frame is measured to need (pptkit/panel_fit.json), draw it at that size and scale it down whole."""
     if kind not in KINDS:
         raise ValueError(f'프레임워크는 {", ".join(KINDS)} 중 하나입니다.')
     reserve = (64 if takeaway else 0) + (24 if source else 0)
-    frag = _draw(kind, items, left, top, width, height - reserve, accent, notes, plain, fourc)
+    box_h = height - reserve
+    mode = 'priority-rice' if kind == 'priority' and items and all(len(str(i).split('|')) >= 5 for i in items) else kind
+    dw, dh, scale = _shrink(mode, width, box_h) if fit else (width, box_h, 1.0)  # RICE is a ranked list, measured on its own
+    if scale < 1:  # a panel smaller than this frame is known to fit: draw it where it fits, then shrink it whole
+        x0 = left + (width - dw * scale) / 2  # centred across the area
+        frag = _scale(_draw(kind, items, x0, top, dw, dh, accent, notes, plain, fourc), x0, top, scale)
+        frag = re.sub(r' -->', f'; scaled {scale:.0%} to fit {width:.0f}x{box_h:.0f} -->', frag, count=1)
+    elif (dw, dh) != (width, box_h):  # known to fit a slightly smaller footprint: drawn there, centred across
+        frag = _draw(kind, items, left + (width - dw) / 2, top, dw, dh, accent, notes, plain, fourc)
+    else:
+        frag = _draw(kind, items, left, top, width, box_h, accent, notes, plain, fourc)
     last = max([int(n) for n in re.findall(r'<!--step:(\d+)-->', frag)] or [0])
     out = [_reveal(frag, reveal)]  # --reveal: blocks, levels or ranks appear click by click in the slide show
     if takeaway:  # in the room short cards leave, else at the bottom of the area
@@ -518,6 +541,50 @@ def framework(kind, items, left=64, top=170, width=1152, height=480, accent='#1F
     if source:
         out.append(_text(left, top + height - 20, width, 20, f'자료: {source}', 12, MUTED))
     return '\n'.join(out)
+
+
+_FITS = {}
+
+
+def _contrast(a, b):
+    """WCAG contrast ratio of two hex colours."""
+    def lum(c):
+        c = c.lstrip('#')
+        ch = [int(c[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+        ch = [v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in ch]
+        return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2]
+    hi, lo = sorted((lum(a), lum(b)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def _shrink(kind, width, height):
+    """How to draw a frame in (width, height), from the sizes it was measured to fit (pptkit/panel_fit.json):
+    (width, height, 1.0) when it fits this area; else the biggest measured fit inside the area, drawn as is;
+    else (w, h, s): drawn at the closest measured fit and shrunk by s. Frames are not always better off bigger
+    (a taller plot squeezes the list beside it), so the area is judged at the measured cell just inside it."""
+    if not _FITS:
+        import json
+        from pathlib import Path
+        try:
+            table = json.loads((Path(__file__).parent / 'panel_fit.json').read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            table = {}
+        _FITS['_sizes'] = [tuple(int(v) for v in size.split('x')) for size in table]
+        for size, kinds in table.items():
+            w, h = (int(v) for v in size.split('x'))
+            for k in kinds:
+                _FITS.setdefault(k, []).append((w, h))
+    fits = _FITS.get(kind, []) + [(1152, 480)]  # every frame is drawn for the full content area
+    sizes = _FITS.get('_sizes', []) + [(1152, 480)]
+    below = [sz for sz in sizes if sz[0] <= width + 4 and sz[1] <= height + 4]
+    if below and max(below, key=lambda sz: (min(sz[0] / width, sz[1] / height), sz[0] * sz[1])) in fits:
+        return width, height, 1.0
+    inside = [sz for sz in fits if sz[0] <= width + 4 and sz[1] <= height + 4]
+    if inside:  # a smaller footprint it is known to fit, at full size
+        w, h = max(inside, key=lambda sz: sz[0] * sz[1])
+        return min(w, width), min(h, height), 1.0
+    w, h = max(fits, key=lambda sz: min(1.0, width / sz[0], height / sz[1]))
+    return w, h, min(1.0, width / w, height / h)  # drawn exactly at a measured fit, then shrunk
 
 
 def _draw(kind, items, left, top, width, height, accent, notes, plain, fourc):
@@ -886,7 +953,11 @@ def _bcg(items, left, top, width, height, accent):
         out.append(_box(x0 + 2, y0 + 2, x1 - x0 - 4, y1 - y0 - 4, _mix('#FFFFFF', accent, tint), 6))
         lx = x0 + 12 if corner[1] == 'l' else x1 - 212  # the outer corner: bubbles crowd the middle lines
         ly = y0 + 8 if corner[0] == 't' else y1 - 32
-        out.append(_text(lx, ly, 200, 24, f'{name} {en}', 13, _mix(accent, INK, 0.3), True, 'left' if corner[1] == 'l' else 'right'))
+        label = name if gh < 320 or gw < 600 else f'{name} {en}'  # a small plot keeps the corners short
+        out.append(_text(lx, ly, 200, 24, label, 13, _mix(accent, INK, 0.3), True, 'left' if corner[1] == 'l' else 'right'))
+    cw_ = 80 if gh < 320 or gw < 600 else 210
+    corners = [(gx + 10, gy + 6, cw_, 28), (gx + gw - cw_ - 4, gy + 6, cw_, 28), (gx + 10, gy + gh - 34, cw_, 28),
+               (gx + gw - cw_ - 4, gy + gh - 34, cw_, 28), (mx - 40, gy + gh, 80, 20)]  # quadrant names and the 1.0x tick
     out.append(_text(gx, gy + gh + 18, gw, 22, '← 상대 시장 점유율(높음 · 로그 축 · 낮음) →', 13, INK, True, 'center'))
     out.append(_vertical(left, gy, axis, gh, '시장성장률↑'))
     out.append(_text(mx - 40, gy + gh + 2, 80, 18, '1.0배', 11, MUTED, False, 'center'))
@@ -906,9 +977,15 @@ def _bcg(items, left, top, width, height, accent):
         x, y = sx(sh), sy(g)
         rgb = tuple(int(accent.lstrip('#')[k:k + 2], 16) for k in (0, 2, 4))
         out.append(_box(x - r, y - r, 2 * r, 2 * r, f'rgba({rgb[0]},{rgb[1]},{rgb[2]},0.55)', r, ';border:2px solid #FFFFFF'))
-        floor = my if y < my else gy + gh  # the name stays inside the bubble's own quadrant: above when below won't fit
-        ny = y + r + 2 if y + r + 24 <= floor else y - r - 22
-        out.append(_text(x - 80, ny, 160, 20, f'{name}', 13, INK, True, 'center'))
+        floor = my if y < my else gy + gh  # the name stays inside the bubble's own quadrant: below, above, then beside
+        roof = gy if y < my else my
+        nw = sum(13 if ord(c) > 127 else 7.5 for c in name) + 8
+        clear = lambda lx, ty: not any(lx < cx + cw and cx < lx + nw and ty < cy + ch and cy < ty + 20 for cx, cy, cw, ch in corners)
+        spots = [(x - nw / 2, y + r + 2), (x - nw / 2, y - r - 22), (x + r + 4, y - 10), (x - r - 4 - nw, y - 10)]
+        spots = [(lx, ty) for lx, ty in spots if roof <= ty and ty + 22 <= floor and gx <= lx and lx + nw <= gx + gw]
+        lx, ny = next((sp for sp in spots if clear(*sp)), spots[0] if spots else (x - nw / 2, y + r + 2))
+        corners.append((lx, ny, nw, 20))  # later names keep off this one too
+        out.append(_text(lx, ny, nw, 20, f'{name}', 13, INK, True, 'center'))
     out.append(_step(len(units) + 1))
     mix = '매출 비중: ' + ' · '.join(f'{q} {share[q]:.0%}' for q in ('스타', '캐시카우', '물음표', '개') if count[q])
     warn = ('⚠ ' + ' · '.join(checks)) if checks else ''
@@ -1122,18 +1199,19 @@ def _positioning(items, left, top, width, height, accent):
             b[5] = (b[5][0] - 5, b[5][1] - 5) if b[5] else None
     biggest = max((b[4] for b in brands if b[4]), default=None)
     radius = lambda b: (8 + 30 * math.sqrt(max(b[4], 0) / biggest)) if biggest and b[4] else (13 if b[1] else 9)
-    side = min(height - 40, width * 0.62)
+    side = min(height - 40, width * 0.62, width - 240)  # room for the axis names either side, whatever the height
     gx, gy = left + (width - side) / 2, top + 10
     cx, cy = gx + side / 2, gy + side / 2
+    aw = min(160, (width - side) / 2 - 12)  # axis names stay inside the area
     px = lambda v: cx + max(-5.0, min(5.0, v)) / 5 * (side / 2 - 30)
     py = lambda v: cy - max(-5.0, min(5.0, v)) / 5 * (side / 2 - 30)
     meaning = axes[4].split('=')[-1].strip() if len(axes) == 5 else '크기'
     out = [f'<!-- framework positioning{": scale 0-10" if tens else ""} -->', _box(gx, gy, side, side, '#F7F8FA', 8),
            _box(gx + 10, cy, side - 20, 1.5, '#9AA3AD'), _box(cx, gy + 10, 1.5, side - 20, '#9AA3AD'),
-           _text(gx - 170, cy - 12, 160, 24, axes[0], 14, INK, True, 'right'), _text(gx + side + 10, cy - 12, 160, 24, axes[1], 14, INK, True),
+           _text(gx - 10 - aw, cy - 12, aw, 24, axes[0], 14, INK, True, 'right'), _text(gx + side + 10, cy - 12, aw, 24, axes[1], 14, INK, True),
            _text(cx - 150, gy + side + 6, 300, 24, axes[2], 14, INK, True, 'center'), _text(cx - 150, gy - 26, 300, 22, axes[3], 14, INK, True, 'center')]
     if biggest:
-        out.append(_text(gx + side + 10, gy + side - 22, 170, 20, f'원 넓이 = {meaning}', 12, MUTED))
+        out.append(_wrap(gx + side + 10, gy + side - 40, aw, 40, f'원 넓이 = {meaning}', (12, 11), MUTED))
     hit = lambda a, b: a[0] < b[0] + b[2] and b[0] < a[0] + a[2] and a[1] < b[1] + b[3] and b[1] < a[1] + a[3]
     taken = [(px(b[2]) - radius(b), py(b[3]) - radius(b), 2 * radius(b), 2 * radius(b)) for b in brands]
     taken += [(gx + 10, cy - 2, side - 20, 5), (cx - 2, gy + 10, 5, side - 20)]  # names keep off the two axes
@@ -1434,7 +1512,7 @@ def _gap(items, left, top, width, height, accent):
            _text(left + lab, top, tw / 2, 22, '■ 현재', 12, MUTED, True),
            _text(left + lab + 80, top, 200, 22, '| 목표', 12, accent, True)]
     if weighted:
-        out.append(_text(left + lab + tw - 300, top, 300, 22, '순서: 차이 × 중요도', 12, MUTED, False, 'right'))
+        out.append(_text(left + lab + 200, top, max(tw - 200, 120), 22, '순서: 차이 × 중요도', 12, MUTED, False, 'right'))
     for n, (name, now, goal, unit, weight, lower) in enumerate(rows):
         out.append(_step(n + 1))
         y = top + 30 + n * (rh + gap)
@@ -2140,7 +2218,7 @@ def _aarrr(items, left, top, width, height, accent):
         if what:
             out.append(_text(left, by + 18, lab - 16, 20, what, 12, MUTED))
         out.append(_box(bx + (bw - w) / 2, by, w, bar, fill, 8))
-        inside = w > 110
+        inside = w > 110 and _contrast(_ink(fill), fill) >= 4.5  # a mid-tone bar: the number goes beside it
         out.append(_text(bx + (bw - w) / 2 if inside else bx + (bw + w) / 2 + 8, by, w if inside else 140, bar, count, 17,
                          _ink(fill) if inside else INK, True, 'center' if inside else 'left'))
         if not k:
@@ -2157,7 +2235,7 @@ def _aarrr(items, left, top, width, height, accent):
             out.append(_text(rx, y + 9, tail - 16, 18, ' · '.join(notes), 12, '#B3261E' if bad else MUTED, bad))
     last = stages[-1][3] / stages[0][3] if stages[0][3] else 0
     out.append(_step(len(stages) + 1))
-    out.append(_text(bx, top + height - 24, bw, 24, f'전체 전환 {last * 100:.1f}% ({stages[0][0]} → {stages[-1][0]})', 15,
+    out.append(_text(left, top + height - 24, width, 24, f'전체 전환 {last * 100:.1f}% ({stages[0][0]} → {stages[-1][0]})', 15,
                      _mix(accent, INK, 0.2), True, 'center'))
     return '\n'.join(out)
 
@@ -2195,7 +2273,7 @@ def _priority(items, left, top, width, height, accent):
     mid = (lo + hi) / 2
     quad = lambda t: (0 if t[2] < mid else 1) if t[1] >= mid else (2 if t[2] < mid else 3)
     tasks.sort(key=lambda t: (quad(t), -t[1], t[2]))
-    side, axis = min(height - 30, width * 0.52), 36
+    side, axis = min(height - 30, width * 0.52, width - 330), 36  # the ranked list keeps ~280px beside the matrix
     gx, gy, gs = left + axis + 8, top, side - 30
     out = [f'<!-- framework priority: quick wins {sum(quad(t) == 0 for t in tasks)} -->']
     for q, (ko, en, tint) in enumerate(QUADS):
@@ -2445,18 +2523,30 @@ def _ipa(items, left, top, width, height, accent):
     pad = lambda lo, hi: (lo - (hi - lo) * 0.12, hi + (hi - lo) * 0.12)
     (plo, phi), (ilo, ihi) = pad(plo, phi), pad(ilo, ihi)
     axis = 36
-    side = min(height - 30, width * 0.52)
+    side = min(height - 30, width * 0.52, width - 330)  # the list keeps ~280px beside the plot
     gx, gy, gs = left + axis + 8, top, side - 30
     px = lambda v: gx + (v - plo) / (phi - plo) * gs
     py = lambda v: gy + gs - (v - ilo) / (ihi - ilo) * gs
     cx, cy = px(mp), py(mi)
     out = [f'<!-- framework ipa: focus {", ".join(focus) if focus else "none"}; mean importance {mi:.2f}, performance {mp:.2f} -->']
     cells = [(gx, gy, cx - gx, cy - gy), (cx, gy, gx + gs - cx, cy - gy), (gx, cy, cx - gx, gy + gs - cy), (cx, cy, gx + gs - cx, gy + gs - cy)]
+    marks, seen_ = [], {}  # where the dots will be, so the quadrant names keep off them
+    for r in rows:
+        x, y = px(r[2]), py(r[1])
+        dup = seen_.get((round(x / 12), round(y / 12)), 0)
+        seen_[(round(x / 12), round(y / 12))] = dup + 1
+        marks.append((x + dup * 24 - 13, y - 13, 26, 26))
+    hit = lambda a, b: a[0] < b[0] + b[2] and b[0] < a[0] + a[2] and a[1] < b[1] + b[3] and b[1] < a[1] + a[3]
     for q, ((x, y, w, h), (ko, en, tint)) in enumerate(zip(cells, IPA)):
         out.append(_box(x + 2, y + 2, max(w - 4, 1), max(h - 4, 1), _mix('#FFFFFF', accent, tint) if tint else '#F1F3F5', 6))
-        if w > 90 and h > 30:  # the name sits in the corner away from the cross
-            ty = y + 8 if q < 2 else y + h - 28
-            out.append(_text(x + 10, ty, w - 20, 20, ko, 13, _mix(accent, INK, 0.35), True, 'left' if q % 2 == 0 else 'right'))
+        if w > 90 and h > 30:  # the name sits in a corner away from the cross, then any corner free of dots
+            nw = len(ko) * 13 + 8
+            outer = ('l' if q % 2 == 0 else 'r', 't' if q < 2 else 'b')
+            corners = [outer] + [c for c in (('l', 't'), ('r', 't'), ('l', 'b'), ('r', 'b')) if c != outer]
+            spot = lambda c: ((x + 10) if c[0] == 'l' else (x + w - 10 - nw), (y + 8) if c[1] == 't' else (y + h - 28))
+            c = next((c for c in corners if not any(hit((*spot(c), nw, 20), m) for m in marks)), outer)
+            tx, ty = spot(c)
+            out.append(_text(tx, ty, nw, 20, ko, 13, _mix(accent, INK, 0.35), True, 'left' if c[0] == 'l' else 'right'))
     out.append(_box(gx, cy - 0.75, gs, 1.5, '#6B7684'))
     out.append(_box(cx - 0.75, gy, 1.5, gs, '#6B7684'))
     out.append(_text(gx, gy + gs + 4, gs, 22, f'만족도 → (평균 {mp:.2f})', 13, INK, True, 'center'))

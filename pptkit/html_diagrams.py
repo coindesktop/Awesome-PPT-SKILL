@@ -405,6 +405,10 @@ def pyramid(items, left, top, width, height, accent):
 def matrix(items, left, top, width, height, accent, x_label='', y_label='', quadrants=''):
     rows = _items(items)
     side = min(height - 40, width * 0.62)
+    if side < 320:  # quadrants too small for their names: draw it at a readable size, then shrink it whole
+        s = min(width / (320 / 0.62), height / 360)
+        frag = _scale(matrix(items, left, top, width / s, height / s, accent, x_label, y_label, quadrants), left, top, s)
+        return re.sub(r' -->', f'; scaled {s:.0%} to fit {width:.0f}x{height:.0f} -->', frag, count=1)
     ax, ay = left + 40, top
     half = side / 2
     quads = [q.strip() for q in quadrants.split(',')] if quadrants else ['', '', '', '']
@@ -417,23 +421,46 @@ def matrix(items, left, top, width, height, accent, x_label='', y_label='', quad
             out.append(_text(ax + qx * half + 14, ay + qy * half + 10, half - 28, 26, quads[k], 15,
                              accent if k == 1 else '#5B6570', True, 'right' if qx else 'left'))
     out.append(_box(ax, ay + side + 6, side, 2, '#9AA3AD'))
-    out.append(_text(ax, ay + side + 12, side, 24, f'{x_label} →' if x_label else '', 14, '#4E5968', True, 'right'))
+    if x_label:
+        out.append(_text(ax, ay + side + 12, side, 24, f'{x_label} →', 14, '#4E5968', True, 'right'))
     out.append(_box(ax - 8, ay, 2, side, '#9AA3AD'))
-    out.append(_para(left - 6, ay - 4, 44, f'↑ {y_label}' if y_label else '', 13, '#4E5968', 3, True, 'center'))
+    if y_label:
+        out.append(_para(left - 6, ay - 4, 44, f'↑ {y_label}', 13, '#4E5968', 3, True, 'center'))
+    dots = []
     for label, xs, ys in rows:
         try:
-            px, py = float(xs) / 100, float(ys) / 100
+            dots.append((label, float(xs) / 100, float(ys) / 100))
         except ValueError:
             continue
+    taken = [(ax + px * side - 9, ay + (1 - py) * side - 9, 18, 18) for _, px, py in dots]
+    hit = lambda a, b: a[0] < b[0] + b[2] and b[0] < a[0] + a[2] and a[1] < b[1] + b[3] and b[1] < a[1] + a[3]
+    for label, px, py in dots:
         cx, cy = ax + px * side, ay + (1 - py) * side
         hot = px >= 0.5 and py >= 0.5
         out.append(_box(cx - 8, cy - 8, 16, 16, accent if hot else '#7A848E', 8))
-        w = sum(15 if ord(c) > 127 else 8.5 for c in label) + 6  # the name's width, roughly as Pretendard sets it
-        edge = ax + (half + 2 if px >= 0.5 else 0) + half - 8  # right edge of the dot's own quadrant
-        if cx + 12 + w > edge:  # would run into the next quadrant: the name goes left of the dot
-            out.append(_text(cx - 12 - w, cy - 13, w, 26, label, 15, '#1B2430', hot, 'right'))
+        q0 = ax + (half + 2 if px >= 0.5 else 0)  # the dot's own quadrant
+        q1, qt = q0 + half - 8, ay + (half + 2 if py < 0.5 else 0)
+        qb = qt + half - 4
+        mine = taken[[d[0] for d in dots].index(label)]
+        free = lambda o: not any(hit(o[2:], t) for t in taken if t is not mine)
+        within = lambda o, a, b, c, d: a <= o[2] and o[2] + o[4] <= b and c <= o[3] and o[3] + o[5] <= d
+        tries = []
+        for fs in (15, 13):  # the full size first, a smaller one before leaving the quadrant
+            w = sum(fs if ord(c) > 127 else fs * 0.57 for c in label) + 6  # the name's width, roughly as Pretendard sets it
+            bw_ = min(w, half - 16)
+            lines_ = 1 if w <= bw_ else 2
+            bx = min(max(cx - bw_ / 2, q0 + 6), q1 - bw_)
+            tries += [('r', fs, cx + 12, cy - 13, w, 26), ('l', fs, cx - 12 - w, cy - 13, w, 26),
+                      ('b', fs, bx, cy + 10, bw_, lines_ * 18), ('t', fs, bx, cy - 10 - lines_ * 18, bw_, lines_ * 18)]
+        pick = (next((o for o in tries if within(o, q0 + 4, q1 + 8, qt + 2, qb) and free(o)), None)
+                or next((o for o in tries if within(o, ax, ax + side, ay, ay + side) and free(o)), None)
+                or next((o for o in tries if within(o, q0 + 4, q1 + 8, qt + 2, qb)), tries[0]))
+        taken.append(pick[2:])  # later names keep off this one
+        kind, fs, x, y, ww, hh = pick
+        if kind in ('r', 'l'):
+            out.append(_text(x, y, ww, hh, label, fs, '#1B2430', hot, 'right' if kind == 'l' else 'left'))
         else:
-            out.append(_text(cx + 12, cy - 13, w, 26, label, 15, '#1B2430', hot))
+            out.append(_para(x, y, ww, label, min(fs, 13), '#1B2430', round(hh / 18), hot, 'center'))
     if len(rows):
         out.append('<!-- 항목은 "이름|가로 0-100|세로 0-100", 오른쪽 위 칸이 강조된다 -->')
     return '\n'.join(out)
@@ -443,6 +470,12 @@ def cycle(items, left, top, width, height, accent):
     rows = _items(items)
     n = len(rows)
     r = min(width * 0.32, height * 0.38)
+    room = width / 2 - r - 29 - 12 - 4  # beside a node at the side of the ring, up to the area's edge
+    if room < 110:  # labels would leave the area: draw the cycle where they fit, then shrink it whole
+        need = 2 * (r + 29 + 12 + 4 + 130)
+        s = width / need
+        frag = _scale(cycle(items, left, top, need, height / s, accent), left, top, s)
+        return re.sub(r' -->', f'; scaled {s:.0%} to fit {width:.0f}x{height:.0f} -->', frag, count=1)
     cx, cy = left + width / 2, top + height / 2
     out = [f'<!-- cycle {n} stages -->',
            f'<div data-pptx="shape" style="position:absolute;left:{cx - r:.0f}px;top:{cy - r:.0f}px;width:{2 * r:.0f}px;'
@@ -453,7 +486,7 @@ def cycle(items, left, top, width, height, accent):
         x, y = cx + r * math.cos(ang), cy + r * math.sin(ang)
         out.append(_box(x - d / 2, y - d / 2, d, d, accent, d / 2))
         out.append(_text(x - d / 2, y - d / 2, d, d, str(i + 1), 22, '#FFFFFF', True, 'center'))
-        lw = 190
+        lw = min(190, room)
         # labels sit beside their node (never above the top one, where the slide title is)
         leftside = math.cos(ang) < -0.25
         lx = x - d / 2 - 12 - lw if leftside else x + d / 2 + 12
@@ -463,6 +496,46 @@ def cycle(items, left, top, width, height, accent):
         if desc:
             out.append(_para(lx, ly + 28, lw, desc, 14, '#5B6570', 2, False, align))
     return '\n'.join(out)
+
+
+def _scale(frag, left, top, s):
+    """The whole fragment shrunk by s about (left, top): positions, sizes, type, padding, borders, shadows and
+    connector legs, so the frame keeps its layout in a smaller area. Type shrinks 4% more than the boxes: small
+    glyphs do not scale exactly, and a little slack keeps every line where it was."""
+    def decl(d):
+        prop, sep, val = d.partition(':')
+        name = prop.strip()
+        if not sep:
+            return d
+        if name in ('left', 'top'):
+            o = left if name == 'left' else top
+            return re.sub(r'(-?[\d.]+)px', lambda k: f'{o + (float(k.group(1)) - o) * s:.1f}px', d, count=1)
+        f = s * 0.96 if name in ('font-size', 'line-height', 'letter-spacing') else s
+        return prop + ':' + re.sub(r'(?<![\w.#])(-?[\d.]+)px', lambda k: f'{float(k.group(1)) * f:.2f}px', val)
+    out = re.sub(r'style="([^"]*)"', lambda m: 'style="' + ';'.join(decl(d) for d in m.group(1).split(';')) + '"', frag)
+
+    def roomier(m):  # a text box 6% (+2px) wider, about its alignment: small type rounds wider than it scales
+        tag = m.group(0)
+        w = re.search(r'(?<![\w-])width:([\d.]+)px', tag)
+        x = re.search(r'(?<![\w-])left:(-?[\d.]+)px', tag)
+        if not w or not x:
+            return tag
+        extra = float(w.group(1)) * 0.06 + 2
+        align = re.search(r'text-align:(\w+)', tag)
+        shift = extra / 2 if align and align.group(1) == 'center' else extra if align and align.group(1) == 'right' else 0
+        tag = tag.replace(w.group(0), f'width:{float(w.group(1)) + extra:.2f}px', 1)
+        return tag.replace(x.group(0), f'left:{float(x.group(1)) - shift:.1f}px', 1)
+    out = re.sub(r'<p data-pptx="text"[^>]*>', roomier, out)
+    out = re.sub(r'<div data-pptx="connector"[^>]*?data-mid="(-?[\d.]+)"[^>]*>', lambda m: _scale_mid(m, left, top, s), out)
+    out = re.sub(r'data-gap="([\d.]+)"', lambda m: f'data-gap="{float(m.group(1)) * s:.1f}"', out)
+    out = re.sub(r'free below from top (\d+)', lambda m: f'free below from top {top + (int(m.group(1)) - top) * s:.0f}', out)
+    return out
+
+
+def _scale_mid(m, left, top, s):
+    tag = m.group(0)
+    origin = left if re.search(r'data-from-side="(left|right)"', tag) else top
+    return re.sub(r'data-mid="(-?[\d.]+)"', lambda k: f'data-mid="{origin + (float(k.group(1)) - origin) * s:.1f}"', tag)
 
 
 KINDS = {'process': process, 'funnel': funnel, 'timeline': timeline, 'pyramid': pyramid, 'matrix': matrix, 'cycle': cycle}
@@ -716,8 +789,11 @@ def flow(rows, left=64, top=170, width=1152, height=470, accent='#1F3A68'):
     ncol, nrow = max(s['col'] for s in steps) + 1, len(lanes)
     head = 104 if any(lanes) else 0
     colw, lh = (width - head) / ncol, height / nrow
-    if colw < 96:
-        raise ValueError(f'단계 열이 {ncol}개라 칸이 좁습니다(폭 {colw:.0f}px). 단계를 묶거나 --width를 키우세요.')
+    if colw < 96:  # too many step columns for this width: draw it as wide as it needs, then shrink it whole
+        need = head + ncol * 96
+        s = width / need
+        frag = _scale(flow(rows, left, top, need, height / s, accent), left, top, s)
+        return re.sub(r' -->', f'; scaled {s:.0%} to fit {width:.0f}x{height:.0f} -->', frag, count=1)
     size = 14 if colw >= 130 else 13
     bw, bh = min(160, colw - 34), min(52, lh - 34)
     dw, dh = min(150, colw - 26), min(84, lh - 22)
@@ -803,5 +879,8 @@ def flow(rows, left=64, top=170, width=1152, height=470, accent='#1F3A68'):
                 ax = {'right': g['x'] + g['w'], 'left': g['x'] - 60, 'top': g['cx'], 'bottom': g['cx']}[sa]
                 ay = {'right': g['cy'] - 22, 'left': g['cy'] - 22, 'top': g['y'] - 22, 'bottom': g['y'] + g['h'] + 2}[sa]
                 dx = 6 if sa in ('right', 'top', 'bottom') else 0
+                for yl in (top + k * lh for k in range(nrow + 1)):  # off the hairlines between lanes
+                    if ay + 2 < yl < ay + 18:
+                        ay = yl + 3 if yl - ay < 10 else yl - 21
                 out.append(_text(ax + dx, ay, 56, 20, cond, 12, '#4E5968', True, 'right' if sa == 'left' else 'left'))
     return '\n'.join(out)

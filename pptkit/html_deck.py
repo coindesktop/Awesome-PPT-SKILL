@@ -38,6 +38,66 @@ def _playwright():
         raise RuntimeError('HTML 의존성이 없습니다. pptkit[html]을 설치하고 pptkit html setup을 실행하세요.') from exc
 
 
+FIT_JS = r"""() => {
+  // A text box whose words do not fit gets smaller type, a step at a time, down to 60% of its size and never
+  // below 10px (type already under 12px may lose 15%): first the glyphs only (a one-line label stays centred in its
+  // line), then the line height too.
+  // Still too long: the box grows downward, up to three times its height (or 60px) and within the slide. Beyond
+  // that it is put back as it was and the overflow is reported as an error. data-nofit opts out.
+  const fitted = [];
+  const slides = [...document.querySelectorAll('section.slide')];
+  slides.forEach((slide, si) => {
+    for (const el of slide.querySelectorAll('[data-pptx="text"]')) {
+      if (el.hasAttribute('data-nofit')) continue;
+      const over = () => el.scrollWidth > el.clientWidth + 2 || el.scrollHeight > el.clientHeight + 4;
+      if (!over()) continue;
+      const s = getComputedStyle(el);
+      const size0 = parseFloat(s.fontSize), lh0 = s.lineHeight === 'normal' ? size0 * 1.2 : parseFloat(s.lineHeight);
+      const keep = {font: el.style.fontSize, lh: el.style.lineHeight};
+      const kids = [...el.querySelectorAll('*')].filter(k => k.style.fontSize).map(k => [k, parseFloat(getComputedStyle(k).fontSize), k.style.fontSize]);
+      const floor = Math.max(Math.min(10, size0 * 0.85), size0 * 0.6);  // never below 10px, unless it was already small
+      const apply = (size, lines) => {
+        const r = size / size0;
+        el.style.fontSize = size + 'px';
+        el.style.lineHeight = (lines ? lh0 * r : lh0) + 'px';
+        kids.forEach(([k, f]) => { k.style.fontSize = (f * r) + 'px'; });
+      };
+      let done = false;
+      for (const lines of [false, true]) {
+        for (let size = size0; size >= floor - 0.01; size -= Math.max(0.5, size0 * 0.04)) {
+          apply(size, lines);
+          if (!over()) { fitted.push({slide: si + 1, text: el.textContent.trim().replace(/\s+/g, ' ').slice(0, 18),
+                                       from: size0, to: Math.round(size * 10) / 10}); done = true; break; }
+        }
+        if (done) break;
+      }
+      if (!done) {  // still too long at the floor: the box grows downward so every word shows, if the slide has room
+        const h0 = el.getBoundingClientRect().height, room = slide.getBoundingClientRect().bottom - el.getBoundingClientRect().top;
+        el.style.height = Math.ceil(el.scrollHeight) + 'px';
+        const grown = el.getBoundingClientRect().height;  // a box many times too small is a mistake to fix, not to hide
+        if (!over() && grown <= room && grown <= Math.max(3 * h0, h0 + 60)) {
+          fitted.push({slide: si + 1, text: el.textContent.trim().replace(/\s+/g, ' ').slice(0, 18), from: size0,
+                       to: Math.round(parseFloat(getComputedStyle(el).fontSize) * 10) / 10,
+                       grow: Math.round(el.getBoundingClientRect().height - h0)});
+        } else {
+          el.style.height = ''; el.style.fontSize = keep.font; el.style.lineHeight = keep.lh;
+          kids.forEach(([k, , orig]) => { k.style.fontSize = orig; });
+        }
+      }
+    }
+  });
+  return fitted;
+}"""
+
+
+def fit_notes(data):
+    """Text the measurement made smaller so it fits its box: worth a look, since smaller type was not the plan."""
+    return [(f"S{f['slide']}: '{f['text']}' 글이 상자에 다 들어가지 않아 글자를 {f['from']:g}→{f['to']:g}px로 줄이고 상자를 "
+             f"{f['grow']}px 늘렸습니다. 다른 요소와 겹치는지 보고 글을 줄이세요." if f.get('grow') else
+             f"S{f['slide']}: '{f['text']}' 글자를 {f['from']:g}→{f['to']:g}px로 줄여 상자에 맞췄습니다. 글을 줄이거나 상자를 키우면 원래 크기로 돌아갑니다.")
+            for f in data.get('fitted', [])]
+
+
 def _measure(source, previews=None):
     source = Path(source).resolve()
     if not source.is_file():
@@ -60,7 +120,9 @@ def _measure(source, previews=None):
             _draw_qr(page)
             _draw_maps(page)
             _draw_connectors(page)
+            fitted = page.evaluate(FIT_JS)  # text that overflows its box: smaller type instead of a stop, reported
             result = page.evaluate((HERE / "extract.js").read_text(encoding="utf-8"))
+            result["fitted"] = fitted
             if previews:
                 previews = Path(previews)
                 previews.mkdir(parents=True, exist_ok=True)
@@ -197,7 +259,7 @@ def detail_notes(data):
                 notes.append(f'S{n}: {name(a)}와 {name(b)}가 가로 {round(ix)}px·세로 {round(iy)}px 겹칩니다. 한쪽을 옮기거나 줄이세요'
                              ' (일부러 겹친 것이면 data-overlap).')
         for i, t in enumerate(es):
-            if t['kind'] != 'text' or t.get('into') or t.get('overlapOk'):
+            if t['kind'] != 'text' or t.get('into') or t.get('overlapOk') or not ''.join(r['text'] for r in t.get('runs', [])).strip():
                 continue
             ink = t.get('ink', t['box'])
             area = max(ink['w'] * ink['h'], 1)
@@ -286,6 +348,11 @@ def intent_notes(data, source=None):
     for n, slide in enumerate(data['slides'], 1):
         sec = sections[n - 1] if n <= len(sections) else ''
         frames = len(re.findall(r'<!-- framework ', sec))
+        for kind, pct, size in re.findall(r'<!-- (?:framework )?(\S+?)[: ,][^>]*?scaled (\d+)% to fit (\d+x\d+)', sec):
+            if int(pct) >= 85:
+                continue  # a light squeeze reads the same
+            notes.append(f'S{n}: {kind}를 {size} 칸에 넣으려고 {pct}%로 줄였습니다' + (' (글자가 너무 작아집니다)' if int(pct) < 70 else '')
+                         + '. pptkit html panels의 fits 목록에 있는 틀을 쓰거나 더 넓은 칸에 두세요.')
         if frames >= 3:
             notes.append(f'S{n}: 프레임워크 {frames}개가 한 장에 있습니다(의도 {frames}개). 주인공 하나를 정해 '
                          'pptkit html panels main-side·stack으로 위계를 주거나 장을 나누세요.')
@@ -1670,6 +1737,7 @@ def run(args):
         return (f'HTML 구조 검사 통과: {len(data["slides"])}장 → {out}\n'
                 + ''.join(f'겹침 {n}\n' for n in overlap_notes(data))
                 + ''.join(f'배치 {n}\n' for n in detail_notes(data))
+                + ''.join(f'자동 맞춤 {n}\n' for n in fit_notes(data))
                 + ''.join(f'{n}\n' for n in _template_notes(data,template))
                 + ''.join(f'대비 {n}\n' for n in contrast_notes(data))
                 + ''.join(f'접근성 {n}\n' for n in access_notes(data))
@@ -1689,7 +1757,7 @@ def run(args):
         draft.replace(out)
         draft.with_suffix('.editable.json').replace(out.with_suffix('.editable.json'))
     overlaps=(''.join(f'겹침 {n}\n' for n in overlap_notes(data))+''.join(f'배치 {n}\n' for n in detail_notes(data))
-              +''.join(f'의도 {n}\n' for n in intent_notes(data,source))
+              +''.join(f'의도 {n}\n' for n in intent_notes(data,source))+''.join(f'자동 맞춤 {n}\n' for n in fit_notes(data))
               +''.join(f'{n}\n' for n in _template_notes(data,template))
               +''.join(f'대비 {n}\n' for n in contrast_notes(data)))
     from .html_fonts import missing

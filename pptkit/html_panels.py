@@ -128,7 +128,7 @@ def fits(w, h):
     under = [t for t in sizes if t[0] <= w + 4 and t[1] <= h + 4]
     if not under:
         return []
-    return table[max(under, key=lambda t: t[0] * t[1])[2]]
+    return [k.replace('priority-rice', 'priority(RICE)') for k in table[max(under, key=lambda t: t[0] * t[1])[2]]]
 
 
 def facts(items, left=64, top=170, width=360, height=480, accent='#164F46'):
@@ -140,6 +140,16 @@ def facts(items, left=64, top=170, width=360, height=480, accent='#164F46'):
     rh = min(124, height / len(rows))
     size = 40 if rh >= 110 else 32 if rh >= 88 else 26
     out = [f'<!-- facts: {len(rows)} -->']
+    if rh < size + 54:  # short rows: the number and its line side by side
+        size = max(14, min(26, rh * 0.55))
+        vw = max(len(v) for v, *_ in rows) * size * 0.62 + 12
+        for k, (value, label, *_) in enumerate(rows):
+            y = top + k * rh
+            if k:
+                out.append(_box(left, y, width, 1, RULE))
+            out.append(_text(left, y, vw, rh, value, size, accent if k == 0 else INK, True))
+            out.append(_text(left + vw + 8, y, width - vw - 8, rh, label, max(11, min(14, size * 0.6)), MUTED))
+        return '\n'.join(out)
     for k, (value, label, *_) in enumerate(rows):
         y = top + k * rh
         if k:
