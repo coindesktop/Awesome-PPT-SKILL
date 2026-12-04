@@ -470,7 +470,8 @@ def _okr(items, left, top, width, height, accent):
 
 KINDS = ('swot', 'tows', '3c', '4p', 'pest', '5forces', 'bmc', 'lean', 'journey', 'okr', 'asis', 'tree', 'kpitree', 'risk',
          'raci', 'bcg', 'ansoff', 'valuechain', 'fishbone', 'positioning', 'stakeholder', '7s', 'persona', 'empathy', 'gap', 'minto',
-         'decision', 'bsc', 'roadmap', 'pricing', 'golden', 'vpc', 'tam', 'aarrr', 'priority', 'moscow', 'scenario', 'ipa')
+         'decision', 'bsc', 'roadmap', 'pricing', 'golden', 'vpc', 'tam', 'aarrr', 'priority', 'moscow', 'scenario', 'ipa', 'errc', 'canvas', 'stp', 'pdca', '5why',
+         'pareto', 'breakeven', 'logic')
 
 
 def framework(kind, items, left=64, top=170, width=1152, height=480, accent='#1F3A68', notes=False, plain=False,
@@ -517,7 +518,8 @@ def _draw(kind, items, left, top, width, height, accent, notes, plain, fourc):
             'fishbone': _fishbone, 'positioning': _positioning, 'stakeholder': _stakeholder, '7s': _7s, 'persona': _persona,
             'empathy': _empathy, 'gap': _gap, 'minto': _minto, 'decision': _decision, 'bsc': _bsc, 'roadmap': _roadmap,
             'pricing': _pricing, 'golden': _golden, 'vpc': _vpc, 'tam': _tam, 'aarrr': _aarrr, 'priority': _priority,
-            'scenario': _scenario, 'ipa': _ipa, 'moscow': lambda *a: _roadmap(*a, moscow=True)}
+            'scenario': _scenario, 'ipa': _ipa, 'errc': _errc, 'canvas': _strategy, 'stp': _stp, 'pdca': _pdca,
+            '5why': _five_why, 'pareto': _pareto, 'breakeven': _breakeven, 'logic': _logic, 'moscow': lambda *a: _roadmap(*a, moscow=True)}
     if kind in more:
         return more[kind](items, left, top, width, height, accent)
     return _okr(items, left, top, width, height, accent)
@@ -1264,7 +1266,7 @@ def _gap(items, left, top, width, height, accent):
     tw = width - lab - tail
     rh = min(70, (height - 30 - gap * (len(rows) - 1)) / len(rows))
     out = ['<!-- framework gap -->', _text(left + lab, top, tw / 2, 22, '■ 현재', 12, MUTED, True),
-           _text(left + lab + 80, top, 200, 22, '│ 목표', 12, accent, True)]
+           _text(left + lab + 80, top, 200, 22, '| 목표', 12, accent, True)]
     for n, (name, now, goal, unit) in enumerate(rows):
         out.append(_step(n + 1))
         y = top + 30 + n * (rh + gap)
@@ -1721,7 +1723,7 @@ def _pricing(items, left, top, width, height, accent):
         out.append(_wrap(x + 24, y + 98, cw - 48, 44, price, (30, 26, 22, 18), dark, True))
         out.append(_box(x + 24, y + 150, cw - 48, 1, '#D5DBE1'))
         rest = [f for f in feats if f not in common]
-        lines = [(f'<span style="color:{MUTED}">✕ {escape(f[1:].strip())}</span>' if f.startswith('-')
+        lines = [(f'<span style="color:{MUTED}">✗ {escape(f[1:].strip())}</span>' if f.startswith('-')
                   else f'<span style="color:{dark};font-weight:700">✓</span> {escape(f.rstrip("*").strip())}'
                   if not f.endswith('*') else f'<span style="color:{dark};font-weight:700">✓</span> <b>{escape(f[:-1].strip())}</b>')
                  for f in rest]
@@ -2158,6 +2160,25 @@ GUIDE = {  # kind: (name, "purpose. search words", one example that runs as it i
                ['결제; 구독 관리', '픽업 예약', '산지 라이브', '해외 배송']),
     'ipa': ('IPA 중요도-만족도', '설문 항목을 중요도×만족도 평균으로 나눠 집중 개선 항목 찾기. 만족도 설문 고객 개선 우선순위 IPA',
             ['배송 속도|4.6|3.1', '신선도|4.8|4.5', '가격|4.2|3.4', '포장|3.1|4.2', '앱 편의|3.5|3.0']),
+    'errc': ('ERRC 그리드', '블루오션 네 가지 행동: 제거·감소·증가·창조(빈 칸 점검). 블루오션 차별화 혁신 원가 가치',
+             ['업계 수준의 매장 인테리어', '품목 수; 할인 행사', '산지 정보; 신선도 보장', '생산자 라이브 주문']),
+    'canvas': ('전략 캔버스', '요인별 점수로 우리와 경쟁사의 가치 곡선 비교(차별화 정도 점검). 블루오션 가치 곡선 경쟁 비교 차별화',
+               ['가격|품목 수|배송 속도|산지 정보|소량 구성', '우리*|3|2|3|5|5', '대형 마트|4|5|2|1|2', '온라인 플랫폼|4|4|5|2|3']),
+    'stp': ('STP', '시장 세분화·표적·포지셔닝(표적 몫과 매력도 점검). 타깃 고객 세그먼트 마케팅 전략 포지셔닝',
+            ['1인 가구*|420만 가구|5|퇴근 후 간편식', '맞벌이 부부|310만 가구|4|주말 장보기', '시니어|280만 가구|3|건강 식단',
+             'P: 퇴근길 30분, 산지에서 바로 온 한 끼']),
+    'pdca': ('PDCA', '계획·실행·점검·개선 순환(지금 단계 표시). 개선 활동 품질 관리 실행 점검 사이클',
+             ['#배송 지연 줄이기', '배차 기준 정리; 목표 정시율 95%', '새 배차표 2주 시범', '점검*|정시율 91%; 오전 지연 집중',
+              '오전 물량 분산; 다음 주기 재측정']),
+    '5why': ('5 Why', '"왜?"를 거듭해 근본 원인과 대책 찾기. 원인 분석 근본 원인 문제 해결 재발 방지',
+             ['새벽 배송 지연 12%', '출발이 30분 늦다', '포장이 늦게 끝난다', '입고 검수가 수기로 진행된다', '대책: 검수 스캐너 도입']),
+    'pareto': ('파레토 분석', '원인을 건수순으로, 누적 80%까지 핵심 소수. 불량 원인 품질 클레임 80/20 우선순위',
+               ['포장 파손|42', '배송 지연|31', '품목 누락|12', '신선도|8', '기타|7']),
+    'breakeven': ('손익분기 분석', '고정비·단가·변동비로 손익분기 판매량·매출과 안전 한계. 손익분기점 BEP 사업계획 수익성 원가',
+                  ['고정비|1.2억 원', '단가|2만 원', '변동비|8천 원', '판매량|1.4만 개']),
+    'logic': ('로직 모델', '투입·활동·산출·성과·영향과 측정 지표(정부 과제·사업 계획). 성과 체계 사업 계획서 정부 지원 사회적 가치 지표',
+              ['예산 3억; 코디네이터 4명', '농가 교육; 판로 매칭', '교육 120회; 매칭 300건; 지표: 수료율',
+               '농가 소득 증가; 지표: 소득 +15%', '지역 먹거리 순환; 지표: 지역 조달률']),
     'scenario': ('시나리오 플래닝', '두 불확실성 축과 네 가지 미래(확률 합 점검). 시나리오 불확실성 리스크 미래 대응',
                  ['규제|완화|강화', '수요|정체|성장', '빠른 확장 (30%)|거점 2배', '기준 성장 (40%)*|계획대로',
                   '보수 운영 (20%)|비용 절감', '방어 (10%)|핵심 지역 집중']),
@@ -2280,4 +2301,525 @@ def _ipa(items, left, top, width, height, accent):
     out.append(_step(len(rows) + 1))
     msg = (f'집중 개선: {", ".join(focus)}' if focus else '중요도가 평균 이상인데 만족도가 평균 미만인 항목은 없습니다')
     out.append(_text(lx, top + height - 26, lw, 24, msg, 14, _mix(accent, INK, 0.2) if focus else MUTED, True))
+    return '\n'.join(out)
+
+
+ERRC = [('제거', 'Eliminate'), ('감소', 'Reduce'), ('증가', 'Raise'), ('창조', 'Create')]
+
+
+def _errc(items, left, top, width, height, accent):
+    """Blue ocean four actions, in the order 제거, 감소, 증가, 창조 (each "요인; 요인", or "제목|요인; 요인"). Eliminate and
+    reduce sit in the cost column, raise and create in the value column; an action left empty is reported, since a
+    new value curve needs all four questions answered."""
+    if len(items) != 4:
+        raise ValueError('errc는 4개입니다: 제거, 감소, 증가, 창조 (각각 "요인; 요인").')
+    gap, band = 16, 36
+    cw, ch = (width - gap) / 2, (height - band - 10 - gap) / 2
+    empty = [ERRC[i][0] for i, item in enumerate(items) if not _parse(item)[1]]
+    out = [f'<!-- framework errc{": check 빈 칸 " + ", ".join(empty) if empty else ""} -->']
+    sides = (('원가 ↓   제거 · 감소', '#6B7684'), ('가치 ↑   증가 · 창조', accent))
+    for c, (label, tint) in enumerate(sides):
+        x = left + c * (cw + gap)
+        out.append(_box(x, top, cw, band, _mix('#FFFFFF', tint, 0.16), 8))
+        out.append(_text(x + 16, top, cw - 32, band, label, 15, _mix(tint, INK, 0.35), True))
+    place = {0: (0, 0), 1: (0, 1), 2: (1, 0), 3: (1, 1)}  # 제거 over 감소 | 증가 over 창조
+    for i, item in enumerate(items):
+        out.append(_step(i + 1))
+        c, r = place[i]
+        x, y = left + c * (cw + gap), top + band + 10 + r * (ch + gap)
+        head = '#6B7684' if c == 0 else accent
+        title, lines = _parse(item)
+        out.append(_block(x, y, cw, ch, title or ERRC[i][0], lines, accent, _mix('#FFFFFF', head, 0.07), ERRC[i][1], head=head,
+                          letter=ERRC[i][1][0]))
+        if not lines:
+            out.append(_text(x + 16, y + 64, cw - 32, 24, '비어 있음: 이 질문에도 답해야 새 가치 곡선이 나옵니다', 14, '#8A5300', True))
+    return '\n'.join(out)
+
+
+CURVES = ['#6B7684', '#B07A2A', '#4F6FA8', '#8B5FA8', '#3F8A7A']
+
+
+def _strategy(items, left, top, width, height, accent):
+    """Strategy canvas: first "요인|요인|…" (what the industry competes on), then "이름|점수|점수…" for each offering
+    (1-5 or 1-10, higher is more; a name ending in * is us). Each offering is a value curve. Under it: the factors
+    where our curve rises above or drops below the others' average the most, and a warning when it hugs them."""
+    factors = [c.strip() for c in str(items[0]).split('|') if c.strip()]
+    if len(factors) < 3 or len(items) < 3:
+        raise ValueError('canvas는 첫 항목 "요인|요인|요인…"(3개 이상) 다음 "이름|점수|점수…"(둘 이상)입니다.')
+    rows = []
+    for item in items[1:]:
+        p = [x.strip() for x in str(item).split('|')]
+        if len(p) != len(factors) + 1:
+            raise ValueError(f'canvas 점수 칸 수가 요인 수({len(factors)})와 다릅니다: {item}')
+        try:
+            rows.append((p[0].rstrip('*').strip(), p[0].endswith('*'), [float(v) for v in p[1:]]))
+        except ValueError:
+            raise ValueError(f'canvas 점수는 숫자입니다: {item}')
+    hi = 5 if max(v for r in rows for v in r[2]) <= 5 else 10
+    us = next((r for r in rows if r[1]), None)
+    others = [r for r in rows if r is not us]
+    summary, state = None, ''
+    if us and others:
+        diff = [us[2][k] - sum(o[2][k] for o in others) / len(others) for k in range(len(factors))]
+        spread = sum(abs(d) for d in diff) / len(diff)
+        up = sorted((k for k in range(len(factors)) if diff[k] > 0), key=lambda k: -diff[k])[:2]
+        down = sorted((k for k in range(len(factors)) if diff[k] < 0), key=lambda k: diff[k])[:2]
+        state = (f'; divergence {spread:.1f}; raise {", ".join(factors[k] for k in up) or "none"}; '
+                 f'cut {", ".join(factors[k] for k in down) or "none"}')
+        if spread < hi * 0.1:
+            summary = (f'⚠ 경쟁 곡선과 거의 같습니다(평균 차이 {spread:.1f}점): 제거·창조할 요인을 찾으세요', '#8A5300')
+            state += '; check: 곡선 차별화 부족'
+        else:
+            parts = [f'차별화 {" · ".join(f"{factors[k]} +{diff[k]:.1f}" for k in up)}' if up else '',
+                     f'덜어낸 요인 {" · ".join(f"{factors[k]} −{-diff[k]:.1f}" for k in down)}' if down else '']
+            summary = (' | '.join(p for p in parts if p) + f' (경쟁 평균 대비, 평균 차이 {spread:.1f}점)', _mix(accent, INK, 0.25))
+    axis, legend, labels = 40, 30, 56
+    gx, gy = left + axis, top + legend
+    gw, gh = width - axis, height - legend - labels - (30 if summary else 0)
+    col = gw / len(factors)
+    px = lambda k: gx + col * (k + 0.5)
+    py = lambda v: gy + gh - max(0.0, min(hi, v)) / hi * gh
+    out = [f'<!-- framework canvas: {len(rows)} curves{state} -->', _box(gx, gy, gw, gh, '#F7F8FA', 6)]
+    for v in range(0, hi + 1, 1 if hi == 5 else 2):
+        y = py(v)
+        out.append(_box(gx, y, gw, 1, '#E1E5EA'))
+        out.append(_text(left, y - 9, axis - 10, 18, str(v), 12, MUTED, False, 'right'))
+    out.append(_text(left, gy - legend, 140, 22, '높음 ↑', 12, MUTED, True))
+    for k, name in enumerate(factors):
+        out.append(_wrap(px(k) - col / 2 + 4, gy + gh + 8, col - 8, labels - 8, name, (14, 13, 12), INK, True, 'center'))
+    lx = left + width
+    for n, (name, mine, _) in reversed(list(enumerate(rows))):  # legend right-aligned at the top
+        w = sum(14 if ord(c) > 127 else 8 for c in name) + 34
+        lx -= w + 12
+        color = accent if mine else CURVES[[r for r in rows if not r[1]].index(rows[n]) % len(CURVES)]
+        out.append(_box(lx, gy - legend + 10, 22, 3 if not mine else 4, color))
+        out.append(_text(lx + 28, gy - legend, w - 28, 22, name, 13, accent if mine else INK, True))
+    order = sorted(range(len(rows)), key=lambda n: rows[n][1])  # ours drawn last, on top
+    for step, n in enumerate(order, 1):
+        name, mine, vals = rows[n]
+        color = accent if mine else CURVES[[r for r in rows if not r[1]].index(rows[n]) % len(CURVES)]
+        out.append(_step(step))
+        pts = [(px(k), py(v)) for k, v in enumerate(vals)]
+        x0, y0 = min(p[0] for p in pts) - 6, min(p[1] for p in pts) - 6
+        w, h = max(p[0] for p in pts) - x0 + 6, max(p[1] for p in pts) - y0 + 6
+        d = ' '.join(f'{"M" if i == 0 else "L"}{x - x0:.1f} {y - y0:.1f}' for i, (x, y) in enumerate(pts))
+        out.append(f'<i data-pptx="vector" aria-label="{escape(name)} 가치 곡선" style="position:absolute;left:{x0:.0f}px;'
+                   f'top:{y0:.0f}px;width:{w:.0f}px;height:{max(h, 12):.0f}px;display:block;color:{color}"><svg viewBox="0 0 {w:.1f} '
+                   f'{max(h, 12):.1f}" width="100%" height="100%" style="display:block"><path d="{d}" fill="none" stroke="currentColor" '
+                   f'stroke-width="{3.5 if mine else 2}" stroke-linejoin="round"/></svg></i>')
+        for x, y in pts:
+            out.append(_dot(x, y, 6 if mine else 4.5, color, ';border:2px solid #FFFFFF'))
+    if summary:
+        out.append(_step(len(rows) + 1))
+        out.append(_text(gx, top + height - 26, gw, 24, summary[0], 14, summary[1], True))
+    return '\n'.join(out)
+
+
+def _stp(items, left, top, width, height, accent):
+    """Segmentation, targeting, positioning: segments "세그먼트|규모|매력도 1-5[|특징]" (a name ending in * is the
+    target), then "P: 포지셔닝 문장". Segment bars follow size; the target card shows its share of the whole, and a
+    more attractive segment left out, or no target at all, is reported."""
+    segs, statement = [], ''
+    for item in items:
+        m = re.match(r'\s*(P|포지셔닝)\s*[:：]\s*(.+)', str(item), re.I)
+        if m:
+            statement = m.group(2).strip()
+            continue
+        p = [x.strip() for x in str(item).split('|')] + ['', '', '']
+        size = _amount(p[1]) if p[1] else None
+        try:
+            score = float(p[2]) if p[2] else None
+        except ValueError:
+            raise ValueError(f'stp 세그먼트는 "세그먼트|규모|매력도 1-5[|특징]"입니다: {item}')
+        segs.append({'name': p[0].rstrip('*').strip(), 'target': p[0].endswith('*'), 'size': size, 'label': p[1],
+                     'score': score, 'note': p[3]})
+    if len(segs) < 2:
+        raise ValueError('stp는 세그먼트 둘 이상("세그먼트|규모|매력도")과 "P: 포지셔닝 문장"입니다.')
+    checks = []
+    if not any(s['target'] for s in segs):
+        best = max(segs, key=lambda s: s['score'] or 0)
+        best['target'] = True
+        checks.append(f'표적 미지정 → 매력도 가장 높은 {best["name"]}')
+    targets = [s for s in segs if s['target']]
+    top_score = max((s['score'] or 0) for s in targets)
+    better = [s['name'] for s in segs if not s['target'] and (s['score'] or 0) > top_score]
+    if better:
+        checks.append(f'표적보다 매력도 높은 {", ".join(better)}')
+    if not statement:
+        checks.append('포지셔닝 문장 없음')
+    total = sum(s['size'] or 0 for s in segs)
+    share = sum(s['size'] or 0 for s in targets) / total if total else None
+    out = [f'<!-- framework stp: target {", ".join(s["name"] for s in targets)}'
+           f'{f" {share:.0%} of total" if share is not None else ""}{"; check: " + "; ".join(checks) if checks else ""} -->']
+    gap = 28
+    ws = [width * 0.4, width * 0.26, width - width * 0.66 - 2 * gap]
+    xs = [left, left + ws[0] + gap, left + ws[0] + ws[1] + 2 * gap]
+    heads = [('S', '세분화', 'Segmentation'), ('T', '표적', 'Targeting'), ('P', '포지셔닝', 'Positioning')]
+    for i, (letter, ko, en) in enumerate(heads):
+        fill = _mix('#FFFFFF', accent, 0.14 + 0.22 * i)
+        out.append(f'<div data-pptx="shape" data-shape="chevron" style="position:absolute;left:{xs[i]:.0f}px;top:{top:.0f}px;'
+                   f'width:{ws[i] + (gap if i < 2 else 0):.0f}px;height:40px;background:{fill};--tip:16px"></div>')
+        out.append(_text(xs[i] + 22, top, ws[i] - 30, 40, f'{letter}  {ko} · {en}', 15, _ink(fill), True))
+    body = top + 54
+    bh = height - 54
+    out.append(_step(1))
+    rh = min(64, bh / len(segs))
+    biggest = max((s['size'] or 0) for s in segs) or 1
+    for k, s in enumerate(segs):
+        y = body + k * rh
+        hot = s['target']
+        out.append(_box(xs[0], y + 2, ws[0], rh - 6, _mix('#FFFFFF', accent, 0.12) if hot else '#F3F5F7', 8,
+                        f';border:2px solid {accent}' if hot else ''))
+        out.append(_text(xs[0] + 14, y + 4, ws[0] * 0.42, rh / 2 - 2, s['name'], 15, INK, True))
+        if s['note']:
+            out.append(_text(xs[0] + 14, y + rh / 2 - 2, ws[0] * 0.42, rh / 2 - 6, s['note'], 12, MUTED))
+        bx, bw = xs[0] + ws[0] * 0.46, ws[0] * 0.3
+        if s['size']:
+            out.append(_box(bx, y + rh / 2 - 9, max(6, bw * s['size'] / biggest), 14, accent if hot else '#9AA3AD', 4))
+        out.append(_text(bx, y + rh / 2 + 6, bw, 16, s['label'], 12, MUTED))
+        if s['score'] is not None:
+            out.append(_text(xs[0] + ws[0] * 0.78, y + 2, ws[0] * 0.2, rh - 6, f'매력도 {s["score"]:g}', 13,
+                             _mix(accent, INK, 0.3) if hot else MUTED, hot, 'right'))
+    out.append(_step(2))
+    out.append(_box(xs[1], body, ws[1], bh, _mix('#FFFFFF', accent, 0.1), 10, f';border:2px solid {accent}'))
+    y = body + 18
+    for s in targets:
+        out.append(_text(xs[1] + 18, y, ws[1] - 36, 30, s['name'], 20, _mix(accent, INK, 0.3), True))
+        detail = ' · '.join(x for x in (s['label'], f'매력도 {s["score"]:g}' if s['score'] is not None else '') if x)
+        out.append(_text(xs[1] + 18, y + 32, ws[1] - 36, 20, detail, 13, MUTED))
+        if s['note']:
+            out.append(_wrap(xs[1] + 18, y + 56, ws[1] - 36, 44, s['note'], (14, 13, 12), INK))
+        y += 112
+    if share is not None:
+        out.append(_text(xs[1] + 18, body + bh - 92, ws[1] - 36, 20, '전체 시장에서 차지하는 몫', 13, MUTED))
+        out.append(_text(xs[1] + 18, body + bh - 68, ws[1] - 36, 50, f'{share:.0%}', 40, _mix(accent, INK, 0.2), True))
+    out.append(_step(3))
+    out.append(_box(xs[2], body, ws[2], bh, accent, 10))
+    ink = _ink(accent)
+    out.append(_text(xs[2] + 22, body + 16, ws[2] - 44, 22, '우리는 이렇게 기억되고 싶다', 13, ink, True))
+    if statement:
+        out.append(_wrap(xs[2] + 22, body + 52, ws[2] - 44, bh - 70, f'“{statement}”', (24, 22, 20, 18, 16), ink, True))
+    if checks:
+        out.append(_text(xs[0], top + height + 6, width, 20, '⚠ ' + ' · '.join(checks), 13, '#8A5300', True))
+    return '\n'.join(out)
+
+
+PDCA = [('P', '계획', 'Plan'), ('D', '실행', 'Do'), ('C', '점검', 'Check'), ('A', '개선', 'Act')]
+
+
+def _pdca(items, left, top, width, height, accent):
+    """Plan-Do-Check-Act: four items "내용; 내용" (or "제목|내용; 내용"; a title ending in * is where the team is now),
+    and an optional first item "#주제" for the centre. Arrows go round clockwise, Act back to Plan."""
+    topic = ''
+    if items and str(items[0]).startswith('#'):
+        topic, items = str(items[0])[1:].strip(), items[1:]
+    if len(items) != 4:
+        raise ValueError('pdca는 4개입니다: Plan, Do, Check, Act (앞에 "#주제"를 더할 수 있음).')
+    gap = 84
+    cw, ch = (width - gap) / 2, (height - gap) / 2
+    spots = [(0, 0), (1, 0), (1, 1), (0, 1)]  # P top-left, D top-right, C bottom-right, A bottom-left: clockwise
+    now = next((PDCA[i][2] for i, item in enumerate(items) if _focus(_parse(item)[0] or '')[1]), None)
+    out = [f'<!-- framework pdca{": now " + now if now else ""} -->']
+    for i, item in enumerate(items):
+        out.append(_step(i + 1))
+        c, r = spots[i]
+        x, y = left + c * (cw + gap), top + r * (ch + gap)
+        title, lines = _parse(item)
+        name, hot = _focus(title or PDCA[i][1])
+        head = _mix(accent, '#FFFFFF', 0.12 * i)
+        card = _block(x, y, cw, ch, name + ('*' if hot else ''), lines, accent, _mix('#FFFFFF', head, 0.08), PDCA[i][2],
+                      letter=PDCA[i][0], head=head)
+        out.append(card.replace('<div ', f'<div id="pdca-{i}" ', 1))
+        if hot:
+            out.append(_box(x + cw - 96, y - 12, 84, 24, '#B3261E', 12))
+            out.append(_text(x + cw - 96, y - 12, 84, 24, '지금 여기', 12, '#FFFFFF', True, 'center'))
+    links = [(0, 1, 'right', 'left'), (1, 2, 'bottom', 'top'), (2, 3, 'left', 'right'), (3, 0, 'top', 'bottom')]
+    out.append(_step(5))
+    for a, b, sa, sb in links:
+        out.append(f'<div data-pptx="connector" data-from="pdca-{a}" data-to="pdca-{b}" data-from-side="{sa}" '
+                   f'data-to-side="{sb}" data-width="3" style="color:{_mix(accent, "#FFFFFF", 0.25)}"></div>')
+    cx, cy = left + cw + gap / 2, top + ch + gap / 2
+    r = min(gap / 2 + 26, 70)
+    out.append(_dot(cx, cy, r, '#FFFFFF', f';border:3px solid {accent}'))
+    out.append(_wrap(cx - r + 14, cy - 24, 2 * r - 28, 48, topic or '지속 개선', (15, 14, 13, 12), _mix(accent, INK, 0.3), True,
+                     'center'))
+    return '\n'.join(out)
+
+
+def _five_why(items, left, top, width, height, accent):
+    """5 Whys: the problem first, then each answer to "왜?" in turn (2-5), the last one being the root cause; an item
+    starting "대책:" (or 조치:) is the countermeasure, shown beside the root cause. Fewer than three whys, or no
+    countermeasure, is reported."""
+    fix = ''
+    rest = []
+    for item in items:
+        m = re.match(r'\s*(대책|조치|개선)\s*[:：]\s*(.+)', str(item))
+        if m:
+            fix = m.group(2).strip()
+        else:
+            rest.append(str(item).strip())
+    if len(rest) < 3 or len(rest) > 6:
+        raise ValueError('5why는 문제 하나와 "왜?"의 답 2~5개, 그리고 "대책: …"입니다.')
+    problem, whys = rest[0], rest[1:]
+    checks = ([f'왜 {len(whys)}번뿐: 더 물어 근본 원인까지'] if len(whys) < 3 else []) + ([] if fix else ['대책 없음'])
+    out = [f'<!-- framework 5why: root {whys[-1]}{"; check: " + "; ".join(checks) if checks else ""} -->']
+    n = len(rest)
+    gap = 26
+    bh = min(70, (height - gap * (n - 1)) / n)
+    cw = width * 0.6
+    for k, text in enumerate(rest):
+        out.append(_step(k + 1))
+        y = top + k * (bh + gap)
+        root = k == n - 1
+        if k == 0:
+            fill, border = accent, ''
+        else:
+            fill = _mix('#FFFFFF', '#B3261E', 0.08) if root else '#F3F5F7'
+            border = ';border:2px solid #B3261E' if root else ''
+        out.append(_box(left, y, cw, bh, fill, 8, border).replace('<div ', f'<div id="why-{k}" ', 1))
+        tag = '문제' if k == 0 else ('근본 원인' if root else f'왜 {k}')
+        ink = _ink(fill)
+        out.append(_text(left + 14, y, 88, bh, tag, 13, ink if k == 0 else ('#B3261E' if root else _mix(accent, INK, 0.3)), True))
+        out.append(_wrap(left + 106, y + 6, cw - 120, bh - 12, text, (17, 16, 15, 14, 13), ink if k == 0 else INK, k == 0 or root))
+        if k:
+            out.append(f'<div data-pptx="connector" data-from="why-{k - 1}" data-to="why-{k}" data-from-side="bottom" '
+                       f'data-to-side="top" data-width="2" style="color:#9AA3AD"></div>')
+            out.append(_text(left + cw / 2 + 10, y - gap, 60, gap, '왜?', 12, MUTED, True))
+    if fix:
+        out.append(_step(n + 1))
+        x = left + cw + 60
+        y = top + (n - 1) * (bh + gap)
+        h = max(bh, 140)
+        y = min(y, top + height - h)
+        out.append(_box(x, y, left + width - x, h, _mix('#FFFFFF', '#17734A', 0.1), 10, ';border:2px solid #17734A')
+                   .replace('<div ', '<div id="why-fix" ', 1))
+        out.append(_text(x + 16, y + 10, 200, 22, '대책', 14, '#17734A', True))
+        out.append(_wrap(x + 16, y + 38, left + width - x - 32, h - 48, fix, (17, 16, 15, 14, 13), INK, True))
+        out.append(f'<div data-pptx="connector" data-from="why-{n - 1}" data-to="why-fix" data-from-side="right" '
+                   f'data-to-side="left" data-width="2.5" style="color:#17734A"></div>')
+    if checks:
+        out.append(_text(left + cw + 60, top, left + width - (left + cw + 60), 40, '⚠ ' + ' · '.join(checks), 13, '#8A5300', True))
+    return '\n'.join(out)
+
+
+def _pareto(items, left, top, width, height, accent):
+    """Pareto: "원인|건수" (any order; 기타 stays last). Bars sorted by count, the cumulative share as a line on the
+    right axis, the 80% line, and the vital few (the causes that reach 80%) in the accent; the list on the right
+    says how few causes make most of the problem."""
+    rows = []
+    for item in items:
+        p = [x.strip() for x in str(item).split('|')]
+        v = _amount(p[1]) if len(p) > 1 else None
+        if v is None or v < 0:
+            raise ValueError(f'pareto 항목은 "원인|건수"입니다: {item}')
+        rows.append((p[0], v, p[1]))
+    if len(rows) < 3:
+        raise ValueError('pareto는 원인이 셋 이상이어야 합니다.')
+    rows.sort(key=lambda r: (r[0] in ('기타', '그 외'), -r[1]))
+    total = sum(r[1] for r in rows) or 1
+    cum, acc = [], 0
+    for r in rows:
+        acc += r[1]
+        cum.append(acc / total)
+    named = sum(r[0] not in ('기타', '그 외') for r in rows)  # 기타 is not a cause: it is never one of the vital few
+    few = next((i + 1 for i, c in enumerate(cum[:named]) if c >= 0.8 - 1e-9), named)
+    rest = sum(r[1] for r in rows[named:]) / total
+    check = f'; check: 기타 {rest:.0%}: 원인을 더 나누세요' if rest >= 0.15 else ''
+    out = [f'<!-- framework pareto: vital few {", ".join(r[0] for r in rows[:few])} ({few} of {len(rows)} causes, '
+           f'{cum[few - 1]:.0%}){check} -->']
+    axis, side, labels = 52, width * 0.3, 52
+    gx, gw = left + axis, width - side - axis - 44
+    gy, gh = top + 10, height - labels - 10
+    top_v = max(r[1] for r in rows) * 1.1
+    col = gw / len(rows)
+    py = lambda v: gy + gh - v / top_v * gh
+    pc = lambda c: gy + gh - c * gh
+    out.append(_box(gx, gy + gh, gw, 1.5, '#9AA3AD'))
+    for f in (0, 0.5, 1):
+        out.append(_text(left, py(top_v * f / 1.1) - 9, axis - 8, 18, f'{top_v * f / 1.1:,.0f}', 12, MUTED, False, 'right'))
+    for c in (0, 0.5, 1):
+        out.append(_text(gx + gw + 6, pc(c) - 9, 40, 18, f'{c:.0%}', 12, MUTED))
+    out.append(_box(gx, pc(0.8), gw, 1.5, '#D98880'))  # the 80% line
+    out.append(_text(gx + gw + 6, pc(0.8) - 9, 40, 18, '80%', 12, '#B3261E', True))
+    out.append(_step(1))
+    for k, (name, v, label) in enumerate(rows):
+        x = gx + k * col
+        fill = accent if k < few else '#C9CED6'
+        out.append(_box(x + col * 0.14, py(v), col * 0.72, gy + gh - py(v), fill, 3))
+        out.append(_wrap(x + 2, gy + gh + 6, col - 4, 22, name, (13, 12, 11), INK, k < few, 'center'))
+        out.append(_text(x + 2, gy + gh + 30, col - 4, 18, f'{v:,.0f}', 12, MUTED, False, 'center'))
+    out.append(_step(2))
+    pts = [(gx + (k + 0.5) * col, pc(c)) for k, c in enumerate(cum)]
+    x0, y0 = pts[0][0] - 6, min(p[1] for p in pts) - 6
+    w, h = pts[-1][0] - x0 + 6, max(p[1] for p in pts) - y0 + 6
+    d = ' '.join(f'{"M" if i == 0 else "L"}{x - x0:.1f} {y - y0:.1f}' for i, (x, y) in enumerate(pts))
+    out.append(f'<i data-pptx="vector" aria-label="누적 비율" style="position:absolute;left:{x0:.0f}px;top:{y0:.0f}px;'
+               f'width:{w:.0f}px;height:{h:.0f}px;display:block;color:{INK}"><svg viewBox="0 0 {w:.1f} {h:.1f}" width="100%" '
+               f'height="100%" style="display:block"><path d="{d}" fill="none" stroke="currentColor" stroke-width="2.5" '
+               f'stroke-linejoin="round"/></svg></i>')
+    for k, (x, y) in enumerate(pts):
+        out.append(_dot(x, y, 5, INK, ';border:2px solid #FFFFFF'))
+        if k < few or k == len(pts) - 1:  # on a white chip: the first points often sit over a dark bar
+            out.append(_box(x - 22, y - 27, 44, 19, '#FFFFFF', 9))
+            out.append(_text(x - 22, y - 27, 44, 19, f'{cum[k]:.0%}', 12, INK, True, 'center'))
+    out.append(_step(3))
+    sx = left + width - side + 12
+    sw = side - 12
+    out.append(_text(sx, top, sw, 22, '핵심 소수 (누적 80%까지)', 14, _mix(accent, INK, 0.25), True))
+    lh = min(34, (height - 140) / max(few, 1))
+    for k in range(few):
+        y = top + 32 + k * lh
+        out.append(_dot(sx + 9, y + lh / 2, 9, accent))
+        out.append(_text(sx - 0, y + lh / 2 - 9, 18, 18, str(k + 1), 11, _ink(accent), True, 'center'))
+        out.append(_text(sx + 26, y, sw - 90, lh, rows[k][0], 15, INK, True))
+        out.append(_text(sx + sw - 64, y, 64, lh, f'{rows[k][1] / total:.0%}', 14, MUTED, True, 'right'))
+    y = top + 40 + few * lh
+    out.append(_wrap(sx, y, sw, top + height - y, f'원인 {len(rows)}개 중 {few}개({few / len(rows):.0%})가 전체 {total:,.0f}건의 '
+                     f'{cum[few - 1]:.0%}를 차지합니다. 이 {few}개부터 해결합니다.'
+                     + (f'\n⚠ 기타가 {rest:.0%}입니다: 원인을 더 나눠야 핵심 소수가 보입니다.' if check else ''), (15, 14, 13), INK))
+    return '\n'.join(out)
+
+
+def _won(v):
+    return (_korean(v) + ' 원') if abs(v) >= 1e4 else f'{v:,.0f}원'
+
+
+def _breakeven(items, left, top, width, height, accent):
+    """Break-even: "고정비|1.2억", "단가|2만 원", "변동비|8천 원" and optionally "판매량|1.5만 개" (expected or target;
+    its unit names the axis). Revenue and total cost lines meet at the break-even point; the cards give the
+    break-even volume and sales, the contribution margin ratio and, with a volume, the profit and margin of safety."""
+    got = {}
+    unit = '개'
+    for item in items:
+        name, _, value = str(item).partition('|')
+        v = _amount(value)
+        if v is None:
+            raise ValueError(f'breakeven 항목은 "이름|값"입니다(고정비·단가·변동비·판매량): {item}')
+        key = ('fixed' if '고정' in name else 'var' if '변동' in name else
+               'volume' if any(w in name for w in ('판매량', '수량', '물량', '예상', '목표')) else
+               'price' if any(w in name for w in ('단가', '판매가', '가격', '객단가')) else None)
+        if key is None:
+            raise ValueError(f'breakeven 항목 이름은 고정비·단가·변동비·판매량 중 하나입니다: {item}')
+        got[key] = v
+        m = re.search(r'[\d.,]+\s*(?:조|억|만|천)?\s*([가-힣A-Za-z]+)\s*$', value.strip())
+        if key == 'volume' and m and m.group(1) != '원':
+            unit = m.group(1)
+    if not {'fixed', 'price', 'var'} <= set(got):
+        raise ValueError('breakeven에는 고정비, 단가, 변동비가 모두 필요합니다(판매량은 선택).')
+    fixed, price, var, volume = got['fixed'], got['price'], got['var'], got.get('volume')
+    cm = price - var
+    if cm <= 0:
+        raise ValueError(f'단가({_won(price)})가 변동비({_won(var)})보다 커야 손익분기점이 있습니다.')
+    bep = fixed / cm
+    profit = volume * cm - fixed if volume else None
+    safety = (volume - bep) / volume if volume else None
+    vol = lambda v: (_korean(v) + ' ' if v >= 1e4 else f'{v:,.0f}') + unit
+    out = [f'<!-- framework breakeven: bep {vol(bep)}, {_won(bep * price)}; margin {cm / price:.0%}'
+           f'{f"; profit {_won(profit)}, margin of safety {safety:.0%}" if volume else ""}'
+           f'{"; check: 손익분기 미달" if volume and volume < bep else ""} -->']
+    side = width * 0.3
+    axis = 64
+    gx, gy = left + axis, top + 8
+    gw, gh = width - side - axis - 30, height - 60
+    xmax = max(bep * 1.8, (volume or 0) * 1.25)
+    ymax = price * xmax
+    px = lambda v: gx + v / xmax * gw
+    py = lambda v: gy + gh - v / ymax * gh
+    out.append(_box(gx, gy + gh, gw, 1.5, '#9AA3AD'))
+    out.append(_box(gx, gy, 1.5, gh, '#9AA3AD'))
+    for f in (0.5, 1):
+        out.append(_box(gx, py(ymax * f), gw, 1, '#E1E5EA'))
+        out.append(_text(left, py(ymax * f) - 9, axis - 8, 18, _won(ymax * f), 12, MUTED, False, 'right'))
+        out.append(_text(px(xmax * f) - 50, gy + gh + 6, 100, 18, vol(xmax * f), 12, MUTED, False, 'center'))
+    out.append(_text(gx, gy + gh + 28, gw, 20, f'판매량({unit}) →', 13, INK, True, 'center'))
+    out.append(_step(1))
+    out.append(_segment(px(0), py(fixed), px(xmax), py(fixed), '#9AA3AD', '고정비', True, 2))
+    out.append(_text(px(xmax) - 160, py(fixed) + 4, 156, 18, f'고정비 {_won(fixed)}', 12, MUTED, False, 'right'))
+    out.append(_segment(px(0), py(fixed), px(xmax), py(fixed + var * xmax), INK, '총비용', False, 3))
+    out.append(_text(px(xmax) - 160, py(fixed + var * xmax) + 6, 156, 18, '총비용', 13, INK, True, 'right'))
+    out.append(_step(2))
+    out.append(_segment(px(0), py(0), px(xmax), py(ymax), accent, '매출', False, 3.5))
+    out.append(_text(px(xmax) - 160, py(ymax) - 4, 156, 18, '매출', 13, accent, True, 'right'))
+    out.append(_step(3))
+    bx, by = px(bep), py(bep * price)
+    out.append(_segment(bx, by, bx, gy + gh, '#B3261E', '손익분기 판매량', True, 1.5))
+    out.append(_dot(bx, by, 8, '#B3261E', ';border:2.5px solid #FFFFFF'))
+    out.append(_text(bx - 190, by - 30, 180, 20, f'손익분기 {vol(bep)}', 14, '#B3261E', True, 'right'))
+    out.append(_text(px(bep * 0.45) - 30, py(fixed) - 28, 60, 18, '손실', 13, MUTED, True, 'center'))
+    out.append(_text(px(bep + (xmax - bep) * 0.6) - 30, py(price * (bep + (xmax - bep) * 0.6)) + 16, 60, 18, '이익', 13,
+                     _mix(accent, INK, 0.2), True, 'center'))
+    if volume:
+        vx = px(volume)
+        out.append(_segment(vx, gy + 4, vx, gy + gh, _mix(accent, '#FFFFFF', 0.2), '예상 판매량', True, 1.5))
+        out.append(_text(vx - 70, gy + 4, 140, 18, f'예상 {vol(volume)}', 12, _mix(accent, INK, 0.2), True, 'center'))
+    out.append(_step(4))
+    cards = [('손익분기 판매량', vol(bep)), ('손익분기 매출', _won(bep * price)),
+             ('공헌이익률', f'{cm / price:.0%} ({_won(cm)}/{unit})')]
+    if volume:
+        cards += [('예상 이익', _won(profit)), ('안전 한계율', f'{safety:.0%}')]
+    sx = left + width - side + 10
+    ch = min(78, (height - 8 * (len(cards) - 1)) / len(cards))
+    for k, (label, value) in enumerate(cards):
+        y = top + k * (ch + 8)
+        bad = (label == '예상 이익' and profit < 0) or (label == '안전 한계율' and safety < 0)
+        out.append(_box(sx, y, side - 10, ch, _mix('#FFFFFF', '#B3261E' if bad else accent, 0.08), 8))
+        out.append(_text(sx + 14, y + 8, side - 38, 18, label, 13, MUTED, True))
+        out.append(_text(sx + 14, y + 28, side - 38, ch - 34, value, 22 if len(value) < 14 else 17,
+                         '#B3261E' if bad else _mix(accent, INK, 0.2), True))
+    if volume and volume < bep:
+        out.append(_text(gx, top + height - 18, gw, 18, f'⚠ 예상 판매량이 손익분기보다 {1 - volume / bep:.0%} 적습니다: '
+                         f'{vol(bep - volume)} 더 팔거나 고정비·변동비를 줄여야 합니다', 13, '#B3261E', True))
+    return '\n'.join(out)
+
+
+LOGIC = [('투입', 'Inputs'), ('활동', 'Activities'), ('산출', 'Outputs'), ('성과', 'Outcomes'), ('영향', 'Impact')]
+
+
+def _logic(items, left, top, width, height, accent):
+    """Logic model (사업 계획·정부 과제의 성과 체계): 투입, 활동, 산출, 성과, 영향, each "내용; 내용"; a line starting
+    "지표:" is how that column is measured and goes to the indicator row. An optional sixth item is the
+    assumptions and outside factors. Outcomes or impact without an indicator are reported."""
+    if len(items) not in (5, 6):
+        raise ValueError('logic은 5개(투입, 활동, 산출, 성과, 영향)이고 여섯째에 전제·외부 요인을 더할 수 있습니다.')
+    cols = []
+    for item in items[:5]:
+        title, lines = _parse(item)
+        kpi = [re.sub(r'^\s*(지표|KPI)\s*[:：]\s*', '', t, flags=re.I) for t in lines if re.match(r'\s*(지표|KPI)\s*[:：]', t, re.I)]
+        body = [t for t in lines if not re.match(r'\s*(지표|KPI)\s*[:：]', t, re.I)]
+        cols.append((title, body, kpi))
+    missing = [LOGIC[i][0] for i in (3, 4) if not cols[i][2]]
+    note = _parse(items[5])[1] if len(items) == 6 else []
+    out = [f'<!-- framework logic{": check 지표 없음 " + ", ".join(missing) if missing else ""} -->']
+    gap = 12
+    cw = (width - gap * 4) / 5
+    kh = 64 if any(c[2] for c in cols) or missing else 0
+    nh = 46 if note else 0
+    bh = height - 48 - (kh + 10 if kh else 0) - (nh + 10 if nh else 0)
+    per = max(4, int((cw - 40) / (16 * 0.93)))  # as tall as the longest column needs at 16 px: room below for a takeaway
+    bh = min(bh, max(150, 28 + 24 * max(sum(math.ceil((len(t) + 2) / per) for t in c[1]) for c in cols)))
+    used = 48 + bh + (kh + 10 if kh else 0) + (nh + 10 if nh else 0)
+    out[0] = out[0].replace(' -->', f'; free below from top {top + used + 24:.0f} -->')
+    for i, (title, body, kpi) in enumerate(cols):
+        out.append(_step(i + 1))
+        x = left + i * (cw + gap)
+        fill = _mix('#FFFFFF', accent, 0.12 + 0.07 * i)  # light tints with dark text, deepening toward impact
+        out.append(f'<div data-pptx="shape" data-shape="chevron" style="position:absolute;left:{x:.0f}px;top:{top:.0f}px;'
+                   f'width:{cw + gap + 4:.0f}px;height:40px;background:{fill};--tip:14px"></div>')
+        out.append(_text(x + 16, top, cw - 18, 40, f'{title or LOGIC[i][0]} · {LOGIC[i][1]}', 14, _ink(fill), True, 'center'))
+        y = top + 48
+        out.append(_box(x, y, cw, bh, _mix('#FFFFFF', accent, 0.05 + 0.04 * i), 8))
+        out.append(_bullets(x + 12, y + 12, cw - 24, bh - 20, body, INK, sizes=(16, 15, 14, 13, 12)))
+        if kh and (kpi or i >= 3):  # inputs and activities need no indicator
+            ky = y + bh + 10
+            out.append(_box(x, ky, cw, kh, '#FFFFFF', 8, f';border:1.5px solid {"#B3261E" if not kpi else "#D5DBE1"}'))
+            if kpi:
+                out.append(_bullets(x + 10, ky + 6, cw - 20, kh - 10, kpi, _mix(accent, INK, 0.3), sizes=(13, 12, 11)))
+            elif i >= 3:
+                out.append(_text(x + 10, ky, cw - 20, kh, '지표 없음', 13, '#B3261E', True, 'center'))
+    if note:
+        y = top + used - nh
+        out.append(_step(6))
+        out.append(_box(left, y, width, nh, '#F3F5F7', 8))
+        out.append(_text(left + 14, y, 140, nh, '전제 · 외부 요인', 13, MUTED, True))
+        out.append(_wrap(left + 160, y + 6, width - 176, nh - 12, ' · '.join(note), (14, 13, 12), INK))
     return '\n'.join(out)

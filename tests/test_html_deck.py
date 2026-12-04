@@ -1260,7 +1260,7 @@ def test_decision_bsc_roadmap_pricing_golden_vpc(tmp_path):
     road=framework('roadmap',cases['roadmap'])
     assert road.count('3건')==0 and '2건' in road and '확정·진행 중' in road and 'linear-gradient' in road
     price=framework('pricing',cases['pricing'])
-    assert '모든 요금제: 반품' in price and '>추천<' in price and '✕ 선택' in price
+    assert '모든 요금제: 반품' in price and '>추천<' in price and '✗ 선택' in price
     assert 'G1' in framework('vpc',cases['vpc']) and '고충 3개 중 2개 해소(P1 남음)' in framework('vpc',cases['vpc'])
     (tmp_path/'d.csv').write_text('대안,가격:50,품질:50\nA안,5,3\nB안,3,4.8\n',encoding='utf-8')
     assert items_from_file(tmp_path/'d.csv','decision')[0]=='대안|가격:50|품질:50'
@@ -1403,3 +1403,42 @@ def test_no_broken_characters_fonts_language_and_wrapping(tmp_path):
     assert theme.count('<a:ea typeface="Pretendard"/>') == 2
     assert Presentation(out).slides[0].shapes[0].text_frame.text == '매출 前年 對比 👍 ✔ 완료'  # one text, several runs
     assert not _schema_problems(out)
+
+
+def test_errc_canvas_stp_pdca_5why_pareto_breakeven_logic(tmp_path):
+    from pptkit.html_frameworks import framework, GUIDE
+    for kind in ('errc', 'canvas', 'stp', 'pdca', '5why', 'pareto', 'breakeven', 'logic'):
+        frag = framework(kind, GUIDE[kind][2], top=40, height=600)
+        assert not html_deck.contrast_notes(html_deck._measure(html(tmp_path, frag))), kind
+    assert 'check 빈 칸 창조' in framework('errc', ['a', 'b', 'c', '창조|'])
+    c = framework('canvas', GUIDE['canvas'][2])
+    assert 'raise 산지 정보, 소량 구성' in c and '산지 정보 +3.5' in c and '곡선 차별화 부족' not in c
+    flat = framework('canvas', ['a|b|c', '우리*|3|3|3', 'A|3|3|4', 'B|3|3|2'])
+    assert '곡선 차별화 부족' in flat and '⚠ 경쟁 곡선과 거의 같습니다' in flat
+    s = framework('stp', GUIDE['stp'][2])
+    assert 'target 1인 가구 42% of total' in s and '“퇴근길 30분' in s and 'check' not in s.splitlines()[0]
+    s2 = framework('stp', ['a|100|3', 'b*|50|2', 'c|30|4'])
+    assert '표적보다 매력도 높은 a, c' in s2 and '포지셔닝 문장 없음' in s2
+    assert '표적 미지정 → 매력도 가장 높은 c' in framework('stp', ['a|100|3', 'c|30|4', 'P: x'])
+    p = framework('pdca', GUIDE['pdca'][2])
+    assert 'now Check' in p and '지금 여기' in p and '배송 지연 줄이기' in p and p.count('data-pptx="connector"') == 4
+    w = framework('5why', GUIDE['5why'][2])
+    assert 'root 입고 검수가 수기로 진행된다' in w and '검수 스캐너' in w and 'data-to="why-fix"' in w
+    assert '왜 2번뿐' in framework('5why', ['문제', '이유 1', '이유 2']) and '대책 없음' in framework('5why', ['p', 'a', 'b', 'c'])
+    r = framework('pareto', ['기타|50', 'a|42', 'b|31', 'c|12', 'd|8'])
+    assert 'vital few a, b, 기타' not in r and r.index('>a<') < r.index('>b<') < r.index('>기타<')  # 기타 stays last
+    assert 'vital few a, b, c, d (4 of 5 causes, 65%); check: 기타 35%' in r and '원인을 더 나눠야' in r
+    assert 'check' not in framework('pareto', GUIDE['pareto'][2]).splitlines()[0]
+    b = framework('breakeven', GUIDE['breakeven'][2])
+    assert 'bep 1만 개, 2억 원; margin 60%; profit 4,800만 원, margin of safety 29%' in b and '손익분기 미달' not in b
+    loss = framework('breakeven', ['고정비|1억', '단가|1만 원', '변동비|5천 원', '판매량|1.5만 명'])
+    assert 'check: 손익분기 미달' in loss and '예상 판매량이 손익분기보다 25% 적습니다' in loss and '2만 명' in loss
+    l = framework('logic', GUIDE['logic'][2])
+    assert 'check' not in l.splitlines()[0] and 'free below from top' in l and '수료율' in l
+    assert 'check 지표 없음 성과, 영향' in framework('logic', ['a', 'b', 'c', 'd', 'e', 'f'])
+    for kind, items, msg in (('errc', ['a'], '4개'), ('canvas', ['a|b|c', 'x|1|2|3'], '둘 이상'), ('canvas', ['a|b|c', 'x|1|2', 'y|1|2|3'], '칸 수'),
+                             ('stp', ['a|1|2'], '둘 이상'), ('pdca', ['a', 'b'], '4개'), ('5why', ['a', 'b'], '2~5'),
+                             ('pareto', ['a|1', 'b|x'], '원인\\|건수'), ('breakeven', ['고정비|1', '단가|1'], '모두'),
+                             ('breakeven', ['고정비|1', '단가|1', '변동비|2'], '커야'), ('logic', ['a'], '5개')):
+        with pytest.raises(ValueError, match=msg):
+            framework(kind, items)
