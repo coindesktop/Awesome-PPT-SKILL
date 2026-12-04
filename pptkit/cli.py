@@ -133,6 +133,8 @@ def main(argv=None):
     if hasattr(sys.stderr, "reconfigure"):
         sys.stderr.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(prog="pptkit")
+    from . import __version__
+    ap.add_argument("--version", action="version", version=f"pptkit {__version__}")  # what CHANGELOG.md calls it
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     p = sub.add_parser("profile", help="who the user is (~/.pptkit/profile.yaml)")

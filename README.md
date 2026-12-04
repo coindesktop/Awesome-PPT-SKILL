@@ -25,6 +25,9 @@ pptkit install-skill                                                  # ~/.claud
 # Codex: pptkit install-skill --dest ~/.codex/skills/ppt
 ```
 
+이미 설치했다면 같은 명령에 `--force`를 붙여 다시 설치하고 `pptkit --version`으로 버전을 확인합니다. 버전마다 바뀐 점과
+옮겨 오는 방법은 [변경 기록](CHANGELOG.md)에 있습니다.
+
 `selftest`는 `pptkit-selftest/`에 `selftest.pptx`, PowerPoint 렌더 이미지, 장별 확인 목록(`selftest-checklist.md`)을 만듭니다. 흐름도 상자를 끌어 화살표가 따라오는지, QR이 휴대폰으로 읽히는지는 직접 확인합니다.
 
 개발용: `git clone` 후 `./scripts/setup.sh` (의존성, `pip install -e .`, 렌더 확인용 LibreOffice·한국어 폰트).
@@ -138,6 +141,7 @@ Claude Code에서 "이 CSV로 본부장 보고용 PPT 8장 만들어줘"처럼 �
 
 ## 문서
 
+- 변경 기록과 업그레이드: [`CHANGELOG.md`](CHANGELOG.md)
 - 기획: [`docs/plan/01-spec.md`](docs/plan/01-spec.md), [장표 패턴](docs/plan/02-slide-patterns.md), [통계 연결](docs/plan/03-data-sources.md), [개인화](docs/plan/04-personalization.md)
 - 조사: [`docs/research/landscape.md`](docs/research/landscape.md), 레퍼런스: [`references/`](references/README.md)
 

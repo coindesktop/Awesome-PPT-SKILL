@@ -680,6 +680,24 @@ def test_korean_holidays_calendar_and_gantt_shading():
     assert "#FBE3E0" in g and "설날" in g and "2026.12" not in g  # holiday bands; no label for the sliver of December
 
 
+def test_version_and_changelog():
+    import contextlib
+    import io
+    import pptkit
+    from pptkit import cli
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        try:
+            cli.main(["--version"])
+        except SystemExit:
+            pass
+    assert out.getvalue().strip() == f"pptkit {pptkit.__version__}"
+    root = Path(__file__).resolve().parents[1]
+    assert 'dynamic = ["version"]' in (root / "pyproject.toml").read_text(encoding="utf-8")  # one source: pptkit/__init__.py
+    log = (root / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert f"## {pptkit.__version__} (" in log and "옮겨 오기" in log
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

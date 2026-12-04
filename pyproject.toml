@@ -1,6 +1,6 @@
 [project]
 name = "pptkit"
-version = "0.2.0"
+dynamic = ["version"]  # from pptkit/__init__.py
 description = "Personalized, token-lean PowerPoint generation CLI (Claude skill included)"
 requires-python = ">=3.10"
 dependencies = ["python-pptx>=1.0", "pandas>=2", "openpyxl", "pyyaml", "lxml", "segno>=1.6,<2"]
@@ -14,6 +14,9 @@ pptkit = "pptkit.cli:main"
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "pptkit/__init__.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["pptkit"]
