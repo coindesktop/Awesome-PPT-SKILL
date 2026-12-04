@@ -284,6 +284,20 @@ def main(argv=None):
     hp.add_argument("--accent", default="#1F3A68")
     hp = hs.add_parser("frameworks", help="어떤 프레임워크를 쓸지: 목적 단어로 추천하고 바로 실행되는 예시를 보여 줌")
     hp.add_argument("words", nargs="*", help="목적이나 종류(우선순위, 시장 규모, 경쟁, swot …). 없으면 전체 목록")
+    from .html_panels import PATTERNS as PANELS
+    hp = hs.add_parser("panels", help="한 장에 의도가 둘 이상일 때의 구도(" + "·".join(PANELS) + "): 패널 좌표·머리말·관계어 -> 편집형 조각")
+    hp.add_argument("pattern", nargs="?", choices=list(PANELS), help="없으면 구도 목록")
+    hp.add_argument("--heads", nargs="*", default=[], help='panel headers in order ("원인: 첫 주문 전 이탈 48%%"); lead: the claim')
+    hp.add_argument("--kpi", nargs="*", default=[], help='kpi-top: "지표|값|변화" tiles, 2-4')
+    hp.add_argument("--relation", nargs="*", default=[], help="flow3/split: the words between panels (그래서, 왜냐하면, vs, 대신)")
+    for k, v in (("--left", 64), ("--top", 170), ("--width", 1152), ("--height", 480)):
+        hp.add_argument(k, type=float, default=v)
+    hp.add_argument("--accent", default="#164F46")
+    hp = hs.add_parser("facts", help='패널을 읽어 주는 큰 숫자 묶음: "48%%|첫 주문 전 이탈" -> 편집형 조각')
+    hp.add_argument("items", nargs="+", help='"값|설명"')
+    for k, v in (("--left", 64), ("--top", 170), ("--width", 360), ("--height", 480)):
+        hp.add_argument(k, type=float, default=v)
+    hp.add_argument("--accent", default="#164F46")
     hp = hs.add_parser("photo", help="사진(Openverse, CC0·퍼블릭 도메인): 후보 이미지 → --deck --pick으로 덱에 넣기")
     hp.add_argument("words", help="회의 / 서울 야경 / \"office meeting\"")
     hp.add_argument("--deck", help="the deck .html: save the picked photo next to it")

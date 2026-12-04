@@ -8,6 +8,7 @@ from collections import Counter
 from io import BytesIO
 import json
 import math
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -274,6 +275,30 @@ def detail_notes(data):
                 shown = (w * h) / (nw * scale * nh * scale)
                 if shown < 0.5:
                     notes.append(f'S{n}: {name(e)}의 {1 - shown:.0%}가 잘려 보이지 않습니다. 중요한 부분이 남는지 보고, 필요하면 원본을 미리 잘라 두세요.')
+    return notes
+
+
+def intent_notes(data, source=None):
+    """A slide asked to carry too much: several frameworks, many large numbers or several charts and tables at
+    once. One slide holds one claim and at most two supporting parts (references/multi-intent.md)."""
+    notes = []
+    sections = re.split(r'<section\b', Path(source).read_text(encoding='utf-8'))[1:] if source else []
+    for n, slide in enumerate(data['slides'], 1):
+        sec = sections[n - 1] if n <= len(sections) else ''
+        frames = len(re.findall(r'<!-- framework ', sec))
+        if frames >= 3:
+            notes.append(f'S{n}: 프레임워크 {frames}개가 한 장에 있습니다(의도 {frames}개). 주인공 하나를 정해 '
+                         'pptkit html panels main-side·stack으로 위계를 주거나 장을 나누세요.')
+        elif frames == 2 and '<!-- panel ' not in sec:
+            notes.append(f'S{n}: 프레임워크 2개는 pptkit html panels split·main-side로 격자·머리말·관계어를 맞추세요.')
+        es = slide['entries']
+        big = [e for e in es if e['kind'] == 'text' and not e.get('title') and max((r['size'] for r in e.get('runs', [])), default=0) >= 40]
+        if len(big) >= 5:
+            notes.append(f'S{n}: 큰 숫자·문장 {len(big)}개가 서로 경쟁합니다. 가장 중요한 하나만 크게, 나머지는 셋 이하로 줄이세요.')
+        blocks = [e for e in es if e['kind'] in ('chart', 'table', 'map')]
+        if len(blocks) >= 3:
+            notes.append(f'S{n}: 차트·표·지도 {len(blocks)}개가 한 장에 있습니다. 결론에 가장 직접적인 하나를 주인공으로 두고 '
+                         '나머지는 다음 장이나 부록으로 옮기세요.')
     return notes
 
 
@@ -1581,6 +1606,14 @@ def run(args):
     if action=='frameworks':
         from .html_frameworks import guide
         return guide(args.words)
+    if action=='panels':
+        from .html_panels import panels, guide
+        if not args.pattern:
+            return guide()
+        return panels(args.pattern,args.heads,args.kpi,args.relation,args.left,args.top,args.width,args.height,args.accent)
+    if action=='facts':
+        from .html_panels import facts
+        return facts(args.items,args.left,args.top,args.width,args.height,args.accent)
     if action=='photo':
         from .html_photos import photos
         return photos(args.words,args.deck,args.pick,args.n,args.shape,args.by,args.left,args.top,args.width,args.height)
@@ -1641,6 +1674,7 @@ def run(args):
                 + ''.join(f'대비 {n}\n' for n in contrast_notes(data))
                 + ''.join(f'접근성 {n}\n' for n in access_notes(data))
                 + ''.join(f'구도 점검 {n}\n' for n in notes)
+                + ''.join(f'의도 {n}\n' for n in intent_notes(data,source))
                 + 'contact-sheet.png와 개별 장표를 열어 디자인을 검수하세요.')
     out=Path(args.out or source.with_suffix('.pptx'))
     from .html_guard import guard, settle
@@ -1655,6 +1689,7 @@ def run(args):
         draft.replace(out)
         draft.with_suffix('.editable.json').replace(out.with_suffix('.editable.json'))
     overlaps=(''.join(f'겹침 {n}\n' for n in overlap_notes(data))+''.join(f'배치 {n}\n' for n in detail_notes(data))
+              +''.join(f'의도 {n}\n' for n in intent_notes(data,source))
               +''.join(f'{n}\n' for n in _template_notes(data,template))
               +''.join(f'대비 {n}\n' for n in contrast_notes(data)))
     from .html_fonts import missing

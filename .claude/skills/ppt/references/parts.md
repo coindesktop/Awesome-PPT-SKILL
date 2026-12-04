@@ -8,6 +8,7 @@
 | 항목을 구별하는 기호 | `<i data-pptx="icon" data-icon="users">` (선, Lucide). 이름은 `pptkit icons 매출` | 장식으로 모든 제목에 붙이지 않는다 |
 | KPI 카드처럼 면으로 보이는 기호 | 같은 태그에 `data-weight="duotone"`·`"fill"` (Phosphor). `pptkit icons 원화 --weight fill` | 한 장 안에서 선과 면을 섞지 않는다 |
 | 기획 프레임워크(46종) | `pptkit html frameworks 목적`(예: `우선순위`, `시장 규모`, `경쟁`, `swot`)으로 틀을 고르고, 출력된 예시 명령에서 항목만 바꿔 `pptkit html framework <종류> ...`를 실행한다. 표 자료는 `리스크.csv`처럼 파일 하나, 발표에서 칸씩 보이려면 `--reveal`. 세부 형식은 계약의 기획 프레임워크 절 | 틀을 채우는 것이 목적이 아니다: 칸마다 근거 있는 내용 2~4줄, 남는 아래 공간(`free below from top`)에 시사점 한 줄. 조각 첫 줄 주석의 `numbers check`·`check`는 고치고 넘어간다 |
+| 한 장에 의도 여럿(주장+근거, 비교, 흐름, 요약) | `pptkit html panels`로 구도 목록 → `pptkit html panels main-side --heads "…" "…"`, 주석의 좌표로 `framework`·`facts`·차트를 채움. `pptkit html facts "48%|첫 주문 전 이탈"`은 큰 숫자 묶음 | 주인공 하나만 강조색, 보조는 출력된 secondary accent. 판단 기준은 [여러 의도](multi-intent.md) |
 | 단계·깔때기·연혁·피라미드·2×2·순환 | `pptkit html diagram <종류> "라벨\|설명" ...` | 화살표·마름모 하나는 shape에 `data-shape="chevron"` 등 |
 | 10명 중 7명·하비 볼·평점·달성률 | `pptkit html infographic pictogram\|harvey\|rating\|progress` | |
 | 업무 절차·결재 흐름 | `pptkit html flow 절차.csv` (단계·담당·다음·종류) | 화살표는 상자에 붙어 PowerPoint에서 옮겨도 이어진다 |

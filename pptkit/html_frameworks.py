@@ -487,7 +487,7 @@ def _okr(items, left, top, width, height, accent):
             out.append(progress(round(r * 100), left + width * 0.55, y + rh / 2 - 2, width * 0.42, 14, color))
             num = lambda v: f'{v:,.0f}' if v == int(v) and abs(v) >= 1000 else f'{v:g}'  # 12,000 not 12000
             path = (f'{num(base)} → ' if base is not None else '') + f'{num(now)} / {"≤" if lower else ""}{num(goal)}'
-            out.append(_text(left + width * 0.55, y + 6, width * 0.42 - 80, 22, f'{path} · {word}', 13, color, True))
+            out.append(_wrap(left + width * 0.55, y + 6, width * 0.42, 22, f'{path} · {word}', (13, 12, 11), color, True))
             y += rh + gap
         y += 4
     return '\n'.join(out)
@@ -3037,13 +3037,14 @@ def _rice(rows, left, top, width, height, accent):
     shaky = [r[0] for r in scored if r[3] < 0.5]
     out = [f'<!-- framework priority: RICE top {", ".join(r[0] for r in scored[:3])}'
            f'{"; check: 확신 50% 미만 " + ", ".join(shaky) if shaky else ""} -->']
-    head = 30
-    rh = min(58, (height - head - 26) / len(scored))
+    head, foot = 30, 40
+    rh = min(58, (height - head - foot) / len(scored))
     best = scored[0][5] or 1
-    lab, bar_w = width * 0.3, width * 0.36
+    narrow = width < 800  # a panel beside another part: names get more room, the formula moves to the note
+    lab, bar_w = width * (0.36 if narrow else 0.3), width * (0.3 if narrow else 0.36)
     out.append(_text(left + 40, top, lab - 40, 22, '과제', 12, MUTED, True))
-    out.append(_text(left + lab, top, bar_w, 22, 'RICE 점수 = 도달 × 영향 × 확신 ÷ 노력', 12, MUTED, True))
-    out.append(_text(left + lab + bar_w + 24, top, width - lab - bar_w - 24, 22, '도달 · 영향 · 확신 · 노력(인월)', 12, MUTED, True))
+    out.append(_text(left + lab, top, bar_w, 22, 'RICE 점수' if narrow else 'RICE 점수 = 도달 × 영향 × 확신 ÷ 노력', 12, MUTED, True))
+    out.append(_wrap(left + lab + bar_w + 24, top, width - lab - bar_w - 24, 22, '도달·영향·확신·노력', (12, 11, 10), MUTED, True))
     for n, (name, reach, impact, conf, effort, score) in enumerate(scored, 1):
         out.append(_step(n))
         y = top + head + (n - 1) * rh
@@ -3056,8 +3057,10 @@ def _rice(rows, left, top, width, height, accent):
         out.append(_text(left + lab + bar_w - 64, y, 64, rh, f'{score:,.0f}' if score >= 10 else f'{score:.1f}', 15,
                          _mix(accent, INK, 0.25) if n <= 3 else INK, True, 'right'))
         detail = f'{_korean(reach) if reach >= 1e4 else f"{reach:,.0f}"} · {impact:g} · {conf:.0%} · {effort:g}'
-        out.append(_text(left + lab + bar_w + 24, y, width - lab - bar_w - 32, rh, detail + ('  확신 낮음' if conf < 0.5 else ''), 13,
+        dw = width - lab - bar_w - 32
+        out.append(_wrap(left + lab + bar_w + 24, y + (rh - 36) / 2, dw, 36, detail + ('\n확신 낮음' if conf < 0.5 else ''), (13, 12, 11),
                          '#8A5300' if conf < 0.5 else MUTED, conf < 0.5))
-    out.append(_text(left, top + height - 20, width, 20, '영향 3 대단히 큼 · 2 큼 · 1 보통 · 0.5 작음 · 0.25 아주 작음 / 확신은 근거가 '
-                     '있는 만큼(100% 자료, 80% 일부 자료, 50% 짐작)', 12, MUTED))
+    out.append(_wrap(left, top + height - foot + 4, width, foot - 4, ('RICE = 도달 × 영향 × 확신 ÷ 노력 · ' if narrow else '')
+                     + '영향 3 대단히 큼 · 2 큼 · 1 보통 · 0.5 작음 · 0.25 아주 작음 · 확신은 근거만큼(100% 자료, 80% 일부, 50% 짐작)',
+                     (12, 11, 10), MUTED))
     return '\n'.join(out)

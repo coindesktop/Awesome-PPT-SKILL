@@ -1515,3 +1515,45 @@ def test_detail_notes_catch_overlaps_hidden_text_spills_edges_and_bad_pictures(t
     <p data-pptx="text" style="position:absolute;left:650px;top:302px;width:120px;font-size:20px">칩 위 이름</p>'''
     notes = html_deck.detail_notes(html_deck._measure(html(tmp_path, line)))
     assert notes == ["S1: 글 '선이 지나가는 이름' 위로 선이 지나갑니다. 글이나 선을 옮기세요."]  # the chipped name is fine
+
+
+def test_panels_facts_and_intent_notes(tmp_path, capsys):
+    from pptkit.html_panels import panels, facts, fits, muted, PATTERNS
+    from pptkit.html_frameworks import framework
+    from pptkit import cli
+    for pattern in PATTERNS:
+        frag = panels(pattern, ['가', '나', '다', '라'], ['매출|1,321억|+12%', '이탈|48%|−5%p 개선', '원가|8%|악화'])
+        assert frag.startswith(f'<!-- panel {pattern}: 1 ') and 'secondary accent' in frag and 'fits: facts' in frag
+        assert not html_deck.contrast_notes(html_deck._measure(html(tmp_path, frag))), pattern
+    lead = panels('lead', ['결론 문장입니다', '근거 머리말'])
+    assert '1 lead' in lead and '2 main' in lead and '>결론 문장입니다</p>' in lead and '>근거 머리말</p>' in lead
+    kpi = panels('kpi-top', ['a', 'b'], ['매출|1|+12%', '이탈|48%|−5%p 개선', '원가|8%|+2%p 악화'])
+    assert kpi.count('#17734A') == 2 and kpi.count('#B3261E') == 1  # the word decides, not the sign
+    split = panels('split', ['A', 'B'], relations=['vs'])
+    assert '>vs</p>' in split and split.count('height:2px;background:#164F46') == 0  # two equals: no primary rule
+    assert panels('flow3', ['a', 'b', 'c'], relations=['왜?', '그래서']).count('data-shape="arrow-right"') == 2
+    assert muted('#164F46') != '#164F46' and 'okr' in fits(376, 436) and 'bmc' not in fits(376, 436) and 'bmc' in fits(752, 436)
+    f = facts(['48%|첫 주문 전 이탈', '14.8%|추천 전환'], 840, 214, 376, 436, '#164F46')
+    assert f.count('color:#164F46') == 1 and '>첫 주문 전 이탈</p>' in f
+    with pytest.raises(ValueError, match='2~4개'):
+        panels('kpi-top', ['a'], ['x|1'])
+    with pytest.raises(ValueError, match='구도는'):
+        panels('grid9')
+    cli.main(['html', 'panels'])
+    assert '한 장에 의도가 둘 이상' in capsys.readouterr().out
+    # intent check: three frameworks on one slide, two without panels, many big numbers, many charts
+    three = framework('okr', ['a|b', 'x|1|2', 'y|1|2'], 64, 170, 360, 200) * 3
+    src = html(tmp_path, three)
+    assert '프레임워크 3개' in ''.join(html_deck.intent_notes(html_deck._measure(src), src))
+    two = framework('okr', ['a|b', 'x|1|2', 'y|1|2'], 64, 170, 500, 300) + framework('okr', ['a|b', 'x|1|2', 'y|1|2'], 640, 170, 500, 300)
+    src = html(tmp_path, two)
+    assert 'panels split' in ''.join(html_deck.intent_notes(html_deck._measure(src), src))
+    src = html(tmp_path, panels('split', ['a', 'b']) + two)
+    assert not html_deck.intent_notes(html_deck._measure(src), src)
+    big = ''.join(f'<p data-pptx="text" style="position:absolute;left:{64 + k * 220}px;top:300px;width:200px;font-size:44px">{k}0%</p>' for k in range(5))
+    src = html(tmp_path, big)
+    assert '큰 숫자·문장 5개' in ''.join(html_deck.intent_notes(html_deck._measure(src), src))
+    page = html_deck.HERE / 'system' / 'components' / 'multi-intent.html'
+    data = html_deck._measure(page)
+    assert len(data['slides']) == 6 and not html_deck.intent_notes(data, page) and not html_deck.detail_notes(data)
+    assert not html_deck.contrast_notes(data) and not html_deck.overlap_notes(data)

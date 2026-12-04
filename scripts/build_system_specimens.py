@@ -555,6 +555,55 @@ def frameworks():
     return slides
 
 
+def multi_intent():
+    """One slide, several intents: the seven panel patterns filled with real parts."""
+    from pptkit.html_frameworks import framework
+    from pptkit.html_panels import panels, facts, muted
+    acc='#164F46'; sub=muted(acc)
+    def plan(frag):
+        return {int(m[0]):tuple(int(v) for v in m[2:]) for m in re.findall(r'(\d+) (\w+) --left (\d+) --top (\d+) --width (\d+) --height (\d+)',frag)}
+    def lines(x,y,w,rows,size=18):
+        return ''.join(t(row,x,y+k*round(size*1.9),w,'body',f'font-size:{size}px;line-height:{round(size*1.45)}px') for k,row in enumerate(rows))
+    slides=[]
+    def add(n,label,title,body,note):
+        c=folio(f'MULTI-INTENT / {label}',n,f'pptkit html panels {label.lower()} · 가상 예시')+t(title,64,92,1100,'title',tag='h2')+body
+        slides.append(slide('strategy',c,note))
+    f=panels('lead',['첫 주문 전 이탈을 절반으로 줄이면 줄어든 매출의 70%를 되찾습니다','이탈 사유 7가지 중 넷이 85%']); b=plan(f)
+    add(1,'LEAD','어디서 고객을 잃고 있는가',f
+        +framework('pareto',['포장 파손|42건','배송 지연|31건','품목 누락|12건','신선도 불만|8건','결제 오류|5건','기타|7건','앱 오류|4건'],
+                   *b[2],acc),
+        '결론(왼쪽)과 근거 하나(오른쪽). 결론 문장은 근거의 숫자를 그대로 쓴다.')
+    f=panels('main-side',['퍼널: 단계별 사용자 수와 전환율','읽는 법']); b=plan(f)
+    add(2,'MAIN-SIDE','추천 전환이 가장 약하고, 첫 주문 전환은 목표에 못 미칩니다',f
+        +framework('aarrr',['획득|120,000|앱 설치','활성화|48,000|첫 주문|50%','유지|21,600|30일 재구매|40%','추천|3,200|초대 링크|10%',
+                            '수익|15,000|유료 구독'],*b[1],acc)
+        +facts(['14.8%|유지 → 추천 전환, 다섯 단계 중 가장 낮음','40%|첫 주문 전환, 목표 50%에 못 미침','12.5%|획득에서 수익까지 전체 전환'],*b[2],sub),
+        '주 근거는 강조색, 오른쪽 해석은 보조색. 해석 숫자는 왼쪽 그림에서 다시 찾을 수 있어야 한다.')
+    f=panels('split',['2026 실적','2027 목표'],relations=['→']); b=plan(f)
+    add(3,'SPLIT','첫 주문 전환을 40%에서 55%로 올려 유료 구독을 두 배로',f
+        +framework('aarrr',['획득|120,000','활성화|48,000','유지|21,600','추천|3,200','수익|15,000'],*b[1],sub)
+        +framework('aarrr',['획득|130,000','활성화|71,500|첫 주문|55%','유지|32,200','추천|6,400','수익|30,000'],*b[2],acc),
+        '같은 틀·같은 순서로 나란히. 과거는 보조색, 목표는 강조색. 사이의 관계어는 vs·→·대신 중 하나.')
+    f=panels('flow3',['문제','원인','대책'],relations=['왜?','그래서']); b=plan(f)
+    add(4,'FLOW3','종이 검수가 새벽 배송을 늦춥니다. 검수 스캐너로 막습니다',f
+        +facts(['12%|새벽 배송 지연률(목표 5% 이하)','30분|차량 평균 출발 지연'],*b[1],sub)
+        +lines(b[2][0],b[2][1]+8,b[2][2],['포장이 출발 시각까지 끝나지 않는다','입고 검수가 늦게 끝난다','검수를 종이 목록으로 대조한다'])
+        +facts(['2주|바코드 검수 스캐너 도입','−70%|검수 시간(시범 센터)'],*b[3],acc),
+        '세 칸은 같은 폭·같은 위쪽 선. 관계어는 화살표 위에 짧게. 결론인 대책 칸만 강조색.')
+    f=panels('kpi-top',['목표 진척','먼저 할 일(RICE)'],['매출|1,321억 원|+12%','구독 가구|8,200|+18%','첫 주문 전 이탈|48%|−5%p 개선']); b=plan(f)
+    add(5,'KPI-TOP','구독이 성장을 이끌고, 남은 과제는 첫 주문 전 이탈입니다',f
+        +framework('okr',['지역 1위 신선 구독|3개 시 진출','구독 가구|8,200|12,000|6,000','첫 주문 전환(%)|40|55|35'],*b[1],acc)
+        +framework('priority',['결제 단계 축소|5,000|2|80%|1','픽업 예약|3,000|1|90%|1.5','지역 확장|20,000|3|50%|8','추천 알고리즘|8,000|1|40%|3'],*b[2],sub),
+        '위 수치 띠는 이 장의 요약, 아래 두 칸은 그 근거. 수치는 셋, 많아도 넷.')
+    f=panels('stack',['1년 로드맵','정시율','첫 주문 전 이탈','손익분기']); b=plan(f)
+    add(6,'STACK','올해는 구독 개편, 내년은 지역 확장을 검토합니다',f
+        +framework('roadmap',['Now|정기 구독 개편: 주기·품목 변경*; 결제 단계 축소','Next|산지 라이브; 기업 구독','Later|지역 확장: 부산·대구 검토'],*b[1],acc)
+        +facts(['95%|목표 정시율(현재 91%)'],*b[2],sub)+facts(['24%|목표 이탈률(현재 48%)'],*b[3],sub)
+        +facts(['1만 개|월 손익분기 판매량'],*b[4],sub),
+        '위의 넓은 칸이 주인공, 아래 세 칸은 같은 크기의 보조 수치.')
+    return slides
+
+
 def main():
     compile_tokens()
     modes={'editorial':editorial(),'product':product(),'strategy':strategy()}
@@ -571,6 +620,9 @@ def main():
     (components/'diagrams.html').write_text(document('diagrams',diagrams()),encoding='utf-8')
     framework_slides=frameworks()
     (components/'frameworks.html').write_text(document('frameworks',framework_slides),encoding='utf-8')
+    multi=multi_intent()
+    (components/'multi-intent.html').write_text(document('multi-intent',multi),encoding='utf-8')
+    print(f'Multi-intent examples: {len(multi)} slides')
     print('Diagram examples: 8 slides')
     print(f'Framework examples: {len(framework_slides)} slides')
     print('Schedule and organisation examples: 2 slides')
