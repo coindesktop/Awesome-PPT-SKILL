@@ -1319,3 +1319,46 @@ def test_market_funnel_priority_moscow_scenario_and_guide(tmp_path, capsys):
                            ('scenario',['규제','수요|a|b','a','b','c','d'],'축 이름')):
         with pytest.raises(ValueError,match=msg):
             framework(kind,items)
+
+
+def test_framework_depth_residual_attitude_roots_scq_targets_mustpass_ipa(tmp_path):
+    from pptkit.html_frameworks import framework
+    risk=['콜드체인|4|5|이중 냉장 계약|물류팀|2,3','유출|2|5|권한 분리|보안팀|1,4','규제|3|4']
+    stake=['지자체|9|8|-|개별 면담','경영진|8|6|+|월간 보고','상인회|5|9|0|상생 협약','언론|4|4']
+    pos=['저가|프리미엄|소량|대량|원 크기 = 매출','A|7|4|1200','B|7.5|8|800','C*|8|7.4|300|8.5,6','D|3|3|2000']
+    fish=['배송 지연','사람|이탈; 교육 부족*','방법|수기 배차*; 재계산','설비|차량 부족']
+    minto=['S: 수도권 성장','C: 가입 둔화','Q: 어디로?','확장 > 수요 > 대기 4,200','확장 > 수요 > 검색 35%','확장 > 역량 > 생산자']
+    funnel=['획득|120,000|설치','활성화|48,000|첫 주문|50%','유지|21,600|재구매|40','추천|3,200|초대']
+    dec=['대안|보안:필수|비용:50|품질:50','A사|O|5|3','B사|X|5|5','C사|통과|3|4.8']
+    ipa=['배송|4.6|3.1','신선|4.8|4.5','가격|4.2|3.4','포장|3.1|4.2','앱|3.5|3.0']
+    cases={'risk':risk,'stakeholder':stake,'positioning':pos,'fishbone':fish,'minto':minto,'aarrr':funnel,'decision':dec,'ipa':ipa}
+    for kind,items in cases.items():
+        frag=framework(kind,items,top=40,height=600)
+        assert not html_deck.contrast_notes(html_deck._measure(html(tmp_path,frag))), kind
+    r=framework('risk',risk)
+    assert 'exposure 42 → 22' in r and '20점 → 6점' in r and '대응: 이중 냉장 계약 · 담당: 물류팀' in r and '−48%' in r and '○ 대응 후' in r
+    s=framework('stakeholder',stake)
+    assert 'check 영향력 큰 반대 지자체' in s and '개별 설득 계획 필요' in s and '#B3261E' in s and '#17734A' in s
+    assert s.index('>지자체<')<s.index('>상인회<')<s.index('>언론<')  # 집중 관리 before 정보 공유 before 모니터링
+    assert 'check' not in framework('stakeholder',['a|9|8|+','b|2|3']).splitlines()[0]
+    p=framework('positioning',pos)
+    assert 'scale 0-10' in p and '원 넓이 = 매출' in p and '목표 위치' in p
+    assert 'scale' not in framework('positioning',['a|b|c|d','x|1|2','y|-3|4']).splitlines()[0]
+    f=framework('fishbone',fish)
+    assert 'root 교육 부족, 수기 배차' in f and '사람 (2)' in f and '핵심 원인' in f and 'root' not in framework('fishbone',['문제','사람|이탈','b|c']).splitlines()[0]
+    m=framework('minto',minto)
+    assert 'check: 근거 하나뿐 역량' in m and '>상황<' in m and 'data-from="mt-scq2"' in m and 'data-step="' not in m
+    assert 'check' not in framework('minto',['a > b > c','a > b > d','a > e > f','a > e > g']).splitlines()[0]
+    a=framework('aarrr',funnel)
+    assert 'below target 활성화' in a and '목표 50% 미달' in a and '목표 40%' in a and '목표 40% 미달' not in a
+    d=framework('decision',dec)
+    assert d.startswith('<!-- framework decision: A사') and 'knocked out B사' in d and '미충족' in d and '>탈락<' in d
+    assert d.index('>A사')<d.index('>C사')<d.index('>B사')  # the knocked-out one ranks last
+    one=framework('decision',['대안|보안:필수|비용:100','A|O|3','B|X|5'])
+    assert '필수 기준을 충족한 대안은 A 하나' in one
+    i=framework('ipa',ipa)
+    assert 'focus 배송, 가격' in i and i.index('>배송<')<i.index('>가격<')<i.index('>신선<') and '차이 +1.5' in i
+    for kind,items,msg in (('decision',['대안|보안:필수|비용:1','A|X|3','B|X|5'],'필수 기준'),('ipa',['a|1|2','b|2|3'],'3~12'),
+                           ('ipa',['a|x|1','b|1|1','c|1|1'],'중요도\\|만족도')):
+        with pytest.raises(ValueError,match=msg):
+            framework(kind,items)
