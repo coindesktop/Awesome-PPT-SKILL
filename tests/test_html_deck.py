@@ -1442,3 +1442,38 @@ def test_errc_canvas_stp_pdca_5why_pareto_breakeven_logic(tmp_path):
                              ('breakeven', ['고정비|1', '단가|1', '변동비|2'], '커야'), ('logic', ['a'], '5개')):
         with pytest.raises(ValueError, match=msg):
             framework(kind, items)
+
+
+def test_framework_depth_baseline_portfolio_allocation_cost_traits_weights_rice_sensitivity_alignment(tmp_path):
+    from pptkit.html_frameworks import framework, GUIDE
+    for kind in ('okr', 'bcg', 'ansoff', 'valuechain', '7s', 'persona', 'gap', 'priority', 'breakeven'):
+        frag = framework(kind, GUIDE[kind][2], top=40, height=600)
+        assert not html_deck.contrast_notes(html_deck._measure(html(tmp_path, frag))), kind
+    o = framework('okr', ['지역 1위|확장', '구독 가구|8200|12000|6000|성장팀', '재구매율(%)|62|70|55', '불량률(%)|6|4↓|8'])
+    assert 'average 44%' in o and '6,000 → 8,200 / 12,000' in o and '>성장팀<' in o and 'check' not in o.splitlines()[0]
+    assert '62 / 70' in framework('okr', ['a|b', 'x|62|70', 'y|1|2']) and 'O1 KR 1개' in framework('okr', ['a|b', 'x|1|2'])
+    b = framework('bcg', ['구독|18|1.6|420', '픽업|9|0.6|180', '밀키트|14|0.3|60', 'PB|3|0.4|300'])
+    assert 'star 44%, cash cow 0%' in b and '캐시카우 없음' in b and '개 매출 50%' in b and '매출 비중: 스타 44%' in b
+    a = framework('ansoff', ['시장 침투 (50%)|a', '제품 개발* (20%)|b', '(15%)|c', '다각화 (35%)|d'])
+    assert 'allocation 50/20/15/35' in a and '배분 합 120%' in a and '다각화 35%: 위험 큼' in a and '>시장 개발<' in a
+    assert 'border:3px solid' in a and 'check' not in framework('ansoff', GUIDE['ansoff'][2]).splitlines()[0]
+    v = framework('valuechain', GUIDE['valuechain'][2])
+    assert 'cost 92%, margin 8%; largest 출하 물류' in v and '원가 24% · 최대' in v and '>8%<' in v
+    assert '원가 합 104%' in framework('valuechain', ['a (50%)|x', 'b (54%)|y'] + ['c|z'] * 7)
+    s = framework('7s', GUIDE['7s'][2])
+    assert 'check 정렬 안 됨 구조' in s and '구조 ⚠' in s and '#B3261E' in s and '정렬 안 된 연결' in s
+    assert 'check' not in framework('7s', ['a', 'b', 'c', 'd', 'e', 'f', 'g']).splitlines()[0]
+    p = framework('persona', GUIDE['persona'][2])
+    assert '2 traits' in p and '>성향<' in p and '>채널<' in p and '>품질 중시<' in p
+    g = framework('gap', GUIDE['gap'][2])
+    assert 'priority 산지 신뢰도, 불량률' in g and '우선 개선' in g and '달성 48%' in g and '3.1→1.5↓%' in g
+    assert 'largest b' in framework('gap', ['a|3|4', 'b|1|4'])
+    r = framework('priority', ['결제|5,000|2|80%|1', '확장|20000|3|50|8', '추천|8000|1|0.4|3'])
+    assert 'RICE top 결제, 확장, 추천' in r and '확신 50% 미만 추천' in r and '8,000' in r and '3,750' in r
+    e = framework('breakeven', GUIDE['breakeven'][2])
+    assert '단가 −10% → 1.2만 개(+20%)' in e and '고정비 +10% → 1.1만 개(+10%)' in e and '변동비 +10% → ' in e
+    assert '단가 −10% → 손익분기 없음' in framework('breakeven', ['고정비|1억', '단가|1만', '변동비|9,500'])
+    for kind, items, msg in (('priority', ['a|1|1|1|0'], '0보다'), ('gap', ['a|x|1'], '중요도'),
+                             ('persona', ['a|b|c'], '하나 이상')):
+        with pytest.raises(ValueError, match=msg):
+            framework(kind, items)
