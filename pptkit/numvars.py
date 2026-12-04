@@ -8,6 +8,7 @@ import re
 import shutil
 from pathlib import Path
 
+from . import textio
 from . import data
 
 REF = re.compile(r"\$([A-Za-z_][A-Za-z0-9_]*?)(\.(?:abs|dir|rise|val))?(?![A-Za-z0-9_])"
@@ -307,7 +308,7 @@ def backup(old, meta, values, out: Path):
 def report(md_path):
     from .render import parse
     md_path = Path(md_path)
-    meta, _ = parse(md_path.read_text(encoding="utf-8"))
+    meta, _ = parse(textio.read(md_path))
     if not meta.get("vars"):
         return "no `vars:` in the front matter"
     return "\n".join(f"${k} = {v}" for k, v in resolve(meta, md_path.parent).items())

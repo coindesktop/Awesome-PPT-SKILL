@@ -95,6 +95,7 @@ pptkit html init deck.html --design editorial
 `deck.assets/components/working-artifacts.html`에는 안내지·기록지, 교육 검토지, 실행 조건표의 편집형 예제 3장이 있다.
 필요한 장표의 구조를 가져오고 내용·색·서체는 현재 덱에 맞춘다. 모든 덱에 사용물을 억지로 만들지는 않는다.
 PPT를 여는 PC에는 덱과 같은 Pretendard가 있어야 한다. `build`가 이 PC에 없는 서체를 경고하면 `pptkit html fonts --install`.
+글자 깨짐은 `build`가 막는다: 한글 런은 한국어(ko-KR)·한글 글꼴로, 글꼴에 없는 이모지·한자·기호는 Windows 글꼴로 따로 지정해 `글꼴에 없는 글자 →` 줄로 알리고, 한글은 띄어쓰기에서 줄을 바꾼다(`word-break:keep-all`). 파일은 UTF-8로 쓰고, cp949로 저장된 CSV·md도 읽는다.
 회사 PPT 템플릿을 써야 하면 [회사 템플릿](references/templates.md)을 따른다.
 각 `section.slide`는 1280×720px 고정 크기다. 공통 색·서체는 CSS 변수로 관리하고,
 [HTML 변환 규칙](references/html-contract.md)에 맞춰 `data-pptx`를 표시한다.

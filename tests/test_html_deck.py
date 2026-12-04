@@ -929,10 +929,10 @@ def test_selftest_deck_lists_what_to_check(tmp_path):
     from pptkit.html_selftest import selftest
     msg=selftest(tmp_path/'st',render=False)
     prs=Presentation(tmp_path/'st'/'selftest.pptx')
-    assert len(prs.slides)==12 and all(s.notes_slide.notes_text_frame.text.startswith('확인할 것:') for s in prs.slides)
+    assert len(prs.slides)==13 and all(s.notes_slide.notes_text_frame.text.startswith('확인할 것:') for s in prs.slides)
     assert not _schema_problems(tmp_path/'st'/'selftest.pptx')  # every part, against the ISO schema
     checklist=(tmp_path/'st'/'selftest-checklist.md').read_text(encoding='utf-8')
-    assert checklist.count('\n12. ')==1 and '상자를 아래로 끌어' in checklist and '글꼴' in msg
+    assert checklist.count('\n13. ')==1 and '상자를 아래로 끌어' in checklist and '띄어쓰기에서' in checklist and '글꼴' in msg
 
 
 def test_combo_and_area_charts(tmp_path):
@@ -1362,3 +1362,44 @@ def test_framework_depth_residual_attitude_roots_scq_targets_mustpass_ipa(tmp_pa
                            ('ipa',['a|x|1','b|1|1','c|1|1'],'중요도\\|만족도')):
         with pytest.raises(ValueError,match=msg):
             framework(kind,items)
+
+
+def test_no_broken_characters_fonts_language_and_wrapping(tmp_path):
+    from pptkit import glyphs, textio
+    from pptkit.html_fonts import missing
+    import zipfile
+    # pieces: what Pretendard lacks goes to a Windows font that has it; joiners stay with their emoji
+    assert glyphs.split('⚠ 확률 前年 👍🏻 ✔ 🇰🇷', 'Pretendard') == [('⚠ 확률 ', None), ('前年 ', glyphs.HANJA),
+        ('👍🏻 ', glyphs.EMOJI), ('✔ ', glyphs.SYMBOL), ('🇰🇷', glyphs.EMOJI)]
+    assert glyphs.has('Pretendard', '⚠') and not glyphs.has('Gowun Batang', '前') and glyphs.korean('Gowun Batang')
+    assert not glyphs.korean('Inter') and missing(['Pretendard', 'Segoe UI Emoji', 'Malgun Gothic'], set()) == ['Pretendard']
+    # a deck saved as cp949 (Notepad "ANSI") still reads as Korean
+    (tmp_path / 'ansi.md').write_bytes('# 매출 보고 ※'.encode('cp949'))
+    assert textio.read(tmp_path / 'ansi.md') == '# 매출 보고 ※'
+    system = html_deck.HERE / 'system'
+    assert 'word-break:keep-all' in (system / 'system.css').read_text(encoding='utf-8')
+    source = tmp_path / 'glyph.html'
+    source.write_text(f'''<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="{(system / 'tokens.css').as_uri()}">
+    <link rel="stylesheet" href="{(system / 'system.css').as_uri()}"></head><body><section class="slide">
+    <p data-pptx="text" style="left:64px;top:60px;width:900px;height:60px;font-family:Inter, Pretendard;font-size:28px">매출 前年 對比 👍 ✔ 완료</p>
+    <p data-pptx="text" style="left:64px;top:160px;width:420px;height:140px;font-size:22px;line-height:32px">당일 수확한 제철 식재료를 소량으로 받아보는 정기 구독</p>
+    <table data-pptx="table" style="left:640px;top:160px;width:500px;height:60px;border-collapse:collapse"><tr><td style="font-size:18px">구분 ✅</td></tr></table>
+    <div data-pptx="chart" data-source="c1" style="left:64px;top:360px;width:600px;height:260px"></div>
+    <script type="application/json" id="c1">{{"type":"bar","categories":["서울","부산"],"series":[{{"name":"매출","values":[3,5]}}],"source":"가상"}}</script>
+    </section><script src="{(system / 'chart.umd.js').as_uri()}"></script><script src="{(system / 'charts.js').as_uri()}"></script></body></html>''',
+                      encoding='utf-8')
+    out = tmp_path / 'glyph.pptx'
+    report = html_deck._assemble(html_deck._measure(source), out)
+    assert report['glyph_fallback'] == {glyphs.HANJA: '前年對比', glyphs.EMOJI: '👍✅', glyphs.SYMBOL: '✔'}
+    with zipfile.ZipFile(out) as z:
+        slide = z.read('ppt/slides/slide1.xml').decode('utf-8')
+        chart = next(z.read(n).decode('utf-8') for n in z.namelist() if n.startswith('ppt/charts/chart'))
+        theme = z.read('ppt/theme/theme1.xml').decode('utf-8')
+    assert '<a:latin typeface="Inter"/><a:ea typeface="Pretendard"/>' in slide  # Korean from the stack's Korean font
+    assert re.search(r'lang="ko-KR"[^>]*><a:solidFill>.*?<a:t>매출 </a:t>', slide)
+    assert re.search(r'<a:latin typeface="Malgun Gothic"/><a:ea typeface="Malgun Gothic"/><a:cs typeface="Malgun Gothic"/></a:rPr><a:t>前年 對比 </a:t>', slide)
+    assert '<a:cs typeface="Segoe UI Emoji"/></a:rPr><a:t>✅</a:t>' in slide and 'eaLnBrk="0"' in slide
+    assert '<c:lang val="ko-KR"/>' in chart and '<a:latin typeface="Pretendard"/><a:ea typeface="Pretendard"/>' in chart
+    assert theme.count('<a:ea typeface="Pretendard"/>') == 2
+    assert Presentation(out).slides[0].shapes[0].text_frame.text == '매출 前年 對比 👍 ✔ 완료'  # one text, several runs
+    assert not _schema_problems(out)

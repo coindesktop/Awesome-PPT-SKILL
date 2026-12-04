@@ -315,9 +315,11 @@ def _font(font, style):
     font.bold, font.italic, font.underline = style['bold'], style['italic'], style['underline']
     font._rPr.set('spc',str(round(style.get('tracking',0)*75)))
     _fill(font.fill, style['color'])
-    # Explicit East Asian font avoids a different theme font for Korean characters.
+    # Explicit East Asian font avoids a different theme font for Korean characters: the first family in the CSS
+    # stack that has Hangul ("Inter, Pretendard" sets Latin in Inter and Korean in Pretendard, as the browser did).
+    from .glyphs import korean
     east = OxmlElement('a:ea')
-    east.set('typeface', style['font'])
+    east.set('typeface', next((f for f in style.get('family', []) if korean(f)), style['font']))
     font._rPr.append(east)
 
 
@@ -362,6 +364,7 @@ def _paragraph(tf, entry):
     p.alignment = {'center':PP_ALIGN.CENTER,'right':PP_ALIGN.RIGHT,'end':PP_ALIGN.RIGHT}.get(entry['style']['align'],PP_ALIGN.LEFT)
     p.line_spacing = Pt(entry['style']['lineHeight']*0.75)
     p.space_before = p.space_after = Pt(0)
+    _keep_words(p, entry['style'])
     for record in entry['runs']:
         for index, text in enumerate(record['text'].split('\n')):
             if index:
@@ -370,6 +373,12 @@ def _paragraph(tf, entry):
                 r = p.add_run()
                 r.text = text
                 _font(r.font, record)
+
+
+def _keep_words(p, style):
+    """word-break: keep-all → Korean wraps at spaces, not between syllables (eaLnBrk="0"), as in the browser."""
+    if style.get('keepAll'):
+        p._p.get_or_add_pPr().set('eaLnBrk', '0')
 
 
 def _as_title(shape):
@@ -806,6 +815,7 @@ def _table(slide, entry):
             if record['style'].get('lineHeight'):  # the CSS line height, so rows keep the browser's height
                 p.line_spacing = Pt(record['style']['lineHeight']*0.75)
             p.alignment={'center':PP_ALIGN.CENTER,'right':PP_ALIGN.RIGHT,'end':PP_ALIGN.RIGHT}.get(record['style']['align'],PP_ALIGN.LEFT)
+            _keep_words(p, record['style'])
             for r in p.runs:
                 _font(r.font,record['style'])
         borders=record.get('borders',[{'width':0}]*4)
@@ -882,6 +892,7 @@ def _ink_on(hex_color):
 
 
 _C = '{http://schemas.openxmlformats.org/drawingml/2006/chart}'
+_A = 'http://schemas.openxmlformats.org/drawingml/2006/main'
 
 
 def _point_label(point, color, size, number_format=None, percent=None):
@@ -1023,7 +1034,7 @@ def _chart(slide, entry):
         chart._chartSpace.chart.insert(0, auto_title)
     auto_title.set('val', '1')
     chart.has_legend = (len(series)>1 or kind=='doughnut') and not spec.get('waterfall')
-    font_name, font_size = spec.get('font','Arial'), Pt(spec.get('fontSize',16)*0.75)
+    font_name, font_size = spec.get('font','Pretendard'), Pt(spec.get('fontSize',16)*0.75)  # charts.js draws Pretendard too
     chart.font.name, chart.font.size = font_name, font_size
     label_color=_hex(spec.get('labelColor'),'64716B')
     chart.font.color.rgb=label_color
@@ -1153,7 +1164,25 @@ def _chart(slide, entry):
                 for n,point in enumerate(native.points):
                     _point_label(point,_ink_on(colors[n % len(colors)]),font_size,
                                  '0%' if pct else record.get('labelFormat') or label_format, pct)
+    _chart_korean(chart, font_name)
     return frame
+
+
+def _chart_korean(chart, font_name):
+    """Korean category names and legends: every chart font also as the East Asian font, and the chart's language
+    Korean, so PowerPoint does not draw Hangul in the theme's fallback."""
+    from .glyphs import korean
+    space = chart._chartSpace
+    east = font_name if korean(font_name) else 'Pretendard'
+    for latin in list(space.iter(f'{{{_A}}}latin')):
+        if latin.getnext() is None or latin.getnext().tag != f'{{{_A}}}ea':
+            ea = OxmlElement('a:ea'); ea.set('typeface', east)
+            latin.addnext(ea)
+    lang = space.find(_C + 'lang')
+    if lang is None:
+        lang = OxmlElement('c:lang')
+        space.insert(1 if space.find(_C + 'date1904') is not None else 0, lang)
+    lang.set('val', 'ko-KR')
 
 
 def _assemble(data, output, template=None):
@@ -1189,6 +1218,8 @@ def _assemble(data, output, template=None):
         html_motion.transition(slide, record.get('transition'))
         clicks += html_motion.timing(slide, moving)
         slide.notes_slide.notes_text_frame.text = record['notes']
+    from .glyphs import fix
+    fallback = fix(prs)  # emoji, 한자, ✔: a font that has them; lang ko-KR; the theme's East Asian font
     output=Path(output).resolve()
     output.parent.mkdir(parents=True,exist_ok=True)
     # Validate saved objects before replacing any existing result.
@@ -1210,6 +1241,7 @@ def _assemble(data, output, template=None):
                 **({'images_shrunk':[len(_SHRUNK),sum(a for a,_ in _SHRUNK),sum(b for _,b in _SHRUNK)]} if _SHRUNK else {}),
                 'text_preservation':'passed','visual_review':'pending'}
         if template: report['template']=Path(template).name
+        if fallback: report['glyph_fallback']=fallback
         draft.replace(output)
     from .html_guard import save
     save(output,report)  # report + hash and snapshot, so later PowerPoint edits are noticed before a rebuild
@@ -1218,6 +1250,7 @@ def _assemble(data, output, template=None):
 
 _RENDER_PS = r'''
 param([string]$inputFile,[string]$outputDir,[string]$pdfFile='')
+[Console]::OutputEncoding=[Text.Encoding]::UTF8
 $ErrorActionPreference='Stop'
 $app=New-Object -ComObject PowerPoint.Application
 $deck=$null
@@ -1257,8 +1290,16 @@ def _font_dirs(source, extra=None):
 def _missing_fonts(names, env):
     if not shutil.which('fc-list'):
         return []
-    found=subprocess.run(['fc-list',':','family'],capture_output=True,text=True,env=env).stdout.lower()
+    found=subprocess.run(['fc-list',':','family'],capture_output=True,text=True,encoding='utf-8',errors='replace',env=env).stdout.lower()
     return [n for n in names if n.lower() not in found]
+
+
+def _console(raw):
+    """PowerShell's error text: UTF-8 when it says so, else the Korean Windows code page (cp949), never mojibake."""
+    for enc in ('utf-8','cp949'):
+        try: return raw.decode(enc)
+        except UnicodeDecodeError: pass
+    return raw.decode('utf-8',errors='replace')
 
 
 def render_pptx(source,out,fonts=None,pdf=None):
@@ -1274,7 +1315,7 @@ def render_pptx(source,out,fonts=None,pdf=None):
             script.write_text(_RENDER_PS,encoding='utf-8-sig')
             result=subprocess.run(['powershell','-NoProfile','-File',str(script),str(source),str(out)]+([str(pdf)] if pdf else []),
                                   capture_output=True,timeout=180)
-            if result.returncode: raise RuntimeError('PowerPoint 렌더 실패: '+result.stderr.decode(errors='replace')[-500:])
+            if result.returncode: raise RuntimeError('PowerPoint 렌더 실패: '+_console(result.stderr)[-500:])
         else:
             soffice=shutil.which('soffice')
             if not soffice: raise RuntimeError('PPT 시각 검수에는 Windows PowerPoint 또는 LibreOffice가 필요합니다. 시각 검수 미완료로 보고하세요.')
@@ -1288,7 +1329,8 @@ def render_pptx(source,out,fonts=None,pdf=None):
                                 + ''.join(f'<dir>{d}</dir>' for d in dirs)
                                 + f'<cachedir>{Path(td)/"fc-cache"}</cachedir></fontconfig>',encoding='utf-8')
                 env['FONTCONFIG_FILE']=str(conf)
-            missing=_missing_fonts(_deck_fonts(source),env)
+            from .glyphs import FALLBACKS  # a few emoji/한자/symbol glyphs: not worth a warning about the whole render
+            missing=_missing_fonts([f for f in _deck_fonts(source) if f not in FALLBACKS],env)
             if missing:
                 notes.append('서체 없음: '+', '.join(missing)+' → 이 렌더는 대체 서체로 그려져 줄바꿈·폭이 실제와 다를 수 있습니다. '
                              '서체 파일 폴더를 --fonts로 주거나 설치하세요.')
@@ -1504,4 +1546,5 @@ def run(args):
             f'이미지 {report["images"]} → {out}\n'
             + (f'사진 {report["images_shrunk"][0]}장을 화면 크기의 2배 해상도로 줄임: {report["images_shrunk"][1]/1e6:.1f}MB → '
                f'{report["images_shrunk"][2]/1e6:.1f}MB (원본 그대로 두려면 img에 data-keep)\n' if report.get('images_shrunk') else '')
+            + ''.join(f'글꼴에 없는 글자 → {face}: {chars}\n' for face, chars in report.get('glyph_fallback', {}).items())
             + '편집형 텍스트 보존 검사 통과. PPT 시각 검수는 별도로 필요합니다.')

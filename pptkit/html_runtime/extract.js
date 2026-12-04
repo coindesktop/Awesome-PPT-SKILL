@@ -19,6 +19,8 @@
       color: cssColor(s.color), align: s.textAlign,
       tracking: s.letterSpacing === 'normal' ? 0 : parseFloat(s.letterSpacing),
       lineHeight: s.lineHeight === 'normal' ? parseFloat(s.fontSize) * 1.2 : parseFloat(s.lineHeight),
+      family: s.fontFamily.split(',').map(f => f.replaceAll('"', '').replaceAll("'", '').trim()),
+      keepAll: s.wordBreak === 'keep-all',  // Korean wraps at spaces: PowerPoint is told the same (eaLnBrk)
     };
   };
   const runs = root => {

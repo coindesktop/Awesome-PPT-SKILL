@@ -437,7 +437,8 @@ def main(argv=None):
         print(persona.profile_report())
     elif a.cmd == "tone":
         bp = Path(a.brief)
-        brief = yaml.safe_load(bp.read_text(encoding="utf-8")) if bp.exists() else {}
+        from .textio import read
+        brief = yaml.safe_load(read(bp)) if bp.exists() else {}
         tone, summary = persona.resolve_tone(brief or {})
         out = Path(a.out or bp.with_name("tone.yaml"))
         out.write_text(yaml.safe_dump(tone, allow_unicode=True, sort_keys=False), encoding="utf-8")

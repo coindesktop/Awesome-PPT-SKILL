@@ -171,6 +171,20 @@ def _slides(deck):
     c += ('<div data-pptx="shape" id="st-morph" style="left:560px;top:180px;width:640px;height:420px;background:#164F46;'
           'border-radius:24px"></div>')
     s.append((c, '11장에서 12장으로 넘길 때 초록 상자가 움직이며 커지는가(모프, PowerPoint 2019·365). 이전 버전은 서서히 바뀌면 정상.'))
+
+    # 13. characters PowerPoint must draw: symbols, 한자, emoji, Korean wrapping at spaces
+    c = _head(13, 'GLYPH', '글자: 네모(□)나 물음표로 보이는 글자가 없어야 합니다')
+    rows = [('기호', '⚠ 주의 · ✔ 완료 · ☐ 미완 · ※ 참고 · → ↑ ↓ · ① ② ③ · ★ ☆ · ● ○ ▶'),
+            ('한자', '前年 對比 · 株式會社 · 營業利益'), ('이모지', '👍 🚀 🇰🇷 ✅ ❌'), ('숫자', '1,321억 원 · −12.5% · ±3%p · 2026.12.04')]
+    for i, (k, v) in enumerate(rows):
+        c += _t(k, 64, 190 + i * 64, 120, 'body', 'font-size:20px;font-weight:700;color:#164F46')
+        c += _t(v, 190, 190 + i * 64, 1020, 'body', 'font-size:24px;line-height:34px')
+    c += '<div data-pptx="shape" style="left:64px;top:470px;width:440px;height:150px;background:#FFFFFF;border:1.5px solid #164F46"></div>'
+    c += _t('당일 수확한 제철 식재료를 소량으로 받아보는 정기 구독 서비스는 1인 가구에게 가장 반응이 좋았습니다', 84, 488, 400,
+            'body', 'font-size:22px;line-height:32px')
+    c += _t('왼쪽 상자의 줄은 띄어쓰기에서 바뀌어야 합니다(낱말 가운데에서 끊기지 않음).', 560, 500, 640, 'detail')
+    s.append((c, '네 줄의 모든 글자가 네모(□)나 물음표 없이 보이는가(기호·한자·이모지는 Windows 글꼴로 지정됨). '
+                 '아래 상자의 줄이 "식재/료"처럼 낱말 가운데가 아니라 띄어쓰기에서 바뀌는가. 한글에 빨간 맞춤법 밑줄이 없는가.'))
     return s
 
 
@@ -210,5 +224,6 @@ def selftest(out_dir='pptkit-selftest', render=True):
             msg.append(f'렌더하지 못했습니다({str(exc)[:160]}). selftest.pptx를 직접 열어 확인하세요.')
     from .html_fonts import status
     msg.append(status(pptx))
-    msg.append('PowerPoint에서 2장 상자를 끌어 화살표가 따라오는지, 7장 QR이 휴대폰으로 읽히는지는 직접 확인해야 합니다.')
+    msg.append('PowerPoint에서 2장 상자를 끌어 화살표가 따라오는지, 7장 QR이 휴대폰으로 읽히는지, 13장 글자가 네모로 '
+               '깨지지 않는지는 직접 확인해야 합니다.')
     return '\n'.join(msg)

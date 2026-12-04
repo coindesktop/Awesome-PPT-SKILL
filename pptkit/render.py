@@ -18,6 +18,7 @@ from pptx.opc.constants import RELATIONSHIP_TYPE as RT
 from pptx.oxml.ns import qn
 from pptx.util import Inches, Pt
 
+from . import textio
 from . import data, persona
 
 W, H = 13.333, 7.5
@@ -1358,7 +1359,7 @@ def load_tone(meta, base: Path):
     brief = meta.get("brief", {})
     if isinstance(brief, str):
         bp = base / brief
-        brief = (yaml.safe_load(bp.read_text(encoding="utf-8")) or {}) if bp.exists() else {}
+        brief = (yaml.safe_load(textio.read(bp)) or {}) if bp.exists() else {}
     if meta.get("storyline") and not brief.get("storyline"):
         brief = {**brief, "storyline": meta["storyline"]}
     design = meta.get("design") or t
@@ -1424,7 +1425,7 @@ def lint(ctx, spec):
 
 def build(md_path, out=None, sample=False, design=None):
     md_path = Path(md_path)
-    meta, slides = parse(md_path.read_text(encoding="utf-8"))
+    meta, slides = parse(textio.read(md_path))
     if design:
         meta["design"] = design
     base = md_path.parent
@@ -1478,6 +1479,8 @@ def build(md_path, out=None, sample=False, design=None):
     kept = numvars.backup(old, meta, values, out) if values and not sample else None
     if values and not sample:
         numvars.embed(ctx.prs, values, meta.get("date"))
+    from .glyphs import fix
+    fix(ctx.prs)  # emoji, 한자, ✔ in a font that has them; Korean runs lang ko-KR
     ctx.prs.save(out)
     head = f"OK {ctx.page} slides, {ctx.charts} charts, {ctx.tables} tables, design={tone['name']} -> {out}"
     want = tone.get("length")

@@ -27,7 +27,7 @@ def _font_file(family, bold):
         path = bundled if bundled.is_file() else None
         if path is None and shutil.which("fc-match"):
             out = subprocess.run(["fc-match", "-f", "%{family}\n%{file}", f"{family}:weight={200 if bold else 80}"],
-                                 capture_output=True, text=True).stdout.split("\n")
+                                 capture_output=True, text=True, encoding="utf-8", errors="replace").stdout.split("\n")
             if len(out) == 2 and family.lower() in out[0].lower():  # only the font asked for, not a substitute
                 path = Path(out[1])
         _FONTS[key] = path

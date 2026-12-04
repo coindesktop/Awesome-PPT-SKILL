@@ -53,7 +53,7 @@ def installed():
             pass
         folders = [Path(os.environ.get('WINDIR', r'C:\Windows')) / 'Fonts', _user_dir()]
     elif shutil.which('fc-list'):
-        out = subprocess.run(['fc-list', ':', 'family'], capture_output=True, text=True).stdout
+        out = subprocess.run(['fc-list', ':', 'family'], capture_output=True, text=True, encoding='utf-8', errors='replace').stdout
         names |= {_key(f) for line in out.splitlines() for f in line.split(',') if f.strip()}
         folders = [_user_dir()]
     elif sys.platform == 'darwin':
@@ -67,11 +67,13 @@ def installed():
 
 
 def missing(families, names=None):
-    """The families PowerPoint would not find here ([] when this PC cannot be checked)."""
+    """The families PowerPoint would not find here ([] when this PC cannot be checked). The Windows fonts that emoji,
+    한자 and symbols are given (pptkit.glyphs) are not counted: every Windows PC has them, and pptkit cannot ship them."""
+    from .glyphs import FALLBACKS
     names = installed() if names is None else names
     if names is None:
         return []
-    return [f for f in families if not any(n.startswith(_key(f)) for n in names)]
+    return [f for f in families if f not in FALLBACKS and not any(n.startswith(_key(f)) for n in names)]
 
 
 def bundled(deck=None):

@@ -74,7 +74,7 @@ def deck_map(path, changed=False) -> str:
     """One line per slide plus the recommended read level. With changed=True only slides edited since last map."""
     prs = Presentation(path)
     cache = _map_cache(path)
-    old = json.loads(cache.read_text()) if changed and cache.exists() else {}
+    old = json.loads(cache.read_text(encoding='utf-8')) if changed and cache.exists() else {}
     issues = [i for i in qa.check(path) if " sparse:" not in i]  # layout hints are for decks you build
     by_slide = {}
     for i in issues:
@@ -96,7 +96,7 @@ def deck_map(path, changed=False) -> str:
         warn = f" | ⚠{len(by_slide[n])} qa" if by_slide.get(n) else ""
         notes = " | notes" if slide.has_notes_slide and slide.notes_slide.notes_text_frame.text.strip() else ""
         lines.append(f'S{n} "{_short(_title(slide))}" | {shown}{warn}{notes} | read={level}')
-    cache.write_text(json.dumps(hashes))
+    cache.write_text(json.dumps(hashes), encoding='utf-8')
     size = f"{Emu(prs.slide_width).inches:.2f}x{Emu(prs.slide_height).inches:.2f}in"
     head = f"{Path(path).name}: {len(prs.slides)} slides, {size}" + (" (changed only)" if changed else "")
     return "\n".join([head] + (lines or ["no changes"]))
@@ -299,6 +299,10 @@ def patch(path, ops_path, out=None) -> str:
         bak = path.with_suffix(".bak.pptx")
         if not bak.exists():
             shutil.copy(path, bak)  # first in-place patch keeps the original
+    from .glyphs import fix_runs
+    for n in sorted(touched):  # new text in a font that has its characters (emoji, 한자), Korean runs lang ko-KR
+        if n <= len(prs.slides):
+            fix_runs(prs.slides[n - 1]._element, None)  # the template's own fonts: judged by the Korean repertoire
     prs.save(out)
     issues = qa.check(out, slides=touched)
     tail = "\n".join(issues) if issues else f"qa({','.join(f'S{t}' for t in sorted(touched))}) OK"

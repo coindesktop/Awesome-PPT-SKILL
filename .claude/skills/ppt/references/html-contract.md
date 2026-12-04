@@ -374,4 +374,5 @@ pptkit qa deck.pptx --com
   LibreOffice 렌더는 덱 옆의 `*.assets/fonts`(또는 `--fonts <폴더>`)를 이번 렌더에만 등록한다. 덱이 쓰는 서체가
   없으면 `서체 없음` 줄로 알리고, 그 렌더의 줄바꿈·폭은 실제와 다를 수 있다. LibreOffice는 한글과 숫자·영문 사이에
   자동 간격을 넣어 "24 시간"처럼 보일 수 있다. 이 간격은 파일에 없는 렌더러 동작이다.
+- 글자: `section.slide`는 `word-break:keep-all`이라 한글이 낱말 가운데가 아니라 띄어쓰기에서 줄을 바꾸고, PPT 문단도 같은 규칙(`eaLnBrk="0"`)을 받는다. 한글이 든 런은 `lang="ko-KR"`, 한글 글꼴(ea)은 CSS 글꼴 목록에서 한글이 있는 첫 글꼴(`Inter, Pretendard`면 영문 Inter·한글 Pretendard)이다. 런의 글꼴에 없는 글자는 따로 떼어 Windows 글꼴로 지정한다: 이모지 Segoe UI Emoji, 한자 Malgun Gothic, 그 밖의 기호(✔ ☐ 등) Segoe UI Symbol. `build`가 `글꼴에 없는 글자 →` 줄로 알린다. 차트도 한국어·한글 글꼴로, 비어 있는 테마 한글 글꼴은 덱 글꼴로 채워 PowerPoint에서 새로 친 글도 같다. Pretendard가 가진 글자 범위는 `system/fonts/coverage.json`(scripts/build_font_coverage.py로 생성).
 - HTML은 그대로 유지한다. HTML 수정 후 재변환하며 이전 감사용 사본을 몰래 재사용하지 않는다.
