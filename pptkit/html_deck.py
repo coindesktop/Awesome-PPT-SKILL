@@ -1566,6 +1566,18 @@ def render_pptx(source,out,fonts=None,pdf=None):
             + '이미지를 열어 HTML과 비교하세요. 렌더 성공은 디자인 검수 통과를 의미하지 않습니다.')
 
 
+def _runtime_notes(source):
+    """A deck whose copied runtime (<deck>.assets) is older than this CLI: new layout rules do not reach it."""
+    from .html_migrate import outdated
+    old = outdated(source)
+    if not old:
+        return []
+    from . import __version__
+    return [f'갱신 {source.with_name(source.stem + ".assets").name}의 런타임 파일 {len(old)}개({", ".join(old[:3])}'
+            f'{" 등" if len(old) > 3 else ""})가 지금 CLI(pptkit {__version__})의 것과 다릅니다. '
+            f'pptkit html migrate {source.name} 로 갱신하세요.']
+
+
 def _template_notes(data, template):
     if not template:
         return []
@@ -1573,7 +1585,26 @@ def _template_notes(data, template):
     return template_notes(data, template)
 
 
+COLOURED = {'framework': 'accent', 'panels': 'accent', 'facts': 'accent', 'flow': 'accent', 'diagram': 'accent',
+            'org': 'accent', 'calendar': 'accent', 'icon': 'color'}
+
+
 def run(args):
+    """One `pptkit html` command. A part given no colour takes the deck's accent (html_accent), and its first
+    comment says which colour and from where, so a deck's fragments match without passing --accent each time."""
+    key = COLOURED.get(args.html_action)
+    origin = None
+    if key and getattr(args, key, None) is None:
+        from .html_accent import accent
+        value, origin = accent(None, getattr(args, 'deck', None))
+        setattr(args, key, value)
+    out = _run(args)
+    if origin and isinstance(out, str) and out.startswith('<!--'):
+        out = out.replace(' -->', f'; accent {getattr(args, key)} ({origin}) -->', 1)
+    return out
+
+
+def _run(args):
     action=args.html_action
     if action=='designs':
         return ('editorial  편집 디자인: 사진·비대칭 구도·큰 문장\n'
@@ -1593,6 +1624,8 @@ def run(args):
         if not source.is_file(): raise ValueError(f'지원하지 않는 디자인: {design}')
         out.parent.mkdir(parents=True,exist_ok=True)
         shutil.copytree(HERE/'system',assets,ignore=shutil.ignore_patterns('examples'))
+        from .html_migrate import stamp
+        stamp(assets)  # which pptkit made these copies: pptkit html migrate starts from here
         from html import escape
         from urllib.parse import quote
         prefix=escape(quote(assets.name)+'/')
@@ -1673,6 +1706,9 @@ def run(args):
     if action=='frameworks':
         from .html_frameworks import guide
         return guide(args.words)
+    if action=='migrate':
+        from .html_migrate import migrate
+        return migrate(args.input,args.dry_run,args.tokens)
     if action=='panels':
         from .html_panels import panels, guide
         if not args.pattern:
@@ -1739,6 +1775,7 @@ def run(args):
                 + ''.join(f'배치 {n}\n' for n in detail_notes(data))
                 + ''.join(f'자동 맞춤 {n}\n' for n in fit_notes(data))
                 + ''.join(f'{n}\n' for n in _template_notes(data,template))
+                + ''.join(f'{n}\n' for n in _runtime_notes(source))
                 + ''.join(f'대비 {n}\n' for n in contrast_notes(data))
                 + ''.join(f'접근성 {n}\n' for n in access_notes(data))
                 + ''.join(f'구도 점검 {n}\n' for n in notes)
@@ -1758,7 +1795,7 @@ def run(args):
         draft.with_suffix('.editable.json').replace(out.with_suffix('.editable.json'))
     overlaps=(''.join(f'겹침 {n}\n' for n in overlap_notes(data))+''.join(f'배치 {n}\n' for n in detail_notes(data))
               +''.join(f'의도 {n}\n' for n in intent_notes(data,source))+''.join(f'자동 맞춤 {n}\n' for n in fit_notes(data))
-              +''.join(f'{n}\n' for n in _template_notes(data,template))
+              +''.join(f'{n}\n' for n in _template_notes(data,template))+''.join(f'{n}\n' for n in _runtime_notes(source))
               +''.join(f'대비 {n}\n' for n in contrast_notes(data)))
     from .html_fonts import missing
     lost=missing(_deck_fonts(out))

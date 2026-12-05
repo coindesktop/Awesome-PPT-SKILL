@@ -1591,3 +1591,49 @@ def test_no_errors_auto_fit_and_whole_frame_scaling(tmp_path):
                  hd.diagram('matrix', ['결제 흐름 개선|80|70', '온보딩 개편|65|55', '알림 문구 수정|20|30'], 64, 170, 376, 436)):
         data = html_deck._measure(html(tmp_path, frag))
         assert 'scaled' in frag.splitlines()[0] and not html_deck.detail_notes(data) and not html_deck.overlap_notes(data)
+
+
+def test_parts_take_the_deck_accent_and_migrate_updates_old_decks(tmp_path, monkeypatch, capsys):
+    from pptkit.html_accent import deck_accent, accent
+    from pptkit.html_migrate import migrate, outdated, STAMP
+    from pptkit import cli, __version__
+    monkeypatch.setenv('PPTKIT_HOME', str(tmp_path / 'home'))  # no profile: the fallback is navy
+    folder = tmp_path / 'one'
+    folder.mkdir()
+    cli.main(['html', 'init', str(folder / 'deck.html'), '--design', 'product'])
+    capsys.readouterr()
+    assert (folder / 'deck.assets' / STAMP).read_text(encoding='utf-8').strip() == __version__ and not outdated(folder / 'deck.html')
+    assert deck_accent(folder / 'deck.html') == ('#FF653B', 'product')
+    page = (folder / 'deck.html').read_text(encoding='utf-8')
+    (folder / 'deck.html').write_text(page.replace('</head>', '<style>.product{--accent:#0055a4}</style></head>', 1), encoding='utf-8')
+    assert deck_accent(folder / 'deck.html')[0] == '#0055A4'  # the deck's own override wins over its tokens
+    assert accent(None, None) == ('#1F3A68', 'default') and accent('#C00000') == ('#C00000', 'given')
+    (tmp_path / 'home').mkdir()
+    (tmp_path / 'home' / 'profile.yaml').write_text('brand: "#7A1F5C"\n', encoding='utf-8')
+    assert accent(None, None) == ('#7A1F5C', 'profile brand')
+    monkeypatch.chdir(folder)  # the one deck in this folder
+    cli.main(['html', 'framework', 'swot', 'a', 'b', 'c', 'd'])
+    first = capsys.readouterr().out.splitlines()[0]
+    assert first.endswith('; accent #0055A4 (deck.html product) -->')
+    cli.main(['html', 'facts', '48%|이탈', '--accent', '#123456'])
+    assert 'accent #' not in capsys.readouterr().out.splitlines()[0]  # a given colour needs no note
+    # an older deck: runtime copy without the Korean wrapping rule, its own colours and a picture
+    assets = folder / 'deck.assets'
+    css = assets / 'system.css'
+    css.write_text(css.read_text(encoding='utf-8').replace(';word-break:keep-all;overflow-wrap:anywhere', ''), encoding='utf-8')
+    (assets / STAMP).unlink()
+    (assets / 'tokens.css').write_text((assets / 'tokens.css').read_text(encoding='utf-8') + '\n/* mine */', encoding='utf-8')
+    (assets / 'photo.png').write_bytes(b'png')
+    assert outdated(folder / 'deck.html') == ['system.css']
+    assert '갱신 deck.assets의 런타임 파일 1개(system.css)' in ''.join(html_deck._runtime_notes(folder / 'deck.html'))
+    dry = migrate(folder / 'deck.html', dry_run=True)
+    assert '바꿈: system.css' in dry and '그대로 둠: tokens.css' in dry and 'keep-all' not in css.read_text(encoding='utf-8')
+    done = migrate(folder / 'deck.html')
+    assert 'keep-all' in css.read_text(encoding='utf-8') and (assets / '.pptkit-backup' / f'before-{__version__}' / 'system.css').is_file()
+    assert (assets / 'tokens.css').read_text(encoding='utf-8').endswith('/* mine */') and (assets / 'photo.png').read_bytes() == b'png'
+    assert (assets / STAMP).read_text(encoding='utf-8').strip() == __version__ and '다음: pptkit html preview' in done
+    assert '이미 이 버전' in migrate(folder / 'deck.html')
+    migrate(folder / 'deck.html', tokens=True)
+    assert not (assets / 'tokens.css').read_text(encoding='utf-8').endswith('/* mine */')
+    with pytest.raises(ValueError, match='init으로 만든 덱만'):
+        migrate(tmp_path / 'nothing.html')

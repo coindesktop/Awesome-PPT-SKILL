@@ -25,7 +25,7 @@ pptkit install-skill                                                  # ~/.claud
 # Codex: pptkit install-skill --dest ~/.codex/skills/ppt
 ```
 
-이미 설치했다면 같은 명령에 `--force`를 붙여 다시 설치하고 `pptkit --version`으로 버전을 확인합니다. 버전마다 바뀐 점과
+이미 설치했다면 같은 명령에 `--force`를 붙여 다시 설치하고 `pptkit --version`으로 버전을 확인합니다. 예전에 만든 HTML 덱은 `pptkit html migrate deck.html`로 새 버전에 맞춥니다. 버전마다 바뀐 점과
 옮겨 오는 방법은 [변경 기록](CHANGELOG.md)에 있습니다.
 
 `selftest`는 `pptkit-selftest/`에 `selftest.pptx`, PowerPoint 렌더 이미지, 장별 확인 목록(`selftest-checklist.md`)을 만듭니다. 흐름도 상자를 끌어 화살표가 따라오는지, QR이 휴대폰으로 읽히는지는 직접 확인합니다.

@@ -2,6 +2,39 @@
 
 버전은 `pptkit --version`으로 확인합니다. 버전 번호는 `pptkit/__init__.py` 한 곳에서만 관리합니다.
 
+## 0.4.0 (2026-12-05)
+
+부품의 색이 덱을 따라가고, 이미 만든 덱을 명령 하나로 새 버전에 맞출 수 있게 되었습니다.
+
+### 새로 생긴 것
+
+- **`pptkit html migrate deck.html`**: `pptkit html init`으로 만든 덱 폴더(`deck.assets/`)의 런타임 사본을 지금 CLI의 것으로 바꿉니다.
+  - `system.css`·차트·연결선·아이콘·지도 스크립트와 견본 페이지를 바꾸고, 예전 파일은 `deck.assets/.pptkit-backup/`에 남깁니다.
+  - 덱의 색·크기(`tokens.css`·`tokens.json`)는 그대로 둡니다. 새 기본값으로 바꾸려면 `--tokens`를 붙입니다.
+  - 덱에 넣은 사진과 글꼴은 건드리지 않습니다. `--dry-run`은 바뀔 목록만 보여 줍니다.
+  - 덱 폴더에 갱신한 버전을 `.pptkit-version`으로 기록합니다. 새로 만드는 덱에도 기록합니다.
+- **`preview`·`build`의 `갱신` 줄**: 덱의 런타임 사본이 지금 CLI와 다르면 알려 줍니다.
+- **부품 색 자동 결정**: 프레임워크·패널·facts·흐름도·도식·조직도·달력·아이콘에 `--accent`(아이콘은 `--color`)를 주지 않으면
+  다음 순서로 색을 정합니다.
+  1. 덱의 강조색: 첫 슬라이드의 디자인 모드와 덱 폴더의 `tokens.css`, 덱 안 `<style>`의 덮어쓰기를 읽습니다.
+     덱은 `--deck`으로 주거나, 지금 폴더에 덱이 하나뿐이면 그 덱을 씁니다.
+  2. 개인화 brand 색(`pptkit profile set brand=#0055A4`)
+  3. 남색 `#1F3A68`
+
+  조각의 첫 주석 끝에 `accent #164F46 (deck.html strategy)`처럼 어느 색을 어디서 가져왔는지 적힙니다.
+
+### 동작이 바뀐 것
+
+- 색을 주지 않은 부품의 기본색이 바뀌었습니다. 예전에는 대부분 남색, 패널·facts는 초록이었습니다. 이제는 덱이나 brand 색을 따르고,
+  둘 다 없으면 모두 남색입니다. 예전 색이 필요하면 `--accent`를 직접 줍니다.
+
+### 0.3.0에서 옮겨 오기
+
+1. `uv tool install --force "pptkit[html] @ git+https://github.com/coindesktop/Awesome-PPT-SKILL"` 후 `pptkit --version`이 `pptkit 0.4.0`인지 봅니다.
+2. `pptkit install-skill`로 스킬을 다시 설치합니다.
+3. 이미 만든 HTML 덱마다 `pptkit html migrate deck.html`을 실행합니다. 아래 0.3.0의 5단계(파일을 골라 복사하는 방법)를 이 명령이 대신합니다.
+   그다음 `pptkit html preview deck.html`로 줄바꿈과 배치를 확인하고 다시 빌드합니다.
+
 ## 0.3.0 (2026-12-04)
 
 0.2.0 이후 68개 커밋을 묶은 판입니다. 가장 큰 변화는 두 가지입니다. 첫째, HTML로 디자인하고 편집 가능한 PowerPoint로
@@ -96,7 +129,7 @@
 3. 스킬을 다시 설치합니다. 스킬 문서가 많이 바뀌었습니다. `pptkit install-skill`을 실행하고, Codex라면 `--dest ~/.codex/skills/ppt`를 붙입니다.
 4. `pptkit html selftest`로 만든 덱을 PowerPoint에서 열어 장마다 확인 목록을 봅니다.
 5. **이미 만든 HTML 덱**(`pptkit html init`으로 만든 `deck.assets/`가 있는 덱)은 예전 런타임 사본을 쓰고 있어서 2번 변경
-   (한글 줄바꿈)이 적용되지 않습니다. 새 사본으로 바꿉니다.
+   (한글 줄바꿈)이 적용되지 않습니다. 0.4.0부터는 `pptkit html migrate deck.html` 한 줄로 바꿉니다. 0.3.0에서는 아래처럼 새 사본으로 바꿉니다.
 
    ```bash
    pptkit html init _new.html --design strategy     # 최신 런타임이 든 _new.assets/ 를 만듦

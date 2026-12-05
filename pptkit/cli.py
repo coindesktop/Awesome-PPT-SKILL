@@ -247,14 +247,16 @@ def main(argv=None):
     hp.add_argument("events", nargs="*", help='"3.15|착수 보고" "3.22-3.26|교육 주간"')
     for k, v in (("--left", 64), ("--top", 170), ("--width", 1152), ("--height", 480)):
         hp.add_argument(k, type=float, default=v)
-    hp.add_argument("--accent", default="#1F3A68")
+    hp.add_argument("--accent", help="default: the deck's accent (--deck, or the one deck here), else profile brand, else navy")
+    hp.add_argument("--deck", help="the deck .html whose accent this part takes (default: the one deck in this folder)")
     hp.add_argument("--today", help="highlight this date (default: today)")
     hp = hs.add_parser("org", help="조직도·추진 체계: CSV(이름[·직책]·상위) -> 편집형 조직도 조각")
     hp.add_argument("input")
     for k, v in (("--left", 64), ("--top", 150), ("--width", 1152)):
         hp.add_argument(k, type=float, default=v)
     hp.add_argument("--height", type=float, help="warn when the chart is taller than this")
-    hp.add_argument("--accent", default="#1F3A68", help="colour of the top box")
+    hp.add_argument("--accent", help="colour of the top box; default: the deck's accent (--deck, or the one deck here), else profile brand, else navy")
+    hp.add_argument("--deck", help="the deck .html whose accent this part takes (default: the one deck in this folder)")
     hp = hs.add_parser("selftest", help="모든 부품을 담은 점검용 덱을 만들고 이 PC에서 렌더(Windows: PowerPoint)")
     hp.add_argument("-o", "--out", default="pptkit-selftest", help="output folder")
     hp.add_argument("--no-render", action="store_true")
@@ -269,7 +271,8 @@ def main(argv=None):
     for k, v in (("--left", 64), ("--top", 180), ("--size", 48), ("--gap", 24)):
         hp.add_argument(k, type=float, default=v)
     hp.add_argument("--weight", choices=["line", "fill", "duotone"], default="line")
-    hp.add_argument("--color", default="#1F3A68")
+    hp.add_argument("--color", help="default: the deck's accent (--deck, or the one deck here), else profile brand, else navy")
+    hp.add_argument("--deck", help="the deck .html whose accent this part takes (default: the one deck in this folder)")
     hp.add_argument("--down", action="store_true", help="stack vertically (default: side by side)")
     from .html_frameworks import KINDS as FRAMEWORKS
     hp = hs.add_parser("framework", help="기획 프레임워크 " + str(len(FRAMEWORKS)) + "종: swot·bmc·okr·risk·decision·bsc·roadmap… -> 편집형 조각")
@@ -283,7 +286,8 @@ def main(argv=None):
     hp.add_argument("items", nargs="+", help='"브랜드 인지도; 전국 매장망" (block contents, ; between lines; "제목|내용" renames)')
     for k, v in (("--left", 64), ("--top", 170), ("--width", 1152), ("--height", 480)):
         hp.add_argument(k, type=float, default=v)
-    hp.add_argument("--accent", default="#1F3A68")
+    hp.add_argument("--accent", help="default: the deck's accent (--deck, or the one deck here), else profile brand, else navy")
+    hp.add_argument("--deck", help="the deck .html whose accent this part takes (default: the one deck in this folder)")
     hp = hs.add_parser("frameworks", help="어떤 프레임워크를 쓸지: 목적 단어로 추천하고 바로 실행되는 예시를 보여 줌")
     hp.add_argument("words", nargs="*", help="목적이나 종류(우선순위, 시장 규모, 경쟁, swot …). 없으면 전체 목록")
     from .html_panels import PATTERNS as PANELS
@@ -294,12 +298,18 @@ def main(argv=None):
     hp.add_argument("--relation", nargs="*", default=[], help="flow3/split: the words between panels (그래서, 왜냐하면, vs, 대신)")
     for k, v in (("--left", 64), ("--top", 170), ("--width", 1152), ("--height", 480)):
         hp.add_argument(k, type=float, default=v)
-    hp.add_argument("--accent", default="#164F46")
+    hp.add_argument("--accent", help="default: the deck's accent (--deck, or the one deck here), else profile brand, else navy")
+    hp.add_argument("--deck", help="the deck .html whose accent this part takes (default: the one deck in this folder)")
     hp = hs.add_parser("facts", help='패널을 읽어 주는 큰 숫자 묶음: "48%%|첫 주문 전 이탈" -> 편집형 조각')
     hp.add_argument("items", nargs="+", help='"값|설명"')
     for k, v in (("--left", 64), ("--top", 170), ("--width", 360), ("--height", 480)):
         hp.add_argument(k, type=float, default=v)
-    hp.add_argument("--accent", default="#164F46")
+    hp.add_argument("--accent", help="default: the deck's accent (--deck, or the one deck here), else profile brand, else navy")
+    hp.add_argument("--deck", help="the deck .html whose accent this part takes (default: the one deck in this folder)")
+    hp = hs.add_parser("migrate", help="이미 만든 덱의 <deck>.assets 런타임 사본을 이 CLI 버전으로: 바뀌는 파일, 예전 파일 백업")
+    hp.add_argument("input", help="the deck .html made by pptkit html init")
+    hp.add_argument("--dry-run", action="store_true", help="list what would change without writing")
+    hp.add_argument("--tokens", action="store_true", help="also replace tokens.css/tokens.json (the deck's colours and sizes)")
     hp = hs.add_parser("photo", help="사진(Openverse, CC0·퍼블릭 도메인): 후보 이미지 → --deck --pick으로 덱에 넣기")
     hp.add_argument("words", help="회의 / 서울 야경 / \"office meeting\"")
     hp.add_argument("--deck", help="the deck .html: save the picked photo next to it")
@@ -331,13 +341,15 @@ def main(argv=None):
     hp.add_argument("items", nargs="+", help='flow.csv / "신청서 작성|신청자" "검토?|팀장|승인:결재, 반려:보완|판단"')
     for k, v in (("--left", 64), ("--top", 170), ("--width", 1152), ("--height", 470)):
         hp.add_argument(k, type=float, default=v)
-    hp.add_argument("--accent", default="#1F3A68")
+    hp.add_argument("--accent", help="default: the deck's accent (--deck, or the one deck here), else profile brand, else navy")
+    hp.add_argument("--deck", help="the deck .html whose accent this part takes (default: the one deck in this folder)")
     hp = hs.add_parser("diagram", help="실무 도식: process·funnel·timeline·pyramid·matrix·cycle (항목 \"라벨|설명\")")
     hp.add_argument("kind", choices=["process", "funnel", "timeline", "pyramid", "matrix", "cycle"])
     hp.add_argument("items", nargs="+", help='"조사|현황 분석" / funnel "방문|12000" / timeline "2019|창업" / matrix "A|80|70"')
     for k, v in (("--left", 64), ("--top", 180), ("--width", 1152), ("--height", 440)):
         hp.add_argument(k, type=float, default=v)
-    hp.add_argument("--accent", default="#1F3A68")
+    hp.add_argument("--accent", help="default: the deck's accent (--deck, or the one deck here), else profile brand, else navy")
+    hp.add_argument("--deck", help="the deck .html whose accent this part takes (default: the one deck in this folder)")
     hp.add_argument("--x-label", default="")
     hp.add_argument("--y-label", default="")
     hp.add_argument("--quadrants", default="", help='matrix: "좌상,우상,좌하,우하"')
