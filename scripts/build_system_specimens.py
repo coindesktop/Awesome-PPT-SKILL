@@ -605,30 +605,43 @@ def multi_intent():
 
 
 def portfolio_deck():
-    """The `pptkit html init --design portfolio` starter: a fictional designer's nine-slide portfolio on the editorial
-    tokens, built from pptkit html portfolio parts, a device frame, a chart, facts and a QR code. Every person,
-    company and number in it is made up; the notes say what to replace."""
+    """The `pptkit html init --design portfolio` starter: a fictional designer's twelve-slide portfolio on the editorial
+    tokens, built from pptkit html portfolio parts, device frames, a chart, facts and a QR code. Every person, company,
+    screen and number in it is made up; the notes say what to replace."""
     import sys
     sys.path.insert(0, str(SYSTEM.parents[2]))
     from pptkit.html_parts import laptop, phone, qr
     from pptkit.html_panels import facts
     from pptkit.html_portfolio import portfolio
     acc='#E64D2D'
-    src='가상 인물·가상 회사·가상 수치로 만든 견본입니다. 실제 내용으로 바꾸세요.'
+    src='가상 인물·가상 회사·가상 화면·가상 수치로 만든 견본입니다. 실제 내용으로 바꾸세요.'
     def link(frag,href):
         return frag.replace('data-pptx="text"',f'data-pptx="text" data-href="{href}"',1)
     slides=[]
-    c=t('PORTFOLIO 2026',64,42,560,'label')+t('PRODUCT DESIGN / UX / DATA',64,78,560,'caption muted')
-    c+=t('김하늘',58,196,560,'cover',tag='h1')
-    c+=t('프로덕트 디자이너',64,318,540,'subhead')
-    c+=r(64,404,70,5,'var(--accent)')
-    c+=t('데이터로 사용 흐름을<br>고치는 디자이너입니다.',64,446,540,'body muted')
-    c+=link(t('haneul@example.com',64,620,300,'label'),'mailto:haneul@example.com')
-    c+=link(t('github.com/haneul',64,650,300,'label muted'),'https://github.com/haneul')
-    c+=laptop(668,176,500,'../assets/ui-dashboard.png','운영 현황 대시보드(가상 서비스)')
-    c+=phone(1080,300,330,'../assets/ui-mobile.png','모바일 홈 화면(가상 서비스)').replace('<img ','<img data-overlap ')
-    slides.append(slide('editorial',c,'표지: 이름, 직무, 나를 설명하는 한 문장, 대표 작업 화면. 연락처는 PPT 쇼와 PDF에서 누르면 열린다(data-href). '+src))
-    c=folio('01 / ABOUT',2,src)
+    # 1. cover: the person on paper, the work on the accent
+    c=r(736,0,544,720,'var(--accent)')
+    c+=t('PORTFOLIO 2026',64,42,560,'label')+t('PRODUCT DESIGN · UX · DATA',64,76,560,'caption muted')
+    c+=t('김하늘',58,160,620,'cover',tag='h1')
+    c+=t('프로덕트 디자이너',64,282,600,'subhead')
+    c+=t('사용자가 멈추는 지점을 숫자로 찾고,<br>화면으로 고칩니다.',64,350,620,'body muted')
+    c+=r(64,500,608,1,'var(--line)')
+    for k,(value,label) in enumerate([('+18%p','가입 완료율 개선'),('40회','사용성 테스트'),('120개','시스템 컴포넌트')]):
+        c+=t(value,64+k*208,520,200,'subhead','color:var(--accent-ink)')+t(label,64+k*208,570,200,'caption muted')
+    c+=link(t('haneul@example.com',64,640,300,'label'),'mailto:haneul@example.com')
+    c+=link(t('github.com/haneul',344,640,300,'label muted'),'https://github.com/haneul')
+    c+=laptop(782,196,430,'../assets/ui-dashboard.png','운영 현황 대시보드(가상 서비스)')
+    c+=phone(1060,290,330,'../assets/ui-signup-after.png','개편 후 가입 첫 화면(가상 서비스)').replace('<img ','<img data-overlap ')
+    slides.append(slide('editorial',c,'표지: 이름, 직무, 하는 일 한 문장, 대표 수치 셋, 대표 작업 화면. 연락처는 PPT 쇼와 PDF에서 누르면 열린다(data-href). '+src))
+    # 2. at a glance
+    c=folio('01 / AT A GLANCE',2,src)
+    c+=t('숫자로 본 작업',64,92,1150,'title',tag='h2')
+    c+=portfolio('stats',['40회|사용성 테스트|직접 설계하고 진행','+18%p|가입 완료율 개선|핀테크 A사 가입 개편',
+                          '120개|디자인 시스템 컴포넌트|3개 제품에 적용','30건|A/B 테스트 설계|커머스 B사'],64,232,1152,300,acc)
+    c+=r(64,540,1152,1,'var(--line)')
+    c+=t('핀테크와 커머스에서 가입·결제처럼 돈이 오가는 흐름을 맡아 왔습니다.',64,566,1100,'body')
+    slides.append(slide('editorial',c,'한눈에 보기: pptkit html portfolio stats. 채용 담당자가 첫 장에서 기억할 숫자 셋~넷. 맥락(어디서, 무엇으로)을 함께 쓴다.'))
+    # 3. about
+    c=folio('02 / ABOUT',3,src)
     c+=t('데이터로 흐름을 고치는 디자이너',64,92,1150,'title',tag='h2')
     c+=portfolio('profile',['김하늘|프로덕트 디자이너|사용자가 멈추는 지점을 숫자로 찾고, 화면으로 고칩니다',
                             '연락처|haneul@example.com; github.com/haneul; 010-0000-0000',
@@ -636,25 +649,40 @@ def portfolio_deck():
                             '학력|OO대학교 시각디자인 (2019 졸업); UX 리서치 과정 수료','도구|Figma; Notion; Jira; Miro; Python'],
                  64,190,1152,450,acc)
     slides.append(slide('editorial',c,'자기소개: pptkit html portfolio profile. 강점은 행동과 횟수로, 도구는 실제로 쓰는 것만.'))
-    c=folio('02 / CAREER',3,src)
+    # 4. career
+    c=folio('03 / CAREER',4,src)
     c+=t('가입·결제 흐름을 고쳐 왔습니다',64,92,1150,'title',tag='h2')
     c+=portfolio('career',['2023.03–현재|핀테크 A사|프로덕트 디자이너|가입 흐름 개편으로 가입 완료율 +18%p; 디자인 시스템 컴포넌트 120개 정리',
                            '2021.06–2023.02|커머스 B사|UX 디자이너|장바구니 이탈 -12%p; A/B 테스트 30건 설계',
-                           '2020.01–2021.05|에이전시 C|주니어 디자이너|공공기관 웹 리뉴얼 6건'],64,190,1152,450,acc)
-    slides.append(slide('editorial',c,'경력: pptkit html portfolio career. 최근 순으로 쓰고 회사마다 성과를 숫자로 하나 이상. 총 경력과 재직 기간은 자동 계산된다.'))
-    c=folio('03 / SKILLS',4,src)
+                           '2020.01–2021.05|에이전시 C|주니어 디자이너|공공기관 웹 리뉴얼 6건; 웹 접근성 인증 2건'],64,190,1152,450,acc)
+    slides.append(slide('editorial',c,'경력: pptkit html portfolio career. 최근 순, 회사마다 숫자로 된 성과 하나가 오른쪽에 크게 나온다. 총 경력과 재직 기간은 자동 계산.'))
+    # 5. skills
+    c=folio('04 / SKILLS',5,src)
     c+=t('디자인으로 풀고 데이터로 확인합니다',64,92,1150,'title',tag='h2')
     c+=portfolio('skills',['디자인|Figma|5|디자인 시스템 2개 구축','디자인|프로토타이핑|4|실무 3년, 테스트용 시제품 50개',
                            '디자인|사용성 테스트|4|40회 진행','데이터|SQL|3|대시보드 쿼리 직접 작성','데이터|Python|2|분석 스크립트 학습 중',
                            '협업|Jira|4|스프린트 운영','협업|Notion|5|팀 위키 설계'],64,190,1152,450,acc)
     slides.append(slide('editorial',c,'역량: pptkit html portfolio skills. 수준마다 근거(기간·횟수·결과물)를 붙이고, 모두 최고 수준으로 쓰지 않는다.'))
-    c=folio('04 / PROJECTS',5,src)
+    # 6. projects
+    c=folio('05 / PROJECTS',6,src)
     c+=t('대표 프로젝트 세 가지',64,92,1150,'title',tag='h2')
     c+=portfolio('projects',['운영 대시보드 개편|2023 · 리드 디자이너|조회 시간 -30%|../assets/ui-dashboard.png|example.com/haneul/dashboard',
                              '브랜드 캠페인 비주얼|2022 · 아트 디렉션|캠페인 클릭률 2.1배|../assets/product-loop.png',
-                             '가입 흐름 개편|2023 · 리드 디자이너|가입 완료율 +18%p'],64,190,1152,450,acc)
-    slides.append(slide('editorial',c,'목록: pptkit html portfolio projects. 카드마다 이름·기간과 역할·숫자 성과, 화면과 링크. 화면 자리는 사진을 넣거나 지운다.'))
-    c=folio('05 / CASE 01',6,src)
+                             '가입 흐름 개편|2023 · 리드 디자이너|가입 완료율 +18%p||example.com/haneul/signup'],64,190,1152,450,acc)
+    slides.append(slide('editorial',c,'목록: pptkit html portfolio projects. 화면이 있으면 성과 배지가 붙고, 없으면 성과 숫자 타일이 된다. 링크를 주면 눌러서 열린다.'))
+    # 7. case divider: dark, one big number
+    c=t('CASE 01',64,42,600,'label')
+    c+=t('01',58,118,300,'metric','color:var(--accent)')
+    c+=t('가입 흐름 개편',64,270,700,'title',tag='h2')
+    c+=t('7단계 가입을 3단계로 줄이고,<br>본인 인증은 첫 송금 직전으로 옮겼습니다.',64,350,700,'body muted')
+    c+=r(64,520,640,1,'var(--line)')
+    for k,(value,label) in enumerate([('+18%p','가입 완료율'),('-42%','첫 송금까지 시간'),('60%','내 기여도')]):
+        c+=t(value,64+k*216,544,200,'subhead','color:var(--accent)')+t(label,64+k*216,594,200,'caption muted')
+    c+=t('핀테크 A사 · 2023.04–09 · 리드 디자이너',64,675,700,'caption muted')
+    c+=phone(904,92,560,'../assets/ui-signup-after.png','개편 후 가입 첫 화면(가상 서비스)')
+    slides.append(slide('editorial',c,'사례 간지: 어두운 장 하나로 사례가 시작됨을 알린다. 대표 수치 셋과 대표 화면만.',extra='inverse'))
+    # 8. case overview
+    c=folio('05 / CASE 01 · OVERVIEW',8,src)
     c+=portfolio('case',['가입 흐름 개편|7단계 가입을 3단계로 줄여 첫 송금까지 걸리는 시간을 단축','기간|2023.04–2023.09 (6개월)',
                          '역할|리드 디자이너','팀|디자이너 2명, 개발자 4명, PM 1명','기여도|60%','도구|Figma; Jira',
                          '문제|가입 완료율 41%; 본인 인증 단계 이탈이 전체 이탈의 절반',
@@ -662,27 +690,28 @@ def portfolio_deck():
                          '결과|가입 완료율 +18%p; 첫 송금까지 시간 -42%; 고객 문의 월 320건 감소',
                          '배운 점|정량 지표로 우선순위를 정하고 정성 테스트로 해법을 검증'],64,96,1152,544,acc)
     slides.append(slide('editorial',c,'사례 개요: pptkit html portfolio case. 팀 프로젝트는 기여도를, 결과는 숫자를 쓴다. 숫자는 크게 따로 보인다.'))
-    c=folio('05 / CASE 01 · PROCESS',7,src)
+    # 9. before / after
+    c=folio('05 / CASE 01 · BEFORE · AFTER',9,src)
     c+=t('인증을 송금 직전으로 옮겼습니다',64,92,1150,'title',tag='h2')
-    c+=t('이전 · 7단계',64,200,500,'label muted')
-    for k,step in enumerate(['약관','본인 인증','계좌 연결','비밀번호','정보 입력','직업 확인','완료']):
-        hot=step=='본인 인증'
-        c+=r(64+k*104,232,96,60,'var(--accent-ink)' if hot else 'var(--panel)','border-radius:8px')
-        c+=t(step,64+k*104,250,96,'detail','font-size:16px!important;text-align:center;'+('color:#FFFFFF;font-weight:700' if hot else ''))
-    c+=t('이탈의 절반이 본인 인증 단계에서 일어났습니다',64,304,720,'detail accent')
-    c+=t('이후 · 3단계 (인증은 첫 송금 때)',64,384,500,'label muted')
-    for k,step in enumerate(['약관·휴대폰','비밀번호','완료']):
-        c+=r(64+k*240,416,224,60,'var(--panel)','border-radius:8px')
-        c+=t(step,64+k*240,434,224,'detail','font-size:18px!important;text-align:center;font-weight:700')
-    c+=t('첫 화면의 질문을 줄이고,<br>돈을 보내는 순간에 인증을 요청합니다.',64,520,720,'body muted')
-    c+=phone(904,150,500,'../assets/ui-mobile.png','개편 후 모바일 홈 화면(가상 서비스)')
-    slides.append(slide('editorial',c,'과정: 무엇을 어떻게 바꿨는지 전후를 나란히. 화면은 실제 작업 화면으로 바꾼다.'))
-    c=folio('05 / CASE 01 · RESULT',8,src)
+    c+=portfolio('compare',['이전 · 7단계|모든 정보를 가입 때 한 번에|../assets/ui-signup-before.png|본인 인증 단계에서 이탈의 절반; 입력 칸 6개와 필수 동의 4개',
+                            '이후 · 3단계|번호 하나로 시작, 인증은 송금 때|../assets/ui-signup-after.png|첫 화면 입력 칸 1개; 약관은 한 번에 동의; 인증은 첫 송금 직전에 한 번',
+                            '가입 완료율|41%|59%','첫 화면 입력 칸|6개|1개','첫 송금까지|250초|145초'],64,176,1152,470,acc,'phone')
+    slides.append(slide('editorial',c,'전후 비교: pptkit html portfolio compare --frame phone. 변화율은 두 값에서 계산된다. 화면은 실제 작업 화면으로 바꾸고, 기밀은 가린다.'))
+    # 10. result
+    c=folio('05 / CASE 01 · RESULT',10,src)
     c+=t('가입 완료율 41% → 59%',64,92,1150,'title',tag='h2')
     c+=t('주별 가입 완료율 / %',64,196,700,'label muted')
     c+=chart('portfolio-signup',64,232,760,380,[f'{w}주' for w in range(1,13)],[41,42,40,43,47,51,53,55,56,58,59,59],color=acc,maxvalue=70,unit=10)
     c+=facts(['59%|가입 완료율(이전 41%)','-42%|첫 송금까지 걸린 시간','-320건|월 고객 문의'],880,200,336,420,acc)
     slides.append(slide('editorial',c,'결과: 추세는 차트로, 핵심 수치는 오른쪽에 크게. 수치의 출처와 기간을 발표 노트에 적어 둔다.'))
+    # 11. what colleagues said
+    c=folio('06 / VOICES',11,src)
+    c+=t('함께 일한 사람들의 말',64,92,1150,'title',tag='h2')
+    c+=portfolio('quote',['사용자 데이터를 직접 뽑아 와서 회의의 방향을 바꾸는 디자이너입니다. 함께 일하면 결정이 빨라집니다.|박서준|핀테크 A사 PM · 가입 개편 함께 진행',
+                          '개발 제약을 먼저 묻고 대안을 두 개씩 들고 옵니다. 구현 단계에서 되돌아간 일이 거의 없었습니다.|이도윤|핀테크 A사 프론트엔드 개발자'],
+                 64,196,1152,444,acc)
+    slides.append(slide('editorial',c,'추천사: pptkit html portfolio quote. 실제로 받은 말만, 당사자의 허락을 받고 쓴다. 칭찬보다 일하는 방식이 드러나는 말을 고른다.'))
+    # 12. contact
     c=t('PORTFOLIO / CONTACT',64,42,1100,'label')
     c+=t('함께 만들 다음 흐름을<br>이야기하고 싶습니다.',58,170,980,'cover',tag='h2')
     c+=r(64,430,1152,1,'var(--line)')
@@ -691,7 +720,7 @@ def portfolio_deck():
                                             ('포트폴리오','example.com/haneul','https://example.com/haneul')]):
         c+=t(label,64+k*310,470,280,'label muted')+link(t(value,64+k*310,504,290,'detail'),href)
     c+=qr('https://example.com/haneul',1076,456,140,label='포트폴리오 사이트')
-    c+=t('PORTFOLIO / 김하늘',64,675,900,'caption muted')+t('09',1168,675,48,'caption muted','text-align:right')
+    c+=t('PORTFOLIO / 김하늘',64,675,900,'caption muted')+t('12',1168,675,48,'caption muted','text-align:right')
     slides.append(slide('editorial',c,'마무리: 연락처는 누르면 열리고(PDF 포함), QR은 휴대폰으로 바로 연다. QR 주소를 실제 주소로 바꾼다.',extra='bright'))
     return slides
 

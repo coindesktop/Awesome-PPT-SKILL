@@ -1651,6 +1651,11 @@ PORTFOLIO = {
              '팀|디자이너 2명, 개발자 4명, PM 1명', '기여도|60%', '도구|Figma; Amplitude; Jira', '링크|example.com/case',
              '문제|가입 완료율 41%; 본인 인증 단계 이탈이 전체 이탈의 절반', '접근|이탈 구간 퍼널 분석; 인증 순서를 송금 직전으로 이동; 사용성 테스트 12회',
              '결과|가입 완료율 +18%p; 첫 송금까지 시간 -42%; 고객 문의 월 320건 감소', '배운 점|정량 지표로 우선순위를 정하고 정성 테스트로 해법을 검증'],
+    'stats': ['40회|사용성 테스트|직접 설계·진행', '+18%p|가입 완료율 개선|핀테크 A사', '120개|디자인 시스템 컴포넌트|3개 제품에 적용', '30건|A/B 테스트 설계'],
+    'compare': ['이전 · 7단계|모든 정보를 가입 때 한 번에||본인 인증에서 이탈의 절반; 입력 칸 6개', '이후 · 3단계|번호 하나로 시작||첫 화면 입력 칸 1개; 인증은 첫 송금 때',
+                '가입 완료율|41%|59%', '첫 화면 입력 칸|6개|1개', '첫 송금까지|4분 10초|2분 25초'],
+    'quote': ['사용자 데이터를 직접 뽑아 와서 회의의 방향을 바꾸는 디자이너입니다. 함께 일하면 결정이 빨라집니다.|박서준|핀테크 A사 PM',
+              '개발 제약을 먼저 묻고 대안을 두 개씩 들고 옵니다.|이도윤|핀테크 A사 프론트엔드 개발자'],
     'projects': ['가입 흐름 개편|2023 · 리드 디자이너|가입 완료율 +18%p||example.com/signup', '디자인 시스템|2022 · 공동 리드|컴포넌트 120개 정리',
                  '장바구니 개선|2022 · UX 디자이너|이탈 -12%p', '공공 웹 리뉴얼|2020 · 주니어|접근성 인증 획득',
                  '사내 대시보드|2021 · 디자이너|조회 시간 -30%', '브랜드 앱 아이콘|2020 · 디자이너|스토어 평점 4.6'],
@@ -1663,13 +1668,19 @@ def test_portfolio_parts_fit_without_notes(tmp_path, size):
     for accent in ('#1F3A68', '#E64D2D', '#C9F46A'):  # navy, the editorial orange, a lime made for dark slides
         for kind, items in PORTFOLIO.items():
             data = html_deck._measure(html(tmp_path, portfolio(kind, items, 64, 170, *size, accent)))
+            if kind == 'compare':  # the same with real screenshots in phone frames
+                shots = Path(html_deck.__file__).parent / 'html_runtime' / 'system' / 'assets'
+                framed = [items[0].replace('||', f'|{(shots / "ui-signup-before.png").as_posix()}|', 1),
+                          items[1].replace('||', f'|{(shots / "ui-signup-after.png").as_posix()}|', 1)] + items[2:]
+                more = html_deck._measure(html(tmp_path, portfolio(kind, framed, 64, 170, *size, accent, 'phone')))
+                assert not (html_deck.overlap_notes(more) + html_deck.detail_notes(more) + html_deck.fit_notes(more)), (size, accent)
             notes = (html_deck.contrast_notes(data) + html_deck.overlap_notes(data) + html_deck.detail_notes(data)
                      + html_deck.fit_notes(data))
             assert not notes, (kind, accent, size, notes)
 
 
 def test_portfolio_checks_counts_and_refusals():
-    from pptkit.html_portfolio import _href, guide, portfolio
+    from pptkit.html_portfolio import GUIDE, KINDS, _delta, _href, guide, portfolio
     career = portfolio('career', ['2024.01–현재|A|r', '2020.01–2022.06|B|r', '2021.12-2023.01|C|r'])
     assert 'C→A 사이 11개월 공백' in career and 'B·C 7개월 겹침' in career and '이유(학업·창업·휴식)' in career
     assert portfolio('career', ['2020.01–2020.12|A|r']).startswith('<!-- portfolio career: 1 role, 1년')
@@ -1683,7 +1694,21 @@ def test_portfolio_checks_counts_and_refusals():
     assert 'check' not in full.split('\n')[0] and '>+18%p<' in full and 'data-title' in full
     assert 'data-href="https://example.com/case"' in full
     cards = portfolio('projects', PORTFOLIO['projects'])
-    assert '화면 자리 6개' in cards.split('\n')[0] and cards.count('data-href="https://example.com/signup"') == 2  # title and arrow
+    assert cards.count('data-href="https://example.com/signup"') == 3  # the number tile, the title and the arrow
+    assert '화면·사진 자리' not in cards and '>+18%p<' in cards and '>04<' in cards  # no figure in "접근성 인증 획득": its number
+    badge = portfolio('projects', ['A|2023|조회 시간 -30%|shot.png'])
+    assert 'data-overlap' in badge and '>-30%<' in badge and '조회 시간 -30%' in badge
+    career_full = portfolio('career', PORTFOLIO['career'])
+    assert '>+18%<' in career_full and career_full.count('가입 흐름 개편으로 전환율') == 1  # the headline leaves the bullets
+    for a, b, d in (('41%', '59%', '+18%p'), ('7단계', '3단계', '-57%'), ('1,284명', '1,520명', '+18%'), ('4분', '2분 20초', None),
+                    ('a', 'b', None), ('0건', '3건', None), ('12.5%', '10%', '-2.5%p')):
+        assert _delta(a, b) == d, (a, b)
+    cmp_ = portfolio('compare', PORTFOLIO['compare'])
+    assert '+18%p' in cmp_ and '-83%' in cmp_ and 'check' not in cmp_.split('\n')[0]
+    assert '변화를 보여 줄 지표 없음' in portfolio('compare', PORTFOLIO['compare'][:2])
+    assert 'data-pptx="shape"' in portfolio('compare', ['이전|a|x.png|b', '이후|c|y.png|d'], frame='phone')  # device frame shapes
+    assert '출처 없는 추천사 1개' in portfolio('quote', ['좋았습니다'])
+    assert 'check: 숫자 없는 값 많음' in portfolio('stats', ['많음|팀워크', '5년|경력'])
     profile = portfolio('profile', PORTFOLIO['profile'])
     assert 'data-brand="github"' in profile and 'data-brand="figma"' in profile and 'data-brand="sqlite"' not in profile
     for line, href in (('haneul@example.com', 'mailto:haneul@example.com'), ('github.com/haneul', 'https://github.com/haneul'),
@@ -1691,7 +1716,12 @@ def test_portfolio_checks_counts_and_refusals():
         assert _href(line) == href, line
         if href:
             assert f'data-href="{href}"' in portfolio('profile', ['이름|직무', f'연락처|{line}'])
-    for kind, items, msg in (('career', ['작년|A|r'], '2023.03–현재'), ('skills', ['a|b|최고'], '수준'),
+    assert set(GUIDE) == set(KINDS)
+    for kind, (_, example) in GUIDE.items():  # every example the guide prints runs
+        assert portfolio(kind, example).startswith(f'<!-- portfolio {kind}')
+    for kind, items, msg in (('stats', ['1|a'], '2~5개'), ('stats', ['1|a'] * 6, '2~5개'), ('quote', ['a|b'] * 4, '3개까지'),
+                             ('compare', ['이전|a'], '두 줄'),
+                             ('career', ['작년|A|r'], '2023.03–현재'), ('skills', ['a|b|최고'], '수준'),
                              ('projects', ['p'] * 9, '8개까지'), ('cv', ['x'], '중 하나'), ('case', [], '하나 이상')):
         with pytest.raises(ValueError, match=msg):
             portfolio(kind, items)
@@ -1727,7 +1757,7 @@ def test_portfolio_starter_builds_with_links_and_pdf_report(tmp_path, capsys):
     source = tmp_path / '포트폴리오' / 'my.html'
     html_deck.run(SimpleNamespace(html_action='init', out=source, design='portfolio'))
     data = html_deck._measure(source)
-    assert len(data['slides']) == 9
+    assert len(data['slides']) == 12
     assert not (html_deck.contrast_notes(data) + html_deck.overlap_notes(data) + html_deck.detail_notes(data))
     out = source.with_suffix('.pptx')
     report = html_deck._assemble(data, out)

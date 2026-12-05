@@ -310,6 +310,7 @@ def main(argv=None):
     hp = hs.add_parser("portfolio", help="포트폴리오 부품(" + "·".join(PORTFOLIO) + "): 인적사항·경력·숙련도·사례·목록 -> 편집형 조각")
     hp.add_argument("kind", nargs="?", choices=PORTFOLIO, help="없으면 종류와 예시")
     hp.add_argument("items", nargs="*", help='"기간|조직|역할|성과" (종류별 형식은 kind 없이 실행), or one .txt/.md file: a line per item')
+    hp.add_argument("--frame", choices=["none", "phone", "browser"], default="none", help="compare: screenshots in a device frame")
     for k, v in (("--left", 64), ("--top", 170), ("--width", 1152), ("--height", 480)):
         hp.add_argument(k, type=float, default=v)
     hp.add_argument("--accent", help="default: the deck's accent (--deck, or the one deck here), else profile brand, else navy")

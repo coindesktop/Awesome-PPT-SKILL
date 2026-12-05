@@ -25,6 +25,18 @@
       "role": "기기 목업 견본의 모바일 홈 화면(390x844, 2배)",
       "origin": "scripts/build_ui_samples.py가 HTML로 그려 렌더",
       "factual_status": "가상 서비스·가상 수치. 실제 제품 화면이 아님"
+    },
+    {
+      "file": "ui-signup-before.png",
+      "role": "포트폴리오 견본의 개편 전 가입 화면(본인 인증 단계, 390x844, 2배)",
+      "origin": "scripts/build_ui_samples.py가 HTML로 그려 렌더",
+      "factual_status": "가상 서비스. 실제 제품 화면이 아님"
+    },
+    {
+      "file": "ui-signup-after.png",
+      "role": "포트폴리오 견본의 개편 후 가입 첫 화면(휴대폰 번호만, 390x844, 2배)",
+      "origin": "scripts/build_ui_samples.py가 HTML로 그려 렌더",
+      "factual_status": "가상 서비스. 실제 제품 화면이 아님"
     }
   ],
   "reuse": "이 에셋을 모든 덱의 기본 장식으로 쓰지 않는다. 실제 주제에 맞는 원본이나 같은 시각 규칙의 새 에셋으로 교체한다.",

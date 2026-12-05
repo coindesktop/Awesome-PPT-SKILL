@@ -3,8 +3,11 @@
     python scripts/build_ui_samples.py
 
 Renders two HTML mock screens with the bundled Pretendard into pptkit/html_runtime/system/assets/:
-ui-dashboard.png (1440x900, a web dashboard) and ui-mobile.png (390x844 at 2x, a mobile home screen).
+ui-dashboard.png (1440x900, a web dashboard), ui-mobile.png (390x844 at 2x, a mobile home screen), and the portfolio
+starter's before/after pair ui-signup-before.png and ui-signup-after.png (a crowded identity-check step, then a one-field
+first step). `python scripts/build_ui_samples.py ui-signup-after.png` renders only the named screens.
 """
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -78,12 +81,55 @@ font-size:12px;color:#8B95A1;border-top:1px solid #EEF1F4}} .tab .on{{color:#1F3
 <div class="tab"><div class="on">홈</div><div>고객</div><div>주문</div><div>알림</div><div>내 정보</div></div>"""
 
 
+SIGNUP = f"""{FONT}
+body{{width:390px;height:844px;background:#FFFFFF;padding:54px 22px 0}}
+.bar{{display:flex;align-items:center;gap:10px;font-size:14px;color:#6B7684}} .track{{flex:1;height:6px;border-radius:3px;background:#E9EDF2}}
+.track i{{display:block;height:6px;border-radius:3px;background:#1F3A68}}
+h1{{font-size:24px;line-height:1.35;margin-top:26px;letter-spacing:-.5px}} .lead{{font-size:15px;color:#6B7684;margin-top:8px}}
+label{{display:block;font-size:13px;color:#4E5968;margin-top:16px}}
+.in{{margin-top:6px;height:46px;border:1px solid #D7DCE2;border-radius:10px;padding:0 14px;display:flex;align-items:center;font-size:15px;color:#9AA4AF}}
+.two{{display:grid;grid-template-columns:1fr 1fr;gap:8px}} .sel{{justify-content:space-between}}
+.btn{{margin-top:8px;height:42px;border-radius:10px;background:#EEF1F5;display:grid;place-items:center;font-size:14px;font-weight:700;color:#4E5968}}
+.chk{{display:flex;gap:8px;align-items:center;font-size:12.5px;color:#4E5968;margin-top:9px}} .chk i{{width:16px;height:16px;border:1.5px solid #B8C0CA;border-radius:4px}}
+.cta{{position:fixed;left:22px;right:22px;bottom:30px;height:54px;border-radius:14px;display:grid;place-items:center;font-size:17px;font-weight:700}}
+.off{{background:#E5E8EC;color:#A0A8B2}} .on{{background:#1F3A68;color:#FFFFFF}}
+.note{{margin-top:14px;background:#F3F6FB;border-radius:12px;padding:14px;font-size:14px;color:#33415C;line-height:1.5}}
+"""
+
+SIGNUP_BEFORE = f"""<!doctype html><meta charset="utf-8"><style>{SIGNUP}</style>
+<div class="bar">2 / 7<div class="track"><i style="width:28%"></i></div></div>
+<h1>본인 인증이 필요해요</h1><div class="lead">안전한 금융 거래를 위해 확인합니다</div>
+<label>이름</label><div class="in">홍길동</div>
+<label>주민등록번호 앞 7자리</label><div class="in">●●●●●● - ●</div>
+<div class="two"><div><label>통신사</label><div class="in sel">선택 <span>▾</span></div></div>
+<div><label>휴대폰 번호</label><div class="in">010-0000-0000</div></div></div>
+<div class="btn">인증번호 받기</div>
+<label>인증번호</label><div class="in sel">6자리 입력 <span style="color:#D64545">02:59</span></div>
+<div class="chk"><i></i>[필수] 개인정보 수집·이용 동의</div><div class="chk"><i></i>[필수] 고유식별정보 처리 동의</div>
+<div class="chk"><i></i>[필수] 통신사 이용약관 동의</div><div class="chk"><i></i>[필수] 본인확인 서비스 이용약관</div>
+<div class="chk"><i></i>[선택] 마케팅 정보 수신 동의</div>
+<div class="cta off">다음</div>"""
+
+SIGNUP_AFTER = f"""<!doctype html><meta charset="utf-8"><style>{SIGNUP}</style>
+<div class="bar">1 / 3<div class="track"><i style="width:33%"></i></div></div>
+<h1 style="font-size:28px;margin-top:40px">휴대폰 번호만 있으면<br>바로 시작할 수 있어요</h1>
+<label style="margin-top:34px">휴대폰 번호</label><div class="in" style="height:56px;font-size:20px;color:#17202A;border:2px solid #1F3A68">010-1234-5678</div>
+<div class="note">본인 인증은 첫 송금 때 한 번만 해요.<br>지금은 둘러보기만 해도 괜찮아요.</div>
+<div class="chk" style="margin-top:22px;font-size:14px"><i style="background:#1F3A68;border-color:#1F3A68;color:#FFFFFF;font:700 11px/13px P;font-style:normal;text-align:center">✓</i>약관 전체 동의 (필수 3개)</div>
+<div class="cta on">인증번호 받기</div>"""
+
+
 def main():
     from playwright.sync_api import sync_playwright
     out = SYSTEM / 'assets'
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
-        for name, page_html, size, scale in (('ui-dashboard.png', DASHBOARD, (1440, 900), 1), ('ui-mobile.png', MOBILE, (390, 844), 2)):
+        screens = (('ui-dashboard.png', DASHBOARD, (1440, 900), 1), ('ui-mobile.png', MOBILE, (390, 844), 2),
+                   ('ui-signup-before.png', SIGNUP_BEFORE, (390, 844), 2), ('ui-signup-after.png', SIGNUP_AFTER, (390, 844), 2))
+        only = set(sys.argv[1:])  # names to render; none: all of them
+        for name, page_html, size, scale in screens:
+            if only and name not in only:
+                continue
             page = browser.new_page(viewport={'width': size[0], 'height': size[1]}, device_scale_factor=scale)
             src = out / f'.{name}.html'  # a file page may load the local Pretendard; set_content may not
             src.write_text(page_html, encoding='utf-8')

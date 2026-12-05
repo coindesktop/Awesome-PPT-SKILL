@@ -89,7 +89,7 @@ pptkit html designs
 pptkit html init deck.html --design editorial
 ```
 
-생성된 파일은 선택한 디자인 시스템의 6장 견본이다(portfolio는 9장). 함께 복사된 `deck.assets/layouts.json`에서
+생성된 파일은 선택한 디자인 시스템의 6장 견본이다(portfolio는 12장). 함께 복사된 `deck.assets/layouts.json`에서
 주장에 맞는 구도를 고르고 견본의 문구·가상 데이터·이미지를 사용자 자료로 바꾼다.
 견본의 타이포 비율·여백·대비는 기준으로 삼고 장수·순서는 내용에 맞춰 구성한다.
 `deck.assets/components/working-artifacts.html`에는 안내지·기록지, 교육 검토지, 실행 조건표의 편집형 예제 3장이 있다.
