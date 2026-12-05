@@ -208,6 +208,19 @@ CSV 열은 단계(필수), 담당·다음·종류(선택)다. 담당마다 가�
 요소를 움직여 잇는다(PowerPoint 2019·365, 이전 버전은 서서히 전환). 미리보기 PNG에는 애니메이션이 보이지 않으므로
 `build` 보고의 `애니메이션 클릭 N번`으로 확인한다. 발표·교육 장표에서 순서를 보여 줄 때만 쓰고, 배포용 자료에는 쓰지 않는다.
 
+## 링크
+
+```html
+<p data-pptx="text">작업 모음: <a href="https://example.com/work" style="color:var(--accent-ink)">example.com/work</a></p>
+<p data-pptx="text" data-href="mailto:me@example.com">me@example.com</p>   <!-- 글 상자 전체 -->
+<img data-pptx="image" data-href="https://example.com/case" …>             <!-- 도형·이미지·로고·QR·아이콘 -->
+```
+
+글 안의 `<a href>`는 그 글자만 누르면 열리는 PowerPoint 하이퍼링크가 된다. 색은 HTML에 쓴 색 그대로다(PowerPoint 2019·365,
+이전 버전은 테마의 파란색). 밑줄이 필요하면 CSS로 준다. `data-href`는 요소 전체를 누르면 열리게 하고 글자 모양을 바꾸지 않는다.
+주소는 `https://`·`http://`·`mailto:`·`tel:`만 받는다(그 밖은 `preview`에서 멈춘다). 슬라이드 쇼와 `render --pdf`로 만든 PDF에서
+열리고, PDF 줄에 링크 수가 나온다. 포트폴리오·제안서처럼 PDF로 제출하는 자료의 연락처·데모·저장소 주소에 쓴다.
+
 ## 손그림 강조 표시
 
 ```bash

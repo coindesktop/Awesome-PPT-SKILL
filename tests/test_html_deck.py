@@ -929,10 +929,10 @@ def test_selftest_deck_lists_what_to_check(tmp_path):
     from pptkit.html_selftest import selftest
     msg=selftest(tmp_path/'st',render=False)
     prs=Presentation(tmp_path/'st'/'selftest.pptx')
-    assert len(prs.slides)==13 and all(s.notes_slide.notes_text_frame.text.startswith('확인할 것:') for s in prs.slides)
+    assert len(prs.slides)==14 and all(s.notes_slide.notes_text_frame.text.startswith('확인할 것:') for s in prs.slides)
     assert not _schema_problems(tmp_path/'st'/'selftest.pptx')  # every part, against the ISO schema
     checklist=(tmp_path/'st'/'selftest-checklist.md').read_text(encoding='utf-8')
-    assert checklist.count('\n13. ')==1 and '상자를 아래로 끌어' in checklist and '띄어쓰기에서' in checklist and '글꼴' in msg
+    assert checklist.count('\n14. ')==1 and '상자를 아래로 끌어' in checklist and 'PDF에서도' in checklist and '띄어쓰기에서' in checklist and '글꼴' in msg
 
 
 def test_combo_and_area_charts(tmp_path):
@@ -1637,3 +1637,120 @@ def test_parts_take_the_deck_accent_and_migrate_updates_old_decks(tmp_path, monk
     assert not (assets / 'tokens.css').read_text(encoding='utf-8').endswith('/* mine */')
     with pytest.raises(ValueError, match='init으로 만든 덱만'):
         migrate(tmp_path / 'nothing.html')
+
+
+PORTFOLIO = {
+    'profile': ['김하늘|프로덕트 디자이너|데이터로 사용 흐름을 고치는 디자이너', '연락처|haneul@example.com; github.com/haneul; 010-1234-5678',
+                '강점|사용성 테스트 40회 진행; 디자인 시스템 구축·운영; SQL로 직접 지표 확인', '학력|OO대학교 시각디자인 (2019 졸업)',
+                '도구|Figma; Notion; Jira; SQL; Python; Miro'],
+    'career': ['2023.03–현재|핀테크 A사|프로덕트 디자이너|가입 흐름 개편으로 전환율 +18%; 디자인 시스템 컴포넌트 120개 정리',
+               '2021.01–2023.02|커머스 B사|UX 디자이너|장바구니 이탈 -12%p; A/B 테스트 30건 설계', '2019.07–2020.12|에이전시 C|주니어 디자이너|공공기관 웹 리뉴얼 6건'],
+    'skills': ['디자인|Figma|5|디자인 시스템 2개 구축', '디자인|프로토타이핑|4|ProtoPie 실무 3년', '디자인|사용성 테스트|4|40회 진행',
+               '데이터|SQL|3|대시보드 쿼리 직접 작성', '데이터|Google Analytics|3|퍼널 분석', '협업|Jira|4|스프린트 운영', '협업|Notion|5|팀 위키 설계'],
+    'case': ['가입 흐름 개편|7단계 가입을 3단계로 줄여 첫 송금까지 걸리는 시간을 단축', '기간|2023.04–2023.09 (6개월)', '역할|리드 디자이너',
+             '팀|디자이너 2명, 개발자 4명, PM 1명', '기여도|60%', '도구|Figma; Amplitude; Jira', '링크|example.com/case',
+             '문제|가입 완료율 41%; 본인 인증 단계 이탈이 전체 이탈의 절반', '접근|이탈 구간 퍼널 분석; 인증 순서를 송금 직전으로 이동; 사용성 테스트 12회',
+             '결과|가입 완료율 +18%p; 첫 송금까지 시간 -42%; 고객 문의 월 320건 감소', '배운 점|정량 지표로 우선순위를 정하고 정성 테스트로 해법을 검증'],
+    'projects': ['가입 흐름 개편|2023 · 리드 디자이너|가입 완료율 +18%p||example.com/signup', '디자인 시스템|2022 · 공동 리드|컴포넌트 120개 정리',
+                 '장바구니 개선|2022 · UX 디자이너|이탈 -12%p', '공공 웹 리뉴얼|2020 · 주니어|접근성 인증 획득',
+                 '사내 대시보드|2021 · 디자이너|조회 시간 -30%', '브랜드 앱 아이콘|2020 · 디자이너|스토어 평점 4.6'],
+}
+
+
+@pytest.mark.parametrize('size', [(1152, 480), (900, 420), (700, 400)])
+def test_portfolio_parts_fit_without_notes(tmp_path, size):
+    from pptkit.html_portfolio import portfolio
+    for accent in ('#1F3A68', '#E64D2D', '#C9F46A'):  # navy, the editorial orange, a lime made for dark slides
+        for kind, items in PORTFOLIO.items():
+            data = html_deck._measure(html(tmp_path, portfolio(kind, items, 64, 170, *size, accent)))
+            notes = (html_deck.contrast_notes(data) + html_deck.overlap_notes(data) + html_deck.detail_notes(data)
+                     + html_deck.fit_notes(data))
+            assert not notes, (kind, accent, size, notes)
+
+
+def test_portfolio_checks_counts_and_refusals():
+    from pptkit.html_portfolio import _href, guide, portfolio
+    career = portfolio('career', ['2024.01–현재|A|r', '2020.01–2022.06|B|r', '2021.12-2023.01|C|r'])
+    assert 'C→A 사이 11개월 공백' in career and 'B·C 7개월 겹침' in career and '이유(학업·창업·휴식)' in career
+    assert portfolio('career', ['2020.01–2020.12|A|r']).startswith('<!-- portfolio career: 1 role, 1년')
+    skills = portfolio('skills', ['a|Figma|5', 'a|SQL|상', 'b|Excel|100%'])
+    assert '최고 수준이 3개 중 3개' in skills and '근거 없는 수준 3개' in skills
+    assert 'check' not in portfolio('skills', ['a|Figma|5|2년', 'a|SQL|3|쿼리', 'b|Excel|하|매크로']).split('\n')[0]
+    case = portfolio('case', ['P|s', '팀|4명', '결과|만족도 향상; 협업 개선'])
+    assert '결과에 숫자 없음' in case and '기여도 없음' in case
+    assert 'check: 결과 없음' in portfolio('case', ['P|s', '문제|x'])
+    full = portfolio('case', PORTFOLIO['case'])
+    assert 'check' not in full.split('\n')[0] and '>+18%p<' in full and 'data-title' in full
+    assert 'data-href="https://example.com/case"' in full
+    cards = portfolio('projects', PORTFOLIO['projects'])
+    assert '화면 자리 6개' in cards.split('\n')[0] and cards.count('data-href="https://example.com/signup"') == 2  # title and arrow
+    profile = portfolio('profile', PORTFOLIO['profile'])
+    assert 'data-brand="github"' in profile and 'data-brand="figma"' in profile and 'data-brand="sqlite"' not in profile
+    for line, href in (('haneul@example.com', 'mailto:haneul@example.com'), ('github.com/haneul', 'https://github.com/haneul'),
+                       ('010-1234-5678', 'tel:01012345678'), ('https://a.io/x', 'https://a.io/x'), ('v1.2 출시', None), ('서울', None)):
+        assert _href(line) == href, line
+        if href:
+            assert f'data-href="{href}"' in portfolio('profile', ['이름|직무', f'연락처|{line}'])
+    for kind, items, msg in (('career', ['작년|A|r'], '2023.03–현재'), ('skills', ['a|b|최고'], '수준'),
+                             ('projects', ['p'] * 9, '8개까지'), ('cv', ['x'], '중 하나'), ('case', [], '하나 이상')):
+        with pytest.raises(ValueError, match=msg):
+            portfolio(kind, items)
+    assert 'pptkit html portfolio case' in guide() and 'references/portfolio.md' in guide()
+
+
+def test_links_open_from_text_runs_and_shapes(tmp_path):
+    from pptkit.html_parts import brands, qr
+    body = ('<p data-pptx="text" style="position:absolute;left:64px;top:60px;width:600px;height:40px;font-size:20px;color:#1B2430">'
+            '포트폴리오: <a href="https://example.com/work" style="color:#B9361A">example.com/work</a></p>'
+            '<p data-pptx="text" data-href="mailto:me@example.com" style="position:absolute;left:64px;top:120px;width:400px;height:30px;font-size:16px">me@example.com</p>'
+            '<div data-pptx="shape" data-href="https://example.com/case" style="position:absolute;left:64px;top:200px;width:200px;height:100px;background:#EEE"></div>'
+            + brands(['github'], 64, 330, 40).replace('data-pptx="brand"', 'data-pptx="brand" data-href="https://github.com/x"')
+            + qr('https://example.com', 300, 330, 120).replace('data-pptx="qr"', 'data-pptx="qr" data-href="tel:+821012345678"'))
+    data = html_deck._measure(html(tmp_path, body))
+    out = tmp_path / 'links.pptx'
+    html_deck._assemble(data, out)
+    shapes = list(Presentation(out).slides[0].shapes)
+    runs = [r for p in shapes[0].text_frame.paragraphs for r in p.runs]
+    assert [r.hyperlink.address for r in runs] == [None, 'https://example.com/work']
+    assert runs[1]._r.find('.//{http://schemas.microsoft.com/office/drawing/2018/hyperlinkcolor}hlinkClr').get('val') == 'tx'
+    assert [s.click_action.hyperlink.address for s in shapes] == [None, 'mailto:me@example.com',
+                                                                 'https://example.com/case', 'https://github.com/x', None,
+                                                                 'tel:+821012345678']
+    for bad in ('<p data-pptx="text" style="position:absolute;left:0;top:0;width:300px;height:30px"><a href="javascript:alert(1)">x</a></p>',
+                '<div data-pptx="shape" data-href="file:///C:/a.pdf" style="position:absolute;left:0;top:0;width:30px;height:30px;background:#000"></div>'):
+        with pytest.raises(ValueError, match='mailto'):
+            html_deck._measure(html(tmp_path, bad))
+
+
+def test_portfolio_starter_builds_with_links_and_pdf_report(tmp_path, capsys):
+    from pptkit import cli
+    source = tmp_path / '포트폴리오' / 'my.html'
+    html_deck.run(SimpleNamespace(html_action='init', out=source, design='portfolio'))
+    data = html_deck._measure(source)
+    assert len(data['slides']) == 9
+    assert not (html_deck.contrast_notes(data) + html_deck.overlap_notes(data) + html_deck.detail_notes(data))
+    out = source.with_suffix('.pptx')
+    report = html_deck._assemble(data, out)
+    assert report['text_preservation'] == 'passed' and report['native_charts'] == 1
+    prs = Presentation(out)
+    linked = {s.click_action.hyperlink.address for sl in prs.slides for s in sl.shapes if s.click_action.hyperlink.address}
+    assert {'mailto:haneul@example.com', 'https://github.com/haneul', 'https://example.com/haneul'} <= linked
+    assert all(sl.shapes.title is not None for sl in prs.slides)  # the case slide's title is the project name (data-title)
+    from pptkit.html_accent import deck_accent
+    assert deck_accent(source) == ('#E64D2D', 'editorial')  # parts made in this folder take the portfolio's orange
+    pdf = tmp_path / 'p.pdf'
+    import pymupdf
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_link({'kind': pymupdf.LINK_URI, 'from': pymupdf.Rect(0, 0, 50, 20), 'uri': 'https://example.com'})
+    doc.save(pdf)
+    assert html_deck.pdf_notes(pdf) == ['PDF 크기 0.0MB, 누르면 열리는 링크 1개']
+    pdf.write_bytes(pdf.read_bytes() + b'\0' * 21_000_000)
+    assert '첨부 한도' in html_deck.pdf_notes(pdf)[0]
+    file = tmp_path / '경력.txt'
+    file.write_text('# 경력\n- 2023.03-현재|A사|디자이너|전환율 +18%\n\n- 2021.01-2023.02|B사|디자이너\n', encoding='cp949')
+    cli.main(['html', 'portfolio', 'career', str(file), '--accent', '#123456'])  # a Windows-made list, one line per item
+    printed = capsys.readouterr().out
+    assert printed.startswith('<!-- portfolio career: 2 roles') and 'A사' in printed and '#' not in printed.split('\n')[0][4:20]
+    cli.main(['html', 'portfolio'])
+    assert 'profile' in capsys.readouterr().out

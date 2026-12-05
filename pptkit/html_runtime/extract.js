@@ -28,7 +28,8 @@
     function visit(node) {
       if (node.nodeType === Node.TEXT_NODE) {
         const text = node.textContent.replace(/\s+/g, ' ');
-        if (text) out.push({text, ...textStyle(node.parentElement)});
+        const a = node.parentElement.closest('a[href]');  // a link inside the text: the run opens it
+        if (text) out.push({text, ...textStyle(node.parentElement), href: a && root.contains(a) ? a.getAttribute('href') : null});
       } else if (node.nodeType === Node.ELEMENT_NODE) {
         if (node.tagName === 'BR') out.push({text: '\n', ...textStyle(node.parentElement)});
         else [...node.childNodes].forEach(visit);
@@ -38,6 +39,7 @@
     if (out.length) {out[0].text = out[0].text.trimStart(); out.at(-1).text = out.at(-1).text.trimEnd();}
     return out;
   };
+  const LINK = /^(https?:\/\/\S+|mailto:\S+|tel:[+\d\-() ]+)$/i;
   const SHAPES = ['chevron','arrow','arrow-right','arrow-down','diamond','triangle','trapezoid','funnel','hexagon',
     'pie-25','pie-50','pie-75','star','star-half'];
   const ANIMS = ['appear','fade','wipe','rise'], TRANSITIONS = ['fade','push','wipe','morph'];
@@ -135,8 +137,10 @@
         if (s.textTransform !== 'none' || s.whiteSpace !== 'normal')
           errors.push(`${label}: text-transform/white-space 대신 본문과 <br>을 사용하세요.`);
         for (const child of el.querySelectorAll('*')) {
-          if (!['SPAN','B','STRONG','I','EM','U','BR'].includes(child.tagName))
+          if (!['SPAN','B','STRONG','I','EM','U','BR','A'].includes(child.tagName))
             errors.push(`${label}: 텍스트 안에는 인라인 요소와 <br>만 허용됩니다.`);
+          if (child.tagName === 'A' && !LINK.test(child.getAttribute('href') || ''))
+            errors.push(`${label}: 링크는 https://, http://, mailto:, tel: 주소만 PPT에서 열립니다.`);
         }
         const padding = ['Top','Right','Bottom','Left'].map(side => parseFloat(s[`padding${side}`]));
         // Where the glyphs actually are: a text box is often wider than its lines.
@@ -260,6 +264,11 @@
       } else errors.push(`${label}: 알 수 없는 data-pptx 종류입니다.`);
       // data-overlap: this element is meant to sit over or under its neighbours (a badge on a photo, a collage)
       if (el.hasAttribute('data-overlap') && entries.length > before) entries[entries.length - 1].overlapOk = true;
+      // data-href: the whole element opens a link when clicked in the slide show or the exported PDF (no underline)
+      if (el.dataset.href !== undefined && entries.length > before) {
+        if (!LINK.test(el.dataset.href)) errors.push(`${label}: data-href는 https://, http://, mailto:, tel: 주소입니다.`);
+        else entries[entries.length - 1].href = el.dataset.href;
+      }
       if (el.dataset.anim !== undefined && entries.length > before) {
         if (!ANIMS.includes(el.dataset.anim)) errors.push(`${label}: data-anim은 ${ANIMS.join(', ')} 중 하나입니다.`);
         if (el.dataset.step !== undefined && !/^\d+$/.test(el.dataset.step)) errors.push(`${label}: data-step은 1, 2처럼 숫자입니다.`);

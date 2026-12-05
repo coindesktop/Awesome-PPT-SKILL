@@ -585,6 +585,22 @@ def _paragraph(tf, entry):
                 r = p.add_run()
                 r.text = text
                 _font(r.font, record)
+                if record.get('href'):
+                    _link(r, record['href'])
+
+
+def _link(run, href):
+    """A run that opens href. hlinkClr="tx" (Office 2019+) keeps the run's own colour instead of the theme's
+    hyperlink blue, so a styled link looks in PowerPoint as it does in the browser."""
+    run.hyperlink.address = href
+    from lxml import etree
+    click = run._r.find('.//{http://schemas.openxmlformats.org/drawingml/2006/main}hlinkClick')
+    if click is not None:
+        ext = etree.SubElement(etree.SubElement(click, '{http://schemas.openxmlformats.org/drawingml/2006/main}extLst'),
+                               '{http://schemas.openxmlformats.org/drawingml/2006/main}ext',
+                               uri='{A12FA001-AC4F-418D-AE19-62706E023703}')
+        etree.SubElement(ext, '{http://schemas.microsoft.com/office/drawing/2018/hyperlinkcolor}hlinkClr',
+                         nsmap={'ahyp': 'http://schemas.microsoft.com/office/drawing/2018/hyperlinkcolor'}, val='tx')
 
 
 def _keep_words(p, style):
@@ -1421,6 +1437,8 @@ def _assemble(data, output, template=None):
                 made = {'shape':_shape,'image':_image,'table':_table,'chart':_chart,'icon':_icon,'map':_map,
                         'brand':_brand,'connector':_connector,'qr':_qr,'vector':_vector}[entry['kind']](slide,entry)
             if entry['kind']=='shape': named[entry['name']] = made
+            if entry.get('href') and made is not None:  # data-href: clicking the shape opens the link
+                made.click_action.hyperlink.address = entry['href']
             if entry['kind']=='connector': pending.append((made, entry))
             if entry.get('anim') and made is not None and all(m[0].shape_id != made.shape_id for m in moving):
                 moving.append((made, entry['anim'], entry.get('step')))  # text inside a shape: one effect for both
@@ -1562,8 +1580,29 @@ def render_pptx(source,out,fonts=None,pdf=None):
         notes.append(f'PDF → {pdf} (LibreOffice로 만든 PDF입니다. 받는 사람에게는 PowerPoint에서 내보낸 PDF가 더 정확합니다)')
     elif pdf:
         notes.append(f'PDF → {pdf}')
+    if pdf and Path(pdf).is_file():
+        notes += pdf_notes(pdf)
     return (f'PPT 렌더 완료 → {out}\n' + ''.join(f'{n}\n' for n in notes)
             + '이미지를 열어 HTML과 비교하세요. 렌더 성공은 디자인 검수 통과를 의미하지 않습니다.')
+
+
+PDF_LIMIT_MB = 20  # attachment limits on job sites and application forms are commonly 10-20MB
+
+
+def pdf_notes(pdf):
+    """Size and clickable links of a PDF made for handing in (a portfolio, a proposal)."""
+    mb = Path(pdf).stat().st_size / 1e6
+    try:
+        import pymupdf
+        with pymupdf.open(pdf) as doc:
+            links = sum(1 for page in doc for link in page.get_links() if link.get('uri'))
+    except Exception:
+        links = None
+    line = f'PDF 크기 {mb:.1f}MB' + (f', 누르면 열리는 링크 {links}개' if links is not None else '')
+    if mb > PDF_LIMIT_MB:
+        line += (f'. 지원서·제출 양식의 첨부 한도(보통 10–{PDF_LIMIT_MB}MB)를 넘을 수 있습니다. 큰 사진을 줄이거나 '
+                 '장수를 나누세요(빌드는 화면 크기에 맞춰 사진을 이미 줄입니다. 남는 크기는 장수와 사진 수에서 옵니다)')
+    return [line]
 
 
 def _runtime_notes(source):
@@ -1585,7 +1624,7 @@ def _template_notes(data, template):
     return template_notes(data, template)
 
 
-COLOURED = {'framework': 'accent', 'panels': 'accent', 'facts': 'accent', 'flow': 'accent', 'diagram': 'accent',
+COLOURED = {'framework': 'accent', 'panels': 'accent', 'facts': 'accent', 'portfolio': 'accent', 'flow': 'accent', 'diagram': 'accent',
             'org': 'accent', 'calendar': 'accent', 'icon': 'color'}
 
 
@@ -1610,6 +1649,7 @@ def _run(args):
         return ('editorial  편집 디자인: 사진·비대칭 구도·큰 문장\n'
                 'product    제품 발표: 브랜드 비주얼·사용 화면·행동\n'
                 'strategy   전략 보고: 지표·차트·표·의사결정\n'
+                'portfolio  포트폴리오: 표지·소개·경력·역량·프로젝트·사례·연락 (editorial 기반)\n'
                 '시작: pptkit html init deck.html --design <name>')
     if action=='setup':
         _playwright()
@@ -1714,6 +1754,12 @@ def _run(args):
         if not args.pattern:
             return guide()
         return panels(args.pattern,args.heads,args.kpi,args.relation,args.left,args.top,args.width,args.height,args.accent)
+    if action=='portfolio':
+        from .html_portfolio import guide, items_from_file, portfolio
+        if not args.kind:
+            return guide()
+        items=items_from_file(args.items[0]) if len(args.items)==1 and Path(args.items[0]).suffix.lower() in ('.txt','.md') else args.items
+        return portfolio(args.kind,items,args.left,args.top,args.width,args.height,args.accent)
     if action=='facts':
         from .html_panels import facts
         return facts(args.items,args.left,args.top,args.width,args.height,args.accent)

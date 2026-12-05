@@ -185,6 +185,19 @@ def _slides(deck):
     c += _t('왼쪽 상자의 줄은 띄어쓰기에서 바뀌어야 합니다(낱말 가운데에서 끊기지 않음).', 560, 500, 640, 'detail')
     s.append((c, '네 줄의 모든 글자가 네모(□)나 물음표 없이 보이는가(기호·한자·이모지는 Windows 글꼴로 지정됨). '
                  '아래 상자의 줄이 "식재/료"처럼 낱말 가운데가 아니라 띄어쓰기에서 바뀌는가. 한글에 빨간 맞춤법 밑줄이 없는가.'))
+
+    # 14. links: a run inside text, a whole text box, a shape, a logo (portfolios, proposals handed in as PDF)
+    c = _head(14, 'LINK', '링크: 슬라이드 쇼와 PDF에서 누르면 열려야 합니다')
+    c += _t('글 안의 링크: <a href="https://example.com/portfolio" style="color:#164F46;font-weight:700">example.com/portfolio</a>'
+            ' (초록 글자 그대로, 파랗게 바뀌지 않음)', 64, 200, 1150, 'body', 'font-size:24px;line-height:34px')
+    c += _t('글 상자 전체: me@example.com', 64, 270, 700, 'body', 'font-size:24px').replace('<p ', '<p data-href="mailto:me@example.com" ', 1)
+    c += ('<div data-pptx="shape" data-href="https://example.com/case" style="left:64px;top:350px;width:300px;height:120px;'
+          'background:#164F46;border-radius:12px"></div>')
+    c += _t('도형을 누르면 열림', 84, 394, 260, 'body', 'font-size:22px;color:#FFFFFF;font-weight:700')
+    c += brands(['github'], 420, 370, 80).replace('data-pptx="brand"', 'data-pptx="brand" data-href="https://github.com"')
+    s.append((c, '슬라이드 쇼에서 네 곳(글 안의 링크, 메일 주소, 초록 도형, GitHub 로고)을 누르면 브라우저·메일 프로그램이 열리는가. '
+                 '글 안의 링크가 초록색 그대로인가(PowerPoint 2019·365, 그 이전 버전은 파랗게 보여도 정상). '
+                 '파일 > 내보내기 > PDF로 저장한 뒤 PDF에서도 같은 네 곳이 열리는가.'))
     return s
 
 
@@ -225,5 +238,5 @@ def selftest(out_dir='pptkit-selftest', render=True):
     from .html_fonts import status
     msg.append(status(pptx))
     msg.append('PowerPoint에서 2장 상자를 끌어 화살표가 따라오는지, 7장 QR이 휴대폰으로 읽히는지, 13장 글자가 네모로 '
-               '깨지지 않는지는 직접 확인해야 합니다.')
+               '깨지지 않는지, 14장 링크가 열리는지는 직접 확인해야 합니다.')
     return '\n'.join(msg)
