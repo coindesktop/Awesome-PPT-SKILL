@@ -1759,7 +1759,12 @@ def _run(args):
         if not args.kind:
             return guide()
         items=items_from_file(args.items[0]) if len(args.items)==1 and Path(args.items[0]).suffix.lower() in ('.txt','.md') else args.items
-        return portfolio(args.kind,items,args.left,args.top,args.width,args.height,args.accent,getattr(args,'frame','none'))
+        background=getattr(args,'background',None)
+        if background is None:  # the deck's own ground: product decks are dark
+            from .html_accent import deck_dark, find_deck
+            path=find_deck(getattr(args,'deck',None))
+            background='dark' if path and deck_dark(path) else 'light'
+        return portfolio(args.kind,items,args.left,args.top,args.width,args.height,args.accent,getattr(args,'frame','none'),background)
     if action=='facts':
         from .html_panels import facts
         return facts(args.items,args.left,args.top,args.width,args.height,args.accent)

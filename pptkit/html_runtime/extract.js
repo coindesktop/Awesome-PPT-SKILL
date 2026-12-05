@@ -29,7 +29,7 @@
       if (node.nodeType === Node.TEXT_NODE) {
         const text = node.textContent.replace(/\s+/g, ' ');
         const a = node.parentElement.closest('a[href]');  // a link inside the text: the run opens it
-        if (text) out.push({text, ...textStyle(node.parentElement), href: a && root.contains(a) ? a.getAttribute('href') : null});
+        if (text) out.push({text, ...textStyle(node.parentElement), href: a && root.contains(a) ? href(a.getAttribute('href')) : null});
       } else if (node.nodeType === Node.ELEMENT_NODE) {
         if (node.tagName === 'BR') out.push({text: '\n', ...textStyle(node.parentElement)});
         else [...node.childNodes].forEach(visit);
@@ -40,6 +40,7 @@
     return out;
   };
   const LINK = /^(https?:\/\/\S+|mailto:\S+|tel:[+\d\-() ]+)$/i;
+  const href = h => { h = (h || '').trim(); return /^tel:/i.test(h) ? h : h.replace(/\s/g, '%20'); };  // a pasted address with spaces still opens
   const SHAPES = ['chevron','arrow','arrow-right','arrow-down','diamond','triangle','trapezoid','funnel','hexagon',
     'pie-25','pie-50','pie-75','star','star-half'];
   const ANIMS = ['appear','fade','wipe','rise'], TRANSITIONS = ['fade','push','wipe','morph'];
@@ -139,7 +140,7 @@
         for (const child of el.querySelectorAll('*')) {
           if (!['SPAN','B','STRONG','I','EM','U','BR','A'].includes(child.tagName))
             errors.push(`${label}: 텍스트 안에는 인라인 요소와 <br>만 허용됩니다.`);
-          if (child.tagName === 'A' && !LINK.test(child.getAttribute('href') || ''))
+          if (child.tagName === 'A' && !LINK.test(href(child.getAttribute('href'))))
             errors.push(`${label}: 링크는 https://, http://, mailto:, tel: 주소만 PPT에서 열립니다.`);
         }
         const padding = ['Top','Right','Bottom','Left'].map(side => parseFloat(s[`padding${side}`]));
@@ -266,8 +267,8 @@
       if (el.hasAttribute('data-overlap') && entries.length > before) entries[entries.length - 1].overlapOk = true;
       // data-href: the whole element opens a link when clicked in the slide show or the exported PDF (no underline)
       if (el.dataset.href !== undefined && entries.length > before) {
-        if (!LINK.test(el.dataset.href)) errors.push(`${label}: data-href는 https://, http://, mailto:, tel: 주소입니다.`);
-        else entries[entries.length - 1].href = el.dataset.href;
+        if (!LINK.test(href(el.dataset.href))) errors.push(`${label}: data-href는 https://, http://, mailto:, tel: 주소입니다.`);
+        else entries[entries.length - 1].href = href(el.dataset.href);
       }
       if (el.dataset.anim !== undefined && entries.length > before) {
         if (!ANIMS.includes(el.dataset.anim)) errors.push(`${label}: data-anim은 ${ANIMS.join(', ')} 중 하나입니다.`);

@@ -22,7 +22,8 @@ from .html_diagrams import _icon
 from .html_frameworks import (INK, MUTED, _amount, _box, _bullets, _dot, _ink, _mix, _parse, _text, _wrap)
 
 KINDS = ('profile', 'stats', 'career', 'skills', 'projects', 'case', 'compare', 'quote')
-LEVEL = {'상': 5, '중': 3, '하': 2, '상급': 5, '중급': 3, '초급': 2, 'high': 5, 'mid': 3, 'low': 2}
+LEVEL = {'최상': 5, '상': 5, '중상': 4, '중': 3, '중하': 2, '하': 2, '상급': 5, '중급': 3, '초급': 2, '입문': 1, '전문가': 5, '능숙': 4,
+         '숙련': 4, '보통': 3, 'expert': 5, 'advanced': 4, 'intermediate': 3, 'beginner': 2, 'high': 5, 'mid': 3, 'low': 2}
 LEVEL_WORDS = {5: '이끌 수 있음', 4: '혼자 실무', 3: '도움 받아 실무', 2: '학습 중', 1: '입문'}
 META = ('기간', '역할', '팀', '기여도', '도구', '소속', '고객', '규모', '링크')
 STORY = (('문제', 'Problem'), ('접근', 'Approach'), ('결과', 'Result'), ('배운 점', 'Learning'))
@@ -90,10 +91,29 @@ def _linked(fragment, href):
     return re.sub(r'data-pptx="(\w+)"', lambda m: f'{m.group(0)} data-href="{escape(href, quote=True)}"', fragment, count=1)
 
 
+# Text that sits on the slide itself takes FG / FG2 and is read against GROUND; text on a card or tint keeps INK / MUTED,
+# because cards stay light. portfolio(background='dark') switches the three for a dark slide (product, inverse).
+LIGHT = (INK, MUTED, '#F2F0E9')  # the editorial paper: the darker of the light grounds, so white passes too
+DARK = ('#F5F5F2', '#B5BAB3', '#20221F')  # the lighter of the dark grounds (inverse ink; product night is darker)
+FG, FG2, GROUND = LIGHT
+
+
 def _readable(color, need=4.6):
-    """The accent darkened toward ink just enough for small text on white or the editorial paper (#F2F0E9)."""
+    """The accent moved toward the text colour (darker on light slides, lighter on dark ones) just enough to read at
+    `need` against the slide."""
     from .html_frameworks import _contrast
-    for t in (0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6):
+    for t in (0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7):
+        c = _mix(color, FG, t)
+        if _contrast(c, GROUND) >= need:
+            return c
+    return FG
+
+
+def _card(color, need=4.6):
+    """A colour for marks and words on a light card or tint, whatever the slide: moved toward ink until it reads at
+    `need` (cards stay light on dark slides too)."""
+    from .html_frameworks import _contrast
+    for t in (0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7):
         c = _mix(color, INK, t)
         if _contrast(c, '#F2F0E9') >= need:
             return c
@@ -116,24 +136,33 @@ def _est(text, size):
 
 
 def _months(period):
-    """'2023.03–현재' -> (start, end, months); dates as year.month, '현재' or '재직' for now."""
-    parts = re.split(r'\s*[–~\-—]\s*', str(period).strip(), maxsplit=1)
-    def when(text):
-        if not text or re.search(r'현재|재직|진행|now|present', text, re.I):
-            t = date.today()
-            return t.year, t.month
-        m = re.match(r'(\d{4})(?:[.\-/년\s]*(\d{1,2}))?', text.strip())
-        return (int(m.group(1)), int(m.group(2) or 1)) if m else None
-    a = when(parts[0])
-    b = when(parts[1]) if len(parts) > 1 else a
-    if not a or not b:
+    """'2023.03–현재' -> ((2023, 3), (now), months). Dates are year[.month] in any of 2023.03, 2023-03, 2023/3, 2023년 3월;
+    '현재', '재직', '진행' mean now. A year with no month starts in January and ends in December. None when unreadable;
+    ValueError when the end comes before the start."""
+    text = str(period).strip()
+    dates = [(int(y), int(m) if m else None)
+             for y, m in re.findall(r'((?:19|20)\d{2})(?:\s*[.\-/년]\s*(\d{1,2})(?!\d)\s*월?)?', text)]
+    dates = [(y, m) for y, m in dates if m is None or 1 <= m <= 12]
+    now = re.search(r'현재|재직|진행|now|present', text, re.I)
+    if not dates:
         return None
-    return a, b, (b[0] - a[0]) * 12 + b[1] - a[1] + 1
+    t = date.today()
+    a = (dates[0][0], dates[0][1] or 1)
+    if len(dates) > 1:
+        b = (dates[1][0], dates[1][1] or 12)
+    elif now:
+        b = (t.year, t.month)
+    else:  # one date: that month, or that whole year
+        b = (dates[0][0], dates[0][1] or 12)
+    months = (b[0] - a[0]) * 12 + b[1] - a[1] + 1
+    if months < 1:
+        raise ValueError(f'career 기간의 끝이 시작보다 앞섭니다: {period}')
+    return a, b, months
 
 
 def _span(months):
     y, m = divmod(max(months, 0), 12)
-    return (f'{y}년 ' if y else '') + (f'{m}개월' if m else '') or '1개월'
+    return ' '.join(x for x in ((f'{y}년' if y else ''), (f'{m}개월' if m else '')) if x) or '1개월'
 
 
 GUIDE = {
@@ -176,13 +205,24 @@ def items_from_file(path):
     return out
 
 
-def portfolio(kind, items, left=64, top=170, width=1152, height=480, accent='#1F3A68', frame='none'):
+def portfolio(kind, items, left=64, top=170, width=1152, height=480, accent='#1F3A68', frame='none', background='light'):
+    """One portfolio part. background 'dark' draws for a dark slide (the product design, an inverse divider)."""
+    global FG, FG2, GROUND
+    FG, FG2, GROUND = DARK if background == 'dark' else LIGHT
+    try:
+        out = _portfolio(kind, items, left, top, width, height, accent, frame)
+    finally:
+        FG, FG2, GROUND = LIGHT
+    return out.replace(' -->', '; on a dark slide -->', 1) if background == 'dark' else out
+
+
+def _portfolio(kind, items, left, top, width, height, accent, frame):
     if kind not in KINDS:
         raise ValueError(f'portfolio 종류는 {", ".join(KINDS)} 중 하나입니다.')
     if not items:
         raise ValueError('항목을 하나 이상 주세요.')
     from .html_frameworks import _contrast
-    if _contrast(accent, '#F2F0E9') < 3:  # a light accent made for dark slides: darkened so marks and numbers read on paper
+    if _contrast(accent, GROUND) < 3:  # a light accent on paper, a dark one on a dark slide: moved until marks and numbers read
         accent = _readable(accent, 3.2)
     if kind == 'compare':
         return _compare(items, left, top, width, height, accent, frame)
@@ -192,6 +232,8 @@ def portfolio(kind, items, left=64, top=170, width=1152, height=480, accent='#1F
 
 def _profile(items, left, top, width, height, accent):
     head = [p.strip() for p in str(items[0]).split('|')] + ['', '']
+    if not head[0]:
+        raise ValueError('profile 첫 항목은 "이름|직무|한 줄 소개"입니다(이름이 비어 있음).')
     blocks, contact, tools, photo = [], [], [], None
     for item in items[1:]:
         title, lines = _parse(item)
@@ -217,8 +259,10 @@ def _profile(items, left, top, width, height, accent):
         out.append(_text(cx - d / 2, top + 24, d, d, head[0][:1], round(d * 0.36), _ink(accent), True, 'center'))
     y = top + 36 + d
     out.append(_text(left + 16, y, lw - 32, 36, head[0], 26, INK, True, 'center'))
-    out.append(_text(left + 16, y + 38, lw - 32, 22, head[1], 15, _mix(accent, INK, 0.3), True, 'center'))
+    out.append(_text(left + 16, y + 38, lw - 32, 22, head[1], 15, _card(_mix(accent, INK, 0.3)), True, 'center'))
     y += 72
+    if len(contact) > 4:
+        out[0] = out[0].replace(' -->', f'; check: 연락처 4개까지(생략: {", ".join(contact[4:])}) -->', 1)
     contact = contact[:4]
     cy0 = top + height - 18 - 28 * len(contact)  # contacts sit at the foot of the card, where a reader looks for them
     if head[2] and cy0 - y >= 40:
@@ -235,7 +279,7 @@ def _profile(items, left, top, width, height, accent):
                        f'top:{cy + 3:.0f}px;width:18px;height:18px;display:block">{brand_svg(slug)}</i>')
         else:
             out.append(_icon(left + 20, cy + 3, 18, next((v for key, v in CONTACT_ICONS if key in low), 'link'),
-                             _mix(accent, INK, 0.2)))
+                             _card(_mix(accent, INK, 0.2), 3.2)))
         out.append(_linked(_text(left + 46, cy, lw - 58, 24, line, 13, INK), _href(line)))
     gx, gw, gap = left + lw + 20, width - lw - 20, 16
     card = _mix('#FFFFFF', accent, 0.04)  # a whisper of the accent: sits on white and on the editorial paper alike
@@ -247,18 +291,19 @@ def _profile(items, left, top, width, height, accent):
     icons = {'강점': 'sparkles', '관심': 'heart', '학력': 'graduation-cap', '자격': 'award', '수상': 'trophy', '언어': 'languages',
              '경력': 'briefcase-business', '활동': 'users'}
     if blocks:
-        cols = 2 if len(blocks) > 1 and gw >= 380 else 1
+        cols = 3 if len(blocks) > 4 and gw >= 600 else 2 if len(blocks) > 1 and gw >= 380 else 1
         rows = math.ceil(len(blocks) / cols)
         area = height - (th + gap if tools else 0)
         bw, bh = (gw - gap * (cols - 1)) / cols, (area - gap * (rows - 1)) / rows
         for n, (name, lines) in enumerate(blocks):
             x, y0 = gx + (n % cols) * (bw + gap), top + (n // cols) * (bh + gap)
-            w = gw if cols == 2 and n == len(blocks) - 1 and n % 2 == 0 else bw  # an odd last block takes the row
-            out.append(_block(x, y0, w, bh, name, lines, accent, card, icon=icons.get(name, 'circle-dot')))
+            last_row = n // cols == rows - 1
+            w = gw - (n % cols) * (bw + gap) if n == len(blocks) - 1 and last_row else bw  # the last block takes what is left of its row
+            out.append(_block(x, y0, w, bh, name, lines, _card(accent, 3.2), card, icon=icons.get(name, 'circle-dot')))
     if tools:
         y0 = top + height - th
         out.append(_box(gx, y0, gw, th, card, 10))
-        out.append(_icon(gx + 16, y0 + 17, 26, 'wrench', accent))
+        out.append(_icon(gx + 16, y0 + 17, 26, 'wrench', _card(accent, 3.2)))
         out.append(_text(gx + 52, y0 + 14, gw - 64, 34, '도구', 17, INK, True))
         chips, _ = _tools(tools, gx + 16, y0 + 60, gw - 32, accent)
         out += chips
@@ -279,11 +324,11 @@ def _career(items, left, top, width, height, accent):
     for a, b in zip(rows, rows[1:]):  # a is newer than b
         gap = (a['span'][0][0] - b['span'][1][0]) * 12 + a['span'][0][1] - b['span'][1][1] - 1
         if gap >= 3:
-            issues.append(f'{b["org"]}→{a["org"]} 사이 {gap}개월 공백')
+            issues.append(f'{b["org"]}→{a["org"]} 사이 {gap}개월 공백(이유를 학업·창업·휴식처럼 한 줄 적어 두면 질문이 줄어듭니다)')
         elif gap < -1:
             issues.append(f'{b["org"]}·{a["org"]} {-gap}개월 겹침')
     out = [f'<!-- portfolio career: {len(rows)} role{"s" if len(rows) != 1 else ""}, {_span(total)}{"; check: " + ", ".join(issues) if issues else ""} -->',
-           _text(left, top, 160, 24, f'총 경력 {_span(total)}', 15, _mix(accent, INK, 0.25), True)]
+           _text(left, top, 160, 24, f'총 경력 {_span(total)}', 15, _mix(accent, FG, 0.25), True)]
     bx, bw = left + 168, width - 168  # tenure at a glance: one bar, oldest to newest, each role as long as it lasted
     x = bx
     for k, r in enumerate(reversed(rows)):
@@ -291,7 +336,7 @@ def _career(items, left, top, width, height, accent):
         newest = k == len(rows) - 1
         out.append(_box(x, top + 8, max(sw, 2), 10, accent if newest else _mix('#FFFFFF', accent, 0.25 + 0.35 * k / max(len(rows) - 1, 1)), 3))
         if sw >= _est(r['org'], 12) + 6:
-            out.append(_text(x, top + 22, sw, 18, r['org'], 12, INK if newest else MUTED, newest))
+            out.append(_text(x, top + 22, sw, 18, r['org'], 12, FG if newest else FG2, newest))
         x += sw + 3
     lx = left + 168
     body = top + 64
@@ -300,34 +345,57 @@ def _career(items, left, top, width, height, accent):
         hit = next((w for w in r['wins'] if _number(w)), None) if mw else None
         r['head'] = _number(hit) if hit else None
         r['rest'] = [w for w in r['wins'] if w is not hit]
-    need = [max(44 + 22 * len(r['rest']), 84 if r['head'] else 0) for r in rows]
-    avail = height - 64 - (28 if issues else 0)
-    unit = min(1.6, avail / max(sum(need), 1))  # a short career spreads out a little, a long one packs tighter
     tw = width - 192 - (mw + 24 if mw else 0)
+    for r in rows:  # a role too long to sit beside the company goes under it
+        ow = min(_est(r['org'], 20) + 10, tw * 0.6)
+        r['ow'], r['under'] = ow, _est(r['role'], 14) > tw - ow - 16
+    avail = height - 64
+    floor = [48 + (20 if r['under'] else 0) for r in rows]  # period, company and role: never dropped
+    if sum(floor) > avail:
+        fit = 0
+        while fit < len(rows) and sum(floor[:fit + 1]) <= avail:
+            fit += 1
+        raise ValueError(f'career는 이 높이({height:.0f}px)에 {fit}개까지 들어갑니다. 오래된 경력은 "2015.01–2018.12|이전 경력 3곳|…" '
+                         '한 줄로 묶거나 부록으로 옮기세요.')
+    need = [max(f + 22 * len(r['rest']), 84 if r['head'] else 0) for f, r in zip(floor, rows)]
+    unit = min(1.6, avail / max(sum(need), 1))  # a short career spreads out a little, a long one packs tighter
+    if unit < 1:  # packed: every row keeps its company line, the spare height goes to bullets in proportion
+        spare = avail - sum(floor)
+        share = [22 * len(r['rest']) for r in rows]
+        need = [f + min(s_, spare * s_ / max(sum(share), 1)) for f, s_ in zip(floor, share)]
+        unit = 1.0
+    cut = 0
     ends = []
     y = body
     for k, r in enumerate(rows):
         h = need[k] * unit
         ends.append(y + 11)
-        out.append(_text(left, y, 150, 22, r['period'], 13, MUTED, True, 'right'))
-        out.append(_text(left, y + 20, 150, 18, _span(r['span'][2]), 12, MUTED, False, 'right'))
-        ow = min(_est(r['org'], 20) + 10, tw * 0.6)
-        out.append(_text(lx + 24, y - 2, ow, 28, r['org'], 20, INK, True))
-        out.append(_text(lx + 24 + ow + 12, y + 2, tw - ow - 12, 22, r['role'], 14, _mix(accent, INK, 0.3), True))
-        if r['rest']:
-            out.append(_bullets(lx + 24, y + 32, tw, max(h - 36, 20), r['rest'], MUTED, sizes=(14, 13, 12)))
+        out.append(_text(left, y, 150, 22, r['period'], 13, FG2, True, 'right'))
+        out.append(_text(left, y + 20, 150, 18, _span(r['span'][2]), 12, FG2, False, 'right'))
+        ow = r['ow']
+        out.append(_text(lx + 24, y - 2, ow, 28, r['org'], 20, FG, True))
+        if r['under']:
+            out.append(_wrap(lx + 24, y + 28, tw, 20, r['role'], (14, 13, 12), _mix(accent, FG, 0.3), True))
+        else:
+            out.append(_text(lx + 24 + ow + 12, y + 2, tw - ow - 12, 22, r['role'], 14, _mix(accent, FG, 0.3), True))
+        by = y + 32 + (20 if r['under'] else 0)
+        room = int((y + h - by - 4) / 17.4)  # whole lines at the smallest size
+        keep = [w for w in r['rest']][:max(room, 0)]
+        cut += len(r['rest']) - len(keep)
+        if keep:
+            out.append(_bullets(lx + 24, by, tw, max(y + h - by - 4, 18), keep, FG2, sizes=(14, 13, 12)))
         if r['head']:
             big, label = r['head']
             mx = left + width - mw
-            out.append(_text(mx, y - 6, mw, 40, big, 32 if _est(big, 32) <= mw else 26, accent if k == 0 else INK, True, 'right'))
-            out.append(_wrap(mx, y + 38, mw, 36, label, (13, 12), MUTED, False, 'right'))
+            out.append(_text(mx, y - 6, mw, 40, big, 32 if _est(big, 32) <= mw else 26, accent if k == 0 else FG, True, 'right'))
+            if h >= 76 and label:  # a packed row keeps the number, not its label
+                out.append(_wrap(mx, y + 38, mw, 36, label, (13, 12), FG2, False, 'right'))
         y += h
+    if cut:  # said in the first line, where the other checks are
+        out[0] = out[0].replace(' -->', f'; check: 높이가 모자라 성과 {cut}줄 생략(오래된 경력을 묶거나 --height를 키우세요) -->', 1)
     out.insert(2, _box(lx - 1, ends[0], 2, max(ends[-1] - ends[0], 1), _mix('#FFFFFF', accent, 0.35)))  # first dot to last
     for k, e in enumerate(ends):  # the current role filled, the past ones hollow
         out.append(_dot(lx, e, 8 if k else 10, accent if k == 0 else '#FFFFFF', f';border:2.5px solid {accent}'))
-    if issues:
-        out.append(_text(left, top + height - 20, width, 20, '⚠ ' + ' · '.join(issues) + ': 이유(학업·창업·휴식)를 한 줄 적어 두면 질문이 줄어듭니다',
-                         12, '#8A5300', True))
     return '\n'.join(out)
 
 
@@ -336,14 +404,18 @@ def _skills(items, left, top, width, height, accent):
     for item in items:
         p = [x.strip() for x in str(item).split('|')] + ['', '', '']
         raw = p[2].rstrip('%')
-        if p[2] in LEVEL:
-            level = LEVEL[p[2]]
+        if p[2].lower() in LEVEL:
+            level = LEVEL[p[2].lower()]
         else:
             try:
                 v = float(raw)
             except ValueError:
-                raise ValueError(f'skills 항목은 "분류|스킬|수준(1-5, %, 상·중·하)[|근거]"입니다: {item}')
-            level = max(1, min(5, round(v / 20) if v > 5 else round(v)))
+                raise ValueError(f'skills 항목은 "분류|스킬|수준(1-5, 10점, %, 상·중상·중·하)[|근거]"입니다: {item}')
+            if p[2].endswith('%') or v > 10:
+                v /= 20  # a percentage
+            elif v > 5:
+                v /= 2  # out of 10
+            level = max(1, min(5, int(v + 0.5)))  # half up: 4.5 is 5, not banker's 4
         rows.append((p[0] or '역량', p[1], level, p[3]))
     groups = {}
     for g, *rest in rows:
@@ -351,13 +423,13 @@ def _skills(items, left, top, width, height, accent):
     tops = sum(1 for _, _, lv, _ in rows if lv == 5)
     bare = [s for _, s, _, why in rows if not why]
     checks = ([f'최고 수준이 {tops}개 중 {tops}개'] if tops == len(rows) and len(rows) >= 3 else []) + \
-             ([f'근거 없는 수준 {len(bare)}개'] if bare and len(bare) == len(rows) else [])
+             ([f'근거 없는 수준 {len(bare)}개(기간·실무 횟수·결과물을 적으세요)'] if bare and len(bare) == len(rows) else [])
     out = [f'<!-- portfolio skills: {len(rows)} in {len(groups)} groups{"; check: " + ", ".join(checks) if checks else ""} -->']
     gap = 24
     cols = min(3, len(groups), max(1, int((width + gap) // 320)))
     cw = (width - gap * (cols - 1)) / cols
     legend = ' · '.join(f'{k} {v}' for k, v in sorted(LEVEL_WORDS.items(), reverse=True) if k >= 2)
-    out.append(_text(left, top + height - 20, width, 20, f'수준 {legend}', 12, MUTED))
+    out.append(_text(left, top + height - 20, width, 20, f'수준 {legend}', 12, FG2))
     col_rows = math.ceil(len(groups) / cols)
     gh = (height - 30 - gap * (col_rows - 1)) / col_rows
     most = max(len(v) for v in groups.values())
@@ -365,7 +437,7 @@ def _skills(items, left, top, width, height, accent):
         x0, y = left + (n % cols) * (cw + gap), top + (n // cols) * (gh + gap)
         out.append(_box(x0, y, cw, gh, _mix('#FFFFFF', accent, 0.05), 12))  # a card per group: the column reads as one block
         out.append(_box(x0, y, cw, 4, accent, 2))
-        out.append(_text(x0 + 20, y + 16, cw - 80, 26, group, 17, _mix(accent, INK, 0.35), True))
+        out.append(_text(x0 + 20, y + 16, cw - 80, 26, group, 17, _card(_mix(accent, INK, 0.35)), True))
         out.append(_text(x0 + cw - 60, y + 16, 40, 26, str(len(skills)), 14, MUTED, True, 'right'))
         x, cw_ = x0 + 20, cw - 40
         y += 14
@@ -385,12 +457,9 @@ def _skills(items, left, top, width, height, accent):
                 tx = x + ns + 11
             out.append(_text(tx, ry, cw_ - (tx - x) - 5 * step - 6, ns + 8, name, ns, INK, True))
             for d in range(5):  # five dots: the level, read at a glance
-                out.append(_dot(x + cw_ - 5 * step + r + d * step, ry + (ns + 8) / 2, r, accent if d < level else '#DDE2E7'))
+                out.append(_dot(x + cw_ - 5 * step + r + d * step, ry + (ns + 8) / 2, r, _card(accent, 3.2) if d < level else '#DDE2E7'))
             if why and rh >= 40:
                 out.append(_text(tx, ry + ns + 9, cw_ - (tx - x), ws + 6, why, ws, MUTED))
-    if checks:
-        out.append(_text(left, top + height - 42, width, 20, '⚠ ' + ' · '.join(checks) + ': 근거(기간·실무 횟수·결과물)를 적고 수준을 나누면 믿음이 갑니다',
-                         12, '#8A5300', True))
     return '\n'.join(out)
 
 
@@ -401,7 +470,7 @@ def _number(line):
         return None
     big = m.group(1).replace(' ', '')
     rest = (line[:m.start()] + line[m.end():]).strip(' ·:,-')
-    return big, rest or line
+    return big, rest  # '' when the line is the number alone: nothing to repeat under it
 
 
 def _case(items, left, top, width, height, accent):
@@ -424,32 +493,49 @@ def _case(items, left, top, width, height, accent):
     checks = (['결과 없음'] if not results else ['결과에 숫자 없음'] if not any(numbers) else []) + \
              (['기여도 없음'] if people > 1 and '기여도' not in metad else [])
     out = [f'<!-- portfolio case: {head[0]}{"; check: " + ", ".join(checks) if checks else ""} -->',
-           _text(left, top, width * 0.7, 34, head[0], 26, INK, True).replace('data-pptx="text"', 'data-pptx="text" data-title', 1)]
+           _text(left, top, width * 0.8, 34, head[0], next((z for z in (26, 24, 22, 20) if _est(head[0], z) * 1.08 <= width * 0.8), 18),
+                 FG, True).replace('data-pptx="text"', 'data-pptx="text" data-title', 1)]
     if head[1]:
-        out.append(_text(left, top + 36, width * 0.8, 24, head[1], 16, MUTED))
+        out.append(_text(left, top + 36, width * 0.8, 24, head[1], 16, FG2))
     body = top + 74
     mw = width * 0.28
     out.append(_box(left, body, mw, height - 74, _mix('#FFFFFF', accent, 0.07), 10))
+    room = height - 74 - 32
+    def plan(compact):
+        hs = []
+        for name, value in meta:
+            if name == '도구':
+                _, ch = _tools([v.strip() for v in value.split(';') if v.strip()], 0, 0, mw - 32, accent, 22)
+                hs.append((26 if compact else 30) + ch)
+            elif name == '기여도':
+                hs.append(52 if compact else 62)
+            else:
+                one = _est(value, 15) < mw - 36
+                hs.append((44 if one else 62) if compact else (54 if one else 72))
+        return hs
+    compact = sum(plan(False)) > room  # many facts: tighter rows before any is dropped
+    heights = plan(compact)
+    shown = 0
+    while shown < len(meta) and sum(heights[:shown + 1]) <= room:
+        shown += 1
+    if shown < len(meta):
+        out[0] = out[0].replace(' -->', f'; check: 메타 {len(meta) - shown}개 생략({", ".join(n for n, _ in meta[shown:])}): 기간·역할·기여도만 남기세요 -->', 1)
     y = body + 16
-    for name, value in meta:
-        if name == '도구':
-            out.append(_text(left + 16, y, mw - 32, 16, name, 12, MUTED, True))
-            chips, h = _tools([v.strip() for v in value.split(';') if v.strip()], left + 16, y + 20, mw - 32, accent, 22)
-            out += chips
-            y += 30 + h
-            continue
+    for (name, value), h in zip(meta[:shown], heights):
         out.append(_text(left + 16, y, mw - 32, 16, name, 12, MUTED, True))
-        if name == '기여도':
+        if name == '도구':
+            chips, _ = _tools([v.strip() for v in value.split(';') if v.strip()], left + 16, y + 20, mw - 32, accent, 22)
+            out += chips
+        elif name == '기여도':
             share = _amount(value)
             share = share if share is None or share <= 1 else share / 100
             out.append(_text(left + 16, y + 18, mw - 32, 22, value, 15, INK, True))
             if share is not None:
                 out.append(_box(left + 16, y + 44, mw - 32, 6, '#FFFFFF', 3))
-                out.append(_box(left + 16, y + 44, max(6, (mw - 32) * min(1, share)), 6, accent, 3))
-            y += 62
-            continue
-        out.append(_linked(_wrap(left + 16, y + 18, mw - 32, 44, value, (15, 14, 13), INK, True), _href(value) if name == '링크' else None))
-        y += 54 if _est(value, 15) < mw - 36 else 72
+                out.append(_box(left + 16, y + 44, max(6, (mw - 32) * min(1, share)), 6, _card(accent, 3.2), 3))
+        else:
+            out.append(_linked(_wrap(left + 16, y + 18, mw - 32, 44, value, (15, 14, 13), INK, True), _href(value) if name == '링크' else None))
+        y += h
     sx = left + mw + 28
     sw = width - mw - 28
     parts = [(k, en, story[k]) for k, en in STORY if k in story] + [(k, '', v) for k, v in story.items() if k not in dict(STORY)]
@@ -459,24 +545,23 @@ def _case(items, left, top, width, height, accent):
     for n, ((name, en, lines), wgt) in enumerate(zip(parts, weights)):
         h = avail * wgt / sum(weights)
         out.append(_box(sx, y, 4, h, accent if name == '결과' else _mix('#FFFFFF', accent, 0.4), 2))
-        out.append(_text(sx + 16, y, 160, 22, f'{n + 1:02d} {name}', 15, _mix(accent, INK, 0.3), True))
+        out.append(_text(sx + 16, y, 160, 22, f'{n + 1:02d} {name}', 15, _mix(accent, FG, 0.3), True))
         if en:
-            out.append(_text(sx + sw - 160, y, 160, 22, en, 11, MUTED, False, 'right'))
+            out.append(_text(sx + sw - 160, y, 160, 22, en, 11, FG2, False, 'right'))
         if name == '결과' and any(numbers):
             tiles = [t for t in numbers if t][:3]
             tw = (sw - 16 - 12 * (len(tiles) - 1)) / len(tiles)
             for k, (big, label) in enumerate(tiles):
                 tx = sx + 16 + k * (tw + 12)
                 out.append(_text(tx, y + 28, tw, 46, big, 36 if h >= 110 else 28, accent, True))
-                out.append(_wrap(tx, y + 78, tw, max(h - 84, 18), label, (14, 13, 12), INK))
+                if label:
+                    out.append(_wrap(tx, y + 78, tw, max(h - 84, 18), label, (14, 13, 12), FG))
             rest = [r for r, t in zip(results, numbers) if not t] + [r for r, t in zip(results, numbers) if t][3:]
             if rest and h > 150:
-                out.append(_bullets(sx + 16, y + h - 44, sw - 16, 40, rest, MUTED, sizes=(13, 12)))
+                out.append(_bullets(sx + 16, y + h - 44, sw - 16, 40, rest, FG2, sizes=(13, 12)))
         else:
-            out.append(_bullets(sx + 16, y + 28, sw - 16, h - 32, lines, INK, sizes=(16, 15, 14, 13, 12)))
+            out.append(_bullets(sx + 16, y + 28, sw - 16, h - 32, lines, FG, sizes=(16, 15, 14, 13, 12)))
         y += h + 12
-    if checks:
-        out.append(_text(sx, top + 40, sw, 18, '⚠ ' + ' · '.join(checks), 12, '#8A5300', True, 'right'))
     return '\n'.join(out)
 
 
@@ -506,22 +591,23 @@ def _projects(items, left, top, width, height, accent):
             if hit:  # the result as a badge on the picture, where the eye lands first
                 bw = _est(hit[0], 15) + 24
                 out.append(_box(x + 12, y + 12, bw, 30, '#FFFFFF', 15).replace('data-pptx="shape"', 'data-pptx="shape" data-overlap', 1))
-                out.append(_text(x + 12, y + 12, bw, 30, hit[0], 15, _readable(accent), True, 'center'))
+                out.append(_text(x + 12, y + 12, bw, 30, hit[0], 15, _solid(accent), True, 'center'))
         else:  # no picture: a number tile that says the result, not an empty frame
             tile = _mix(_solid(accent), INK, 0.18 * (tiles % 3))  # the first tile in the accent itself, later ones deeper
             tiles += 1
             out.append(_linked(_box(x, y, cw, ih, tile, 8), href))
             big, label = hit if hit else (f'{n + 1:02d}', name)
+            label = label or name
             size = next((z for z in (64, 56, 48, 40, 32) if _est(big, z) <= cw - 48 and z * 1.3 <= ih * 0.6), 28)
             out.append(_text(x + 24, y + ih / 2 - size * 0.85, cw - 48, size * 1.35, big, size, _ink(tile), True))
             out.append(_text(x + 24, y + ih / 2 + size * 0.55, cw - 48, 22, label, 14, _ink(tile)))
         out.append(_text(x, y + ih + 10, 40, 22, f'{n + 1:02d}', 14, _readable(accent), True))
-        out.append(_linked(_text(x + 36, y + ih + 10, cw - 36 - (24 if href else 0), 24, name, 17, INK, True), href))
+        out.append(_linked(_text(x + 36, y + ih + 10, cw - 36 - (24 if href else 0), 24, name, 17, FG, True), href))
         if href:  # a small arrow says the title opens something
             out.append(_linked(_icon(x + cw - 20, y + ih + 13, 18, 'arrow-up-right', accent), href))
-        out.append(_text(x, y + ih + 38, cw, 20, meta, 13, MUTED))
+        out.append(_wrap(x, y + ih + 38, cw, 20, meta, (13, 12), FG2))
         if win and (image or not hit):  # a number tile already says it
-            out.append(_text(x, y + ih + 62, cw, 22, win, 14, _mix(accent, INK, 0.25), True))
+            out.append(_wrap(x, y + ih + 62, cw, max(ch - ih - 62, 20), win, (14, 13, 12), _mix(accent, FG, 0.25), True))
     return '\n'.join(out)
 
 
@@ -544,9 +630,9 @@ def _stats(items, left, top, width, height, accent):
         out.append(f'<p data-pptx="text" style="position:absolute;margin:0;left:{x:.0f}px;top:{top + 16:.0f}px;width:{cw:.0f}px;'
                    f'height:{lh}px;font-size:{size}px;line-height:{lh}px;font-weight:700;letter-spacing:-2px;color:{accent}">'
                    f'{escape(value)}</p>')
-        out.append(_wrap(x, top + 24 + lh, cw, 56, what, (20, 18, 17, 16), INK, True))
+        out.append(_wrap(x, top + 24 + lh, cw, 56, what, (20, 18, 17, 16), FG, True))
         if ctx:
-            out.append(_wrap(x, top + 84 + lh, cw, 44, ctx, (15, 14, 13), MUTED))
+            out.append(_wrap(x, top + 84 + lh, cw, 44, ctx, (15, 14, 13), FG2))
     return '\n'.join(out)
 
 
@@ -594,8 +680,8 @@ def _compare(items, left, top, width, height, accent, frame='none'):
             pw = ph * 0.49
             out.append(phone(x, y0, ph, image, f'{label} 화면'))
             tx, tw_ = x + pw + 28, cw - pw - 28
-            out.append(_wrap(tx, y0 + 8, tw_, 64, title, (24, 22, 20, 18), INK, True))
-            out.append(_bullets(tx, y0 + 84, tw_, ph - 90, lines, INK if after else MUTED, sizes=(18, 17, 16, 15, 14, 13)))
+            out.append(_wrap(tx, y0 + 8, tw_, 64, title, (24, 22, 20, 18), FG, True))
+            out.append(_bullets(tx, y0 + 84, tw_, ph - 90, lines, FG if after else FG2, sizes=(18, 17, 16, 15, 14, 13)))
             continue
         if image:
             ih = (ah - 46) * 0.58
@@ -609,24 +695,25 @@ def _compare(items, left, top, width, height, accent, frame='none'):
             out.append(_box(x, y0, cw, ah - 46, _mix('#FFFFFF', accent, 0.08) if after else _mix('#FFFFFF', INK, 0.04), 12))
             x, ty, cw_in = x + 24, y0 + 22, cw - 48
         tw_ = cw - 48 if not image else cw
-        out.append(_wrap(x, ty, tw_, 64, title, (24, 22, 20, 18), INK, True))
-        out.append(_bullets(x, ty + 70, tw_, max(top + ah - ty - 82, 24), lines, INK if after else MUTED, sizes=(18, 17, 16, 15, 14, 13)))
+        ink, muted = (FG, FG2) if image else (INK, MUTED)
+        out.append(_wrap(x, ty, tw_, 64, title, (24, 22, 20, 18), ink, True))
+        out.append(_bullets(x, ty + 70, tw_, max(top + ah - ty - 82, 24), lines, ink if after else muted, sizes=(18, 17, 16, 15, 14, 13)))
     cx, cy = left + cw + gap / 2, top + 46 + (ah - 46) / 2
     out.append(_dot(cx, cy, 26, '#FFFFFF', f';border:1.5px solid {_mix("#FFFFFF", INK, 0.2)}'))
-    out.append(_icon(cx - 13, cy - 13, 26, 'arrow-right', _readable(accent, 3.2)))
+    out.append(_icon(cx - 13, cy - 13, 26, 'arrow-right', _solid(accent)))
     if metrics:
         my = top + height - mh
-        out.append(_box(left, my - 10, width, 1, _mix('#FFFFFF', INK, 0.18)))
+        out.append(_box(left, my - 10, width, 1, _mix(GROUND, FG, 0.22)))
         mw = width / len(metrics)
         for k, (name, a, b, *_) in enumerate(metrics):
             x = left + k * mw
             d = _delta(a, b)
-            out.append(_text(x, my + 4, mw - 16, 20, name, 14, MUTED, True))
+            out.append(_text(x, my + 4, mw - 16, 20, name, 14, FG2, True))
             vs = next((z for z in (28, 26, 24, 21, 18) if _est(f'{a} → {b}', z) * 1.1 + (_est(' ' + d, 16) if d else 0) <= mw - 32), 16)
             out.append(f'<p data-pptx="text" style="position:absolute;margin:0;left:{x:.0f}px;top:{my + 28:.0f}px;width:{mw - 16:.0f}px;'
-                       f'height:48px;font-size:{vs}px;line-height:44px;font-weight:700;color:{INK}">{escape(a)} → '
+                       f'height:48px;font-size:{vs}px;line-height:44px;font-weight:700;color:{FG}">{escape(a)} → '
                        f'<span style="color:{_readable(accent, 3.2 if vs >= 24 else 4.6)}">{escape(b)}</span>'
-                       + (f' <span style="font-size:16px;color:{MUTED}">{escape(d)}</span>' if d else '') + '</p>')
+                       + (f' <span style="font-size:16px;color:{FG2}">{escape(d)}</span>' if d else '') + '</p>')
     return '\n'.join(out)
 
 
@@ -645,12 +732,12 @@ def _quote(items, left, top, width, height, accent):
         x = left + k * (cw + gap)
         out.append(_icon(x, top, 44 if len(rows) == 1 else 36, 'quote', _readable(accent, 3.2), 2.5))
         qh = height - 150
-        out.append(_wrap(x, top + 64, cw, qh, said, sizes, INK, True))
+        out.append(_wrap(x, top + 64, cw, qh, said, sizes, FG, True))
         fy = top + height - 64
         out.append(_box(x, fy - 18, 48, 2, accent))
         out.append(_dot(x + 22, fy + 22, 22, _mix('#FFFFFF', accent, 0.18)))
-        out.append(_text(x, fy, 44, 44, (name or '?')[:1], 17, _mix(accent, INK, 0.45), True, 'center'))
-        out.append(_text(x + 58, fy, cw - 58, 24, name or '이름', 16, INK, True))
+        out.append(_text(x, fy, 44, 44, (name or '?')[:1], 17, _card(_mix(accent, INK, 0.45)), True, 'center'))
+        out.append(_text(x + 58, fy, cw - 58, 24, name or '이름', 16, FG, True))
         if role:
-            out.append(_text(x + 58, fy + 24, cw - 58, 20, role, 13, MUTED))
+            out.append(_text(x + 58, fy + 24, cw - 58, 20, role, 13, FG2))
     return '\n'.join(out)

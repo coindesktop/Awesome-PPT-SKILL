@@ -1682,7 +1682,8 @@ def test_portfolio_parts_fit_without_notes(tmp_path, size):
 def test_portfolio_checks_counts_and_refusals():
     from pptkit.html_portfolio import GUIDE, KINDS, _delta, _href, guide, portfolio
     career = portfolio('career', ['2024.01–현재|A|r', '2020.01–2022.06|B|r', '2021.12-2023.01|C|r'])
-    assert 'C→A 사이 11개월 공백' in career and 'B·C 7개월 겹침' in career and '이유(학업·창업·휴식)' in career
+    assert 'C→A 사이 11개월 공백' in career and 'B·C 7개월 겹침' in career and '학업·창업·휴식' in career
+    assert '⚠' not in career and '⚠' not in portfolio('skills', ['a|Figma|5', 'a|SQL|5', 'b|X|5'])  # checks stay in the comment, never on the slide
     assert portfolio('career', ['2020.01–2020.12|A|r']).startswith('<!-- portfolio career: 1 role, 1년')
     skills = portfolio('skills', ['a|Figma|5', 'a|SQL|상', 'b|Excel|100%'])
     assert '최고 수준이 3개 중 3개' in skills and '근거 없는 수준 3개' in skills
@@ -1784,3 +1785,63 @@ def test_portfolio_starter_builds_with_links_and_pdf_report(tmp_path, capsys):
     assert printed.startswith('<!-- portfolio career: 2 roles') and 'A사' in printed and '#' not in printed.split('\n')[0][4:20]
     cli.main(['html', 'portfolio'])
     assert 'profile' in capsys.readouterr().out
+
+
+def test_portfolio_on_a_dark_slide(tmp_path):
+    """The product design and inverse dividers are dark: words on the slide turn light, cards stay light with dark words."""
+    from pptkit.html_portfolio import portfolio
+    def dark(body):
+        src = tmp_path / 'dark.html'
+        src.write_text('<!doctype html><meta charset="utf-8"><style>*{box-sizing:border-box} body{margin:0}'
+                       '.slide{width:1280px;height:720px;position:relative;background:#161817} p{margin:0}</style>'
+                       f'<section class="slide">{body}</section>', encoding='utf-8')
+        return src
+    for accent in ('#FF653B', '#1F3A68', '#C9F46A'):  # the product orange, a navy that vanishes on black, a lime
+        for kind, items in PORTFOLIO.items():
+            frag = portfolio(kind, items, 64, 170, 1152, 480, accent, background='dark')
+            assert 'on a dark slide' in frag.split('\n')[0]
+            data = html_deck._measure(dark(frag))
+            notes = html_deck.contrast_notes(data) + html_deck.overlap_notes(data) + html_deck.detail_notes(data)
+            assert not notes, (kind, accent, notes)
+    assert portfolio('stats', ['1|a', '2|b']).count('#F5F5F2') == 0  # the light theme is restored after a dark call
+
+
+def test_portfolio_edge_inputs():
+    from pptkit.html_portfolio import _months, _number, _span, portfolio
+    for text, span in (('2023-03 – 2024-01', ((2023, 3), (2024, 1), 11)), ('2020–2022', ((2020, 1), (2022, 12), 36)),
+                       ('2023년 3월 ~ 2023년 12월', ((2023, 3), (2023, 12), 10)), ('2023.03-2024.01', ((2023, 3), (2024, 1), 11)),
+                       ('2023/3 ~ 2023/12', ((2023, 3), (2023, 12), 10)), ('2024', ((2024, 1), (2024, 12), 12)), ('작년', None)):
+        assert _months(text) == span, text
+    assert [_span(m) for m in (72, 5, 0, 14)] == ['6년', '5개월', '1개월', '1년 2개월']
+    with pytest.raises(ValueError, match='끝이 시작보다'):
+        _months('2024.05–2023.01')
+    assert 'check' not in portfolio('career', ['2020–2022|A|r', '2018~2019|B|r']).split('\n')[0]  # 2019 ends in December: no gap
+    packed = portfolio('career', [f'{2025 - i}.01–{2025 - i}.12|회사{i}|역할|성과 {i + 1}0%; 다른 일; 또 다른 일' for i in range(8)])
+    assert '성과 16줄 생략' in packed.split('\n')[0]
+    with pytest.raises(ValueError, match='8개까지'):
+        portfolio('career', [f'{2025 - i}.01–{2025 - i}.12|회사{i}|역할' for i in range(10)])
+    dots = lambda level: 5 - portfolio('skills', [f'a|x|{level}']).count('#DDE2E7')
+    assert [dots(v) for v in ('4.5', '6', '8', '85%', '100', '중상', '전문가', 'Expert')] == [5, 3, 4, 4, 5, 4, 5, 5]
+    crowded = portfolio('case', ['P|s', '기간|2023.04–2023.09 (6개월)', '역할|리드', '팀|8명', '기여도|40%',
+                                 '도구|Figma; Jira; Notion; Miro; SQL', '소속|A사', '고객|B은행', '규모|MAU 300만', '링크|example.com/c',
+                                 '결과|+10%'])
+    assert '메타 2개 생략(규모, 링크)' in crowded.split('\n')[0]
+    with pytest.raises(ValueError, match='이름이 비어'):
+        portfolio('profile', ['|디자이너'])
+    assert '연락처 4개까지(생략: e.com/5)' in portfolio('profile', ['김|d', '연락처|a@b.com; b.com; 010-1111-2222; d.com; e.com/5'])
+    assert _number('+10%') == ('+10%', '') and portfolio('case', ['P|s', '결과|+10%']).count('>+10%<') == 1
+
+
+def test_pasted_links_with_spaces_and_queries_open(tmp_path):
+    body = ('<p data-pptx="text" style="position:absolute;left:64px;top:60px;width:900px;height:40px;font-size:20px">'
+            '<b>데모: <a href="https://example.com/my work?x=1&amp;y=%ED%95%9C">example.com</a></b></p>'
+            '<div data-pptx="shape" id="box" style="position:absolute;left:64px;top:160px;width:300px;height:80px;background:#EEE"></div>'
+            '<p data-pptx="text" data-in="box" data-href=" https://example.com/in shape " style="position:absolute;left:84px;'
+            'top:185px;width:260px;height:30px;font-size:18px">도형 안 글</p>')
+    data = html_deck._measure(html(tmp_path, body))
+    out = tmp_path / 'q.pptx'
+    html_deck._assemble(data, out)
+    shapes = list(Presentation(out).slides[0].shapes)
+    run = [r for p in shapes[0].text_frame.paragraphs for r in p.runs if r.hyperlink.address][0]
+    assert run.hyperlink.address == 'https://example.com/my%20work?x=1&y=%ED%95%9C' and run.font.bold
+    assert shapes[1].click_action.hyperlink.address == 'https://example.com/in%20shape'  # text inside a shape: the shape opens it

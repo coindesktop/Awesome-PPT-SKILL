@@ -39,6 +39,20 @@ def find_deck(deck=None):
 
 def deck_accent(deck):
     """(hex, mode) of the deck's accent, or (None, None)."""
+    return deck_var(deck, '--accent')
+
+
+def deck_dark(deck):
+    """True when the deck's first slide is dark (its --surface, e.g. the product design), None when unknown."""
+    surface, _ = deck_var(deck, '--surface')
+    if not surface:
+        return None
+    r, g, b = (int(surface[i:i + 2], 16) / 255 for i in (1, 3, 5))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.4
+
+
+def deck_var(deck, name):
+    """(hex, mode) of a colour custom property as the deck's first slide sees it, or (None, mode)."""
     deck = Path(deck)
     if not deck.is_file():
         return None, None
@@ -53,7 +67,7 @@ def deck_accent(deck):
     scope = {}
     for sel in (':root', 'body', '.slide', 'section.slide') + ((f'.{mode}', f'.slide.{mode}', f'section.slide.{mode}') if mode else ()):
         scope.update(rules.get(sel, {}))
-    value = _resolve(scope.get('--accent', ''), scope)
+    value = _resolve(scope.get(name, ''), scope)
     if re.fullmatch(r'#[0-9A-Fa-f]{6}', value or ''):
         return value.upper(), mode
     if re.fullmatch(r'#[0-9A-Fa-f]{3}', value or ''):
