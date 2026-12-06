@@ -1868,3 +1868,70 @@ def test_portfolio_numbers_and_card_pictures_from_a_real_deck(tmp_path, monkeypa
     assert 'src="shots/desk.png"' in cards  # close enough to the card: left as it is
     data = html_deck._measure(html(tmp_path, cards.replace('src="shots/', f'src="{(tmp_path / "shots").as_posix()}/')))
     assert not html_deck.detail_notes(data)  # no "cut by more than half"
+
+
+def test_repo_facts_for_a_portfolio(tmp_path):
+    """pptkit repo: period, share of commits, stack by its logo names, the deployed address only, and result
+    candidates from verification notes before research links and dates."""
+    import subprocess
+    from pptkit.repo_facts import facts
+    repo = tmp_path / 'my-app'
+    (repo / 'docs').mkdir(parents=True)
+    (repo / 'tests').mkdir()
+    (repo / 'README.md').write_text('# My App\n\n메뉴판 사진 한 장으로 단체주문을 모으는 웹앱입니다. 두 번째 문장.\n\n'
+                                     '운영: https://my-app.vercel.app 와 미리보기 https://my-app-ab12cd34e-kim-projects.vercel.app\n'
+                                     '참고 기사 https://www.threads.com/@x/post/1\n', encoding='utf-8')
+    (repo / 'package.json').write_text(json.dumps({'dependencies': {'next': '15', 'react': '19', '@supabase/supabase-js': '2',
+                                                                    'left-pad': '1'}, 'devDependencies': {'typescript': '5'}}))
+    (repo / 'vercel.json').write_text('{}')
+    (repo / 'app.ts').write_text('export const a = 1\n\nexport const b = 2\n')
+    (repo / 'tests' / 'a.test.ts').write_text('test()\n')
+    (repo / 'docs' / 'PARSING_VERIFICATION.md').write_text('# 검증\n\n- 실제 사진 17장에서 메뉴명 재현율 95%, 가격 일치 100%(123/123).\n',
+                                                           encoding='utf-8')
+    (repo / 'docs' / 'RESEARCH.md').write_text('- 기사 https://news.example.org/%EB%B0%94%EC%97%90 2023/02/27\n'
+                                               '- 2026년 10월 3일 오후 3시 36분 운영 배포\n', encoding='utf-8')
+    git = lambda *a, **env: subprocess.run(['git', '-C', str(repo), *a], check=True, capture_output=True,
+                                           env={**__import__('os').environ, **env})
+    git('init', '-q')
+    git('add', '.')
+    git('-c', 'user.name=Kim', '-c', 'user.email=kim@example.com', 'commit', '-qm', 'one',
+        GIT_AUTHOR_DATE='2026-09-07T10:00:00', GIT_COMMITTER_DATE='2026-09-07T10:00:00')
+    (repo / 'app.ts').write_text('export const a = 3\n')
+    git('-c', 'user.name=Lee', '-c', 'user.email=lee@example.com', 'commit', '-qam', 'two',
+        GIT_AUTHOR_DATE='2026-11-30T10:00:00', GIT_COMMITTER_DATE='2026-11-30T10:00:00')
+    sheet = facts(repo, author='kim')
+    assert '메뉴판 사진 한 장으로 단체주문을 모으는 웹앱입니다' in sheet
+    assert '기간 2026-09-07–2026-11-30 · 커밋 2개 · 활동일 2일 · 내 커밋 1개(50%)' in sheet
+    assert '기술 Next.js · React · Supabase · TypeScript · Vercel' in sheet and 'left-pad' not in sheet
+    assert '주소 my-app.vercel.app(1회 언급)' in sheet and 'projects.vercel.app' not in sheet and 'threads' not in sheet
+    assert '테스트 파일 1개' in sheet
+    claims = [line for line in sheet.splitlines() if line.startswith('  - ')]
+    assert claims[0].startswith('  - docs/PARSING_VERIFICATION.md:3') and '123/123' in claims[0]
+    assert not any('RESEARCH' in c for c in claims)  # an encoded link and a date are not results
+    assert '"my-app|메뉴판 사진 한 장으로 단체주문을 모으는 웹앱입니다" "기간|2026.09.07–2026.11.30"' in sheet
+    with pytest.raises(ValueError, match='git 저장소가 아닙니다'):
+        facts(tmp_path)
+
+
+def test_shot_declines_the_consent_banner(tmp_path):
+    import http.server
+    import threading
+    from functools import partial
+    from pptkit.html_shot import shot
+    site = tmp_path / 'site'
+    site.mkdir()
+    (site / 'index.html').write_text('<!doctype html><meta charset="utf-8"><body style="margin:0;background:#fff">'
+                                     '<h1>오늘의 현황</h1><div id="b" style="position:fixed;left:0;right:0;bottom:0;height:200px;'
+                                     'background:#ff0000"><button onclick="document.getElementById(\'b\').remove()">필수만 사용</button>'
+                                     '</div></body>', encoding='utf-8')
+    server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), partial(http.server.SimpleHTTPRequestHandler, directory=str(site)))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        report = shot(f'http://127.0.0.1:{server.server_address[1]}/', tmp_path / 'shots', 'phone', 'home', wait=0.2)
+    finally:
+        server.shutdown()
+    assert '배너 닫음("필수만 사용")' in report and 'HTTP 200' in report
+    with Image.open(tmp_path / 'shots' / 'home-phone.png') as im:
+        assert im.size == (780, 1688) and im.convert('RGB').getpixel((390, 1600)) != (255, 0, 0)  # the banner is gone
+    with pytest.raises(ValueError, match='https://'):
+        shot('example.com')

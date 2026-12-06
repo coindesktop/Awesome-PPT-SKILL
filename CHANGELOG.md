@@ -2,6 +2,31 @@
 
 버전은 `pptkit --version`으로 확인합니다. 버전 번호는 `pptkit/__init__.py` 한 곳에서만 관리합니다.
 
+## 0.7.0 (2026-12-06)
+
+포트폴리오에 넣을 자료를 모으는 일을 명령 두 개로 줄였습니다. 실제 포트폴리오를 만들 때 README와 문서 수십 개를 열고,
+운영 화면을 찍어 동의 배너를 치우던 작업입니다.
+
+### 새로 생긴 것
+
+- **`pptkit repo <폴더…> [--author 이름]`**: git 저장소마다 10~20줄의 사실을 냅니다.
+  - 한 줄 소개(README, 하위 프로젝트가 여럿이면 각각), 기간, 커밋 수, 활동일, 작성자 비율(`--author`면 내 커밋 수)
+  - 기술: package.json, requirements·pyproject, 설정 파일(vercel.json, supabase/, GitHub Actions 등)에서 찾고,
+    `pptkit html portfolio`가 로고를 찾는 이름으로 적습니다(Next.js, Supabase, Google Gemini 등).
+  - 규모: 파일 수, 언어별 코드 줄 수(생성·외부 코드 제외), 테스트 파일 수
+  - 배포 주소: vercel.app 같은 배포 도메인과 프로젝트 이름이 든 도메인만 냅니다. 인용 기사, SNS, 테스트용 주소,
+    계정 이름이 든 미리보기 주소는 뺍니다.
+  - 결과 후보: README와 문서에서 수치가 든 문장을 `파일:줄`과 함께 인용합니다. 검증·결과·릴리스 문서가 먼저 나오고,
+    날짜·시각·버전과 링크 속 숫자, 개발 도구의 자체 수치는 결과로 세지 않습니다.
+  - 마지막 줄은 기간·도구·링크를 채운 `pptkit html portfolio case` 명령의 시작입니다. 얕은 복제면 경고합니다.
+- **`pptkit html shot <주소> [--device phone|desktop|both]`**: 운영 중인 화면을 휴대폰(390x844, 2배)과
+  데스크톱(1440x900) 크기로 `shots/`에 찍습니다. 쿠키·분석 동의 배너는 "필수만 사용"·"거부"류 버튼을 눌러 닫고 찍습니다.
+  주소가 바뀌거나(리디렉션) 오류 응답이면 알리고, 기기 틀 명령을 이어서 보여 줍니다.
+
+### 0.6.2에서 옮겨 오기
+
+`uv tool install --force "pptkit[html] @ git+https://github.com/coindesktop/Awesome-PPT-SKILL"`와 `pptkit install-skill`만 하면 됩니다.
+
 ## 0.6.2 (2026-12-06)
 
 실제 저장소 6개의 내용과 운영 중인 화면으로 포트폴리오를 만들어 보면서 찾은 문제를 고쳤습니다.

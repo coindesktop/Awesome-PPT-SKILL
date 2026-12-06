@@ -157,6 +157,10 @@ def main(argv=None):
     p = sub.add_parser("data", help="summarize csv/xlsx files (several at once)")
     p.add_argument("files", nargs="+")
 
+    p = sub.add_parser("repo", help="포트폴리오용 사실: 저장소 폴더(여러 개)의 기간·커밋·기술·규모·배포 주소·결과 후보(file:line)")
+    p.add_argument("folders", nargs="+", help="git 복제본 폴더")
+    p.add_argument("--author", help="내 커밋만 세기: 이름이나 이메일 일부")
+
     p = pivot_args(sub.add_parser("pivot", help="pivot a csv/xlsx"))
     p.add_argument("--emit", choices=["chart", "table", "cell", "map"],
                    help="print a ready HTML snippet bound to this pivot (html refresh re-runs it)")
@@ -316,6 +320,13 @@ def main(argv=None):
         hp.add_argument(k, type=float, default=v)
     hp.add_argument("--accent", help="default: the deck's accent (--deck, or the one deck here), else profile brand, else navy")
     hp.add_argument("--deck", help="the deck .html whose accent this part takes (default: the one deck in this folder)")
+    hp = hs.add_parser("shot", help="운영 중인 화면 캡처(휴대폰 390x844·2배, 데스크톱 1440x900): 기기 틀·포트폴리오 카드용")
+    hp.add_argument("url")
+    hp.add_argument("--device", choices=["phone", "desktop", "both"], default="both")
+    hp.add_argument("-o", "--out", default="shots", help="folder for the PNGs (default: shots)")
+    hp.add_argument("--name", help="file name stem (default: from the address)")
+    hp.add_argument("--dismiss", nargs="*", default=[], help='banner button to press first, e.g. "닫기" (decline buttons are tried anyway)')
+    hp.add_argument("--full", action="store_true", help="the whole page, not just the first screen")
     hp = hs.add_parser("migrate", help="이미 만든 덱의 <deck>.assets 런타임 사본을 이 CLI 버전으로: 바뀌는 파일, 예전 파일 백업")
     hp.add_argument("input", help="the deck .html made by pptkit html init")
     hp.add_argument("--dry-run", action="store_true", help="list what would change without writing")
@@ -501,6 +512,9 @@ def main(argv=None):
             print(" ".join(names) if names else "없음: 다른 말로 찾아보세요(영어 단어도 됩니다)")
     elif a.cmd == "data":
         print("\n\n".join(data.summary(f) for f in a.files))
+    elif a.cmd == "repo":
+        from .repo_facts import report
+        print(report(a.folders, a.author))
     elif a.cmd == "pivot":
         pv, pct, attrs = run_pivot(a)
         if pv is None:
