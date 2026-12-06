@@ -17,6 +17,7 @@ import math
 import re
 from datetime import date
 from html import escape
+from pathlib import Path
 
 from .html_diagrams import _icon
 from .html_frameworks import (INK, MUTED, _amount, _box, _bullets, _dot, _ink, _mix, _parse, _text, _wrap)
@@ -463,13 +464,19 @@ def _skills(items, left, top, width, height, accent):
     return '\n'.join(out)
 
 
+UNITS = ('개월|시간|%p|%|ms|배|조|억|만|천|명|건|개|일|분|초|원|차|회|종|장|년|주|점|위|곳|권|대|번|줄|쪽|팀|'
+         'kg|GB|MB|KB|TB|x|X')  # longer first: 개월 before 개, %p before %
+PARTICLE = r'(?:\s?만에|으로|에서|을|를|이|가|은|는|의|로|에|과|와|도)?'  # what "12개를" leaves behind when the figure goes
+
+
 def _number(line):
-    """'전환율 +18%' -> ('+18%', '전환율'); the first figure with its sign and unit becomes the big number."""
-    m = re.search(r'([+\-−▲▼]?\s*[\d,.]+\s*(?:%p|%|배|만|억|천|명|건|개|일|시간|분|원|x|X)?)', line)
-    if not m or not re.search(r'\d', m.group(1)):
+    """'전환율 +18%' -> ('+18%', '전환율'): the first figure with its sign, currency and unit becomes the big number, and the
+    rest of the line, without the particle that hung on the figure, becomes its label ('' when nothing is left)."""
+    m = re.search(rf'(?<![A-Za-z\d.])([+\-−▲▼]?\s*[$₩£€]?\d[\d,]*(?:\.\d+)?\s*(?:년\s*\d+\s*개월|{UNITS})?)({PARTICLE})', line)
+    if not m:
         return None
-    big = m.group(1).replace(' ', '')
-    rest = (line[:m.start()] + line[m.end():]).strip(' ·:,-')
+    big = re.sub(r'년(\d)', r'년 \1', re.sub(r'\s+', '', m.group(1)))
+    rest = re.sub(r'\s+', ' ', line[:m.start()] + ' ' + line[m.end():]).strip(' ·:,-')
     return big, rest  # '' when the line is the number alone: nothing to repeat under it
 
 
@@ -565,6 +572,32 @@ def _case(items, left, top, width, height, accent):
     return '\n'.join(out)
 
 
+def _fitted(image, ratio):
+    """A local picture whose shape is far from the card's (a phone screenshot in a wide card) is cropped to the card
+    once, into <name>.card-<w>x<h>.<ext> beside it: the top of a tall screen (where its title is), the middle of a
+    wide one. object-fit: cover would cut more than half of it, and PowerPoint cannot move a crop window."""
+    path = Path(image)
+    if not path.is_file():
+        return image
+    try:
+        from PIL import Image
+        with Image.open(path) as im:
+            w, h = im.size
+            if 0.6 <= (w / h) / ratio <= 1.67:  # close enough: cover crops little
+                return image
+            if w / h < ratio:  # tall: keep the top
+                box = (0, 0, w, round(w / ratio))
+            else:  # wide: keep the middle
+                cw_ = round(h * ratio)
+                box = ((w - cw_) // 2, 0, (w - cw_) // 2 + cw_, h)
+            out = path.with_name(f'{path.stem}.card-{box[2] - box[0]}x{box[3] - box[1]}{path.suffix}')
+            if not out.exists():
+                im.crop(box).save(out)
+    except Exception:
+        return image
+    return (Path(image).parent / out.name).as_posix()  # a URL path: forward slashes on Windows too
+
+
 def _projects(items, left, top, width, height, accent):
     cards = []
     for item in items:
@@ -582,10 +615,11 @@ def _projects(items, left, top, width, height, accent):
     tiles = 0
     for n, (name, meta, win, image, link) in enumerate(cards):
         x, y = left + (n % cols) * (cw + gap), top + (n // cols) * (ch + gap)
-        ih = min(ch - 96, cw * (0.75 if rows == 1 else 0.56))  # one row: taller pictures, less empty paper below
+        ih = min(ch - 96, cw * ((0.75 if cols <= 3 else 0.95) if rows == 1 else 0.56))  # one row: taller pictures
         href = _href(link) if link else None
         hit = _number(win) if win else None
         if image:
+            image = _fitted(image, cw / ih)
             out.append(_linked(f'<img data-pptx="image" src="{escape(image)}" alt="{escape(name)} 화면" style="position:absolute;'
                                f'left:{x:.0f}px;top:{y:.0f}px;width:{cw:.0f}px;height:{ih:.0f}px;object-fit:cover;border-radius:8px">', href))
             if hit:  # the result as a badge on the picture, where the eye lands first

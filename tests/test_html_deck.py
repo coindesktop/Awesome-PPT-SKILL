@@ -1845,3 +1845,26 @@ def test_pasted_links_with_spaces_and_queries_open(tmp_path):
     run = [r for p in shapes[0].text_frame.paragraphs for r in p.runs if r.hyperlink.address][0]
     assert run.hyperlink.address == 'https://example.com/my%20work?x=1&y=%ED%95%9C' and run.font.bold
     assert shapes[1].click_action.hyperlink.address == 'https://example.com/in%20shape'  # text inside a shape: the shape opens it
+
+
+def test_portfolio_numbers_and_card_pictures_from_a_real_deck(tmp_path, monkeypatch):
+    """Found making a real portfolio: units the figure lost (10차, 2.8초, 46종), a particle left behind (12개를), and
+    phone screenshots cut by more than half in a wide card."""
+    from pptkit.html_portfolio import _number, portfolio
+    for line, want in (('손님 화면 10차 운영 배포', ('10차', '손님 화면 운영 배포')), ('장당 2.8초', ('2.8초', '장당')),
+                       ('기획 프레임워크 46종', ('46종', '기획 프레임워크')),
+                       ('마이그레이션 12개를 기존 데이터 보존', ('12개', '마이그레이션 기존 데이터 보존')),
+                       ('5년 7개월', ('5년 7개월', '')), ('3개월 만에 출시', ('3개월', '출시')), ('응답 250ms 단축', ('250ms', '응답 단축')),
+                       ('비용 $0.30', ('$0.30', '비용')), ('가입 완료율 +18%p', ('+18%p', '가입 완료율')), ('프롬프트 v2로 개선', None)):
+        assert _number(line) == want, line
+    (tmp_path / 'shots').mkdir()
+    Image.new('RGB', (390, 844), '#336699').save(tmp_path / 'shots' / 'phone.png')
+    Image.new('RGB', (1440, 900), '#996633').save(tmp_path / 'shots' / 'desk.png')
+    monkeypatch.chdir(tmp_path)  # the deck folder, where pptkit html portfolio runs
+    cards = portfolio('projects', ['A|2026|+10%|shots/phone.png', 'B|2026|+20%|shots/desk.png', 'C|2026|3건', 'D|2026|4건'])
+    crop = re.search(r'src="(shots/phone\.card-\d+x\d+\.png)"', cards).group(1)
+    with Image.open(crop) as im:
+        assert im.size[0] == 390 and im.size[1] < 844  # the top of the screen, at the card's shape
+    assert 'src="shots/desk.png"' in cards  # close enough to the card: left as it is
+    data = html_deck._measure(html(tmp_path, cards.replace('src="shots/', f'src="{(tmp_path / "shots").as_posix()}/')))
+    assert not html_deck.detail_notes(data)  # no "cut by more than half"
