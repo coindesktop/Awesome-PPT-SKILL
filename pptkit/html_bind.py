@@ -77,6 +77,18 @@ def chart_data(pv, kind):
             [{'name': str(c), 'values': [_plain(v) for v in body[c]]} for c in body.columns])
 
 
+def deck_colors():
+    """([hex without #, …], where from) for a chart in the one deck of this folder (or the profile brand), else None:
+    the accent, the panels' secondary tone, a light tint, then two greys."""
+    from .html_accent import accent
+    from .html_diagrams import _mix
+    from .html_panels import muted
+    value, origin = accent(None, None)
+    if origin == 'default':
+        return None
+    return [c.lstrip('#').upper() for c in (value, muted(value), _mix(value, '#FFFFFF', 0.5), '#8C96A1', '#C9CED6')], origin
+
+
 def emit(a, argv, pv, pct, attrs):
     from . import data
     pv = data.smart_round(pv, pct)
@@ -104,9 +116,13 @@ def emit(a, argv, pv, pct, attrs):
         cats, series = chart_data(pv, a.type)
         spec = {'type': a.type, 'categories': cats, 'series': series,
                 'source': attrs.get('source') or Path(a.file.split('#')[0]).name}
+        note = ''
+        colors = deck_colors()
+        if colors:  # the deck's accent first, then quieter tones of it, as every other part takes the deck's colour
+            spec['colors'], note = colors[0], f' <!-- chart colours from {colors[1]} -->'
         return (f'<script type="application/json" id="{ident}" data-pivot="{command}">'
                 + json.dumps(spec, ensure_ascii=False) + '</script>\n'
-                f'<!-- <div data-pptx="chart" data-source="{ident}" style="left:..px;top:..px;width:..px;height:..px"></div> -->')
+                f'<!-- <div data-pptx="chart" data-source="{ident}" style="left:..px;top:..px;width:..px;height:..px"></div> -->' + note)
     return (f'<table data-pptx="table" id="{ident}" data-pivot="{command}">'
             + table_rows(pv, pct, a.rows) + '</table>')
 

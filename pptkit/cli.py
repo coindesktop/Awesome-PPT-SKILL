@@ -157,6 +157,10 @@ def main(argv=None):
     p = sub.add_parser("data", help="summarize csv/xlsx files (several at once)")
     p.add_argument("files", nargs="+")
 
+    p = sub.add_parser("intake", help="기존 자료(pptx·docx·hwpx·pdf·xlsx·csv·사진·md)를 덱 재료로: 개요·그림·표·차트 데이터를 꺼내고 그림 쓰임·수치 문장·구성안 초안")
+    p.add_argument("files", nargs="+")
+    p.add_argument("-o", "--out", default="materials", help="where to unpack (default: materials)")
+
     p = sub.add_parser("repo", help="포트폴리오용 사실: 저장소 폴더(여러 개)의 기간·커밋·기술·규모·배포 주소·결과 후보(file:line)")
     p.add_argument("folders", nargs="+", help="git 복제본 폴더")
     p.add_argument("--author", help="내 커밋만 세기: 이름이나 이메일 일부")
@@ -320,6 +324,11 @@ def main(argv=None):
         hp.add_argument(k, type=float, default=v)
     hp.add_argument("--accent", help="default: the deck's accent (--deck, or the one deck here), else profile brand, else navy")
     hp.add_argument("--deck", help="the deck .html whose accent this part takes (default: the one deck in this folder)")
+    hp = hs.add_parser("gallery", help="사진 2~6장 배치(장 수·방향에 맞춘 구도, 칸 모양으로 자른 사본, 캡션) -> 편집형 조각")
+    hp.add_argument("images", nargs="+", help="photo paths as the deck will reference them (run in the deck folder)")
+    hp.add_argument("--captions", nargs="*", default=[], help="one per photo, in order")
+    for k, v in (("--left", 64), ("--top", 170), ("--width", 1152), ("--height", 480), ("--gap", 12)):
+        hp.add_argument(k, type=float, default=v)
     hp = hs.add_parser("shot", help="운영 중인 화면 캡처(휴대폰 390x844·2배, 데스크톱 1440x900): 기기 틀·포트폴리오 카드용")
     hp.add_argument("url")
     hp.add_argument("--device", choices=["phone", "desktop", "both"], default="both")
@@ -512,6 +521,9 @@ def main(argv=None):
             print(" ".join(names) if names else "없음: 다른 말로 찾아보세요(영어 단어도 됩니다)")
     elif a.cmd == "data":
         print("\n\n".join(data.summary(f) for f in a.files))
+    elif a.cmd == "intake":
+        from .intake import intake
+        print(intake(a.files, a.out))
     elif a.cmd == "repo":
         from .repo_facts import report
         print(report(a.folders, a.author))

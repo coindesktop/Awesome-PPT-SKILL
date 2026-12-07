@@ -1754,6 +1754,9 @@ def _run(args):
         if not args.pattern:
             return guide()
         return panels(args.pattern,args.heads,args.kpi,args.relation,args.left,args.top,args.width,args.height,args.accent)
+    if action=='gallery':
+        from .html_gallery import gallery
+        return gallery(args.images,args.left,args.top,args.width,args.height,args.captions,args.gap)
     if action=='shot':
         from .html_shot import shot
         return shot(args.url,args.out,args.device,args.name,args.dismiss,args.full)

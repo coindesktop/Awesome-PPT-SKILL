@@ -1935,3 +1935,210 @@ def test_shot_declines_the_consent_banner(tmp_path):
         assert im.size == (780, 1688) and im.convert('RGB').getpixel((390, 1600)) != (255, 0, 0)  # the banner is gone
     with pytest.raises(ValueError, match='https://'):
         shot('example.com')
+
+
+# ---------- existing material: one sample of every kind pptkit intake reads ----------
+import io as _io
+import random as _random
+import zipfile as _zipfile
+from PIL import ImageDraw as _ImageDraw
+
+
+def _src_photo(w, h, seed=1):
+    _random.seed(seed)
+    im = Image.new('RGB', (w, h))
+    d = _ImageDraw.Draw(im)
+    for _ in range(400):
+        x, y = _random.randrange(w), _random.randrange(h)
+        d.ellipse((x, y, x + _random.randrange(20, 160), y + _random.randrange(20, 160)),
+                  fill=(_random.randrange(256), _random.randrange(256), _random.randrange(256)))
+    return im
+
+
+def _src_phone_screen():
+    im = Image.new('RGB', (780, 1688), '#F4F6F9')
+    d = _ImageDraw.Draw(im)
+    d.rectangle((40, 200, 740, 520), fill='#1F3A68')
+    for k in range(5):
+        d.rectangle((40, 600 + k * 180, 740, 740 + k * 180), fill='#FFFFFF')
+    return im
+
+
+def _src_logo():
+    im = Image.new('RGBA', (400, 200), (0, 0, 0, 0))
+    _ImageDraw.Draw(im).ellipse((20, 20, 180, 180), fill=(230, 77, 45, 255))
+    return im
+
+
+def _src_text_scan():
+    im = Image.new('RGB', (1200, 1600), '#FFFFFF')
+    d = _ImageDraw.Draw(im)
+    for k in range(40):
+        d.rectangle((100, 100 + k * 36, 100 + (k * 97) % 900 + 150, 116 + k * 36), fill='#222222')
+    return im
+
+
+def _src_png(im):
+    b = _io.BytesIO(); im.save(b, 'PNG'); return b.getvalue()
+
+
+def _src_docx(path, image):
+    W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
+    body = (f'<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>1. 사업 개요</w:t></w:r></w:p>'
+            f'<w:p><w:r><w:t>지역 상권의 1인 가구 고객이 첫 주문 전에 48% 이탈했다.</w:t></w:r></w:p>'
+            f'<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>2. 추진 결과</w:t></w:r></w:p>'
+            f'<w:p><w:r><w:t>시범 운영 결과 재구매율이 62%에서 70%로 개선되었다.</w:t></w:r></w:p>'
+            f'<w:tbl>' + ''.join(f'<w:tr>' + ''.join(f'<w:tc><w:p><w:r><w:t>{c}</w:t></w:r></w:p></w:tc>' for c in row) + '</w:tr>'
+                                 for row in [['구분', '목표', '실적'], ['재구매율', '65%', '70%'], ['신규 가입', '1,000명', '1,320명']]) +
+            '</w:tbl>')
+    styles = (f'<w:styles xmlns:w="{W}"><w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/></w:style></w:styles>')
+    with _zipfile.ZipFile(path, 'w') as z:
+        z.writestr('[Content_Types].xml', '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>')
+        z.writestr('word/document.xml', f'<w:document xmlns:w="{W}"><w:body>{body}</w:body></w:document>')
+        z.writestr('word/styles.xml', styles)
+        z.writestr('word/media/image1.png', image)
+
+
+def _src_hwpx(path, image):
+    HP = 'http://www.hancom.co.kr/hwpml/2011/paragraph'
+    HH = 'http://www.hancom.co.kr/hwpml/2011/head'
+    sec = (f'<hs:sec xmlns:hs="http://www.hancom.co.kr/hwpml/2011/section" xmlns:hp="{HP}">'
+           f'<hp:p styleIDRef="2"><hp:run><hp:t>Ⅰ. 추진 배경</hp:t></hp:run></hp:p>'
+           f'<hp:p styleIDRef="0"><hp:run><hp:t>민원 처리 기간이 평균 14일에서 9일로 단축되었다.</hp:t></hp:run></hp:p>'
+           f'<hp:p styleIDRef="0"><hp:run><hp:tbl><hp:tr><hp:tc><hp:subList><hp:p><hp:run><hp:t>연도</hp:t></hp:run></hp:p></hp:subList></hp:tc>'
+           f'<hp:tc><hp:subList><hp:p><hp:run><hp:t>건수</hp:t></hp:run></hp:p></hp:subList></hp:tc></hp:tr>'
+           f'<hp:tr><hp:tc><hp:subList><hp:p><hp:run><hp:t>2025</hp:t></hp:run></hp:p></hp:subList></hp:tc>'
+           f'<hp:tc><hp:subList><hp:p><hp:run><hp:t>1,204</hp:t></hp:run></hp:p></hp:subList></hp:tc></hp:tr></hp:tbl></hp:run></hp:p>'
+           f'<hp:p styleIDRef="0"><hp:run><hp:t>Ⅱ. 향후 계획</hp:t></hp:run></hp:p></hs:sec>')
+    head = f'<hh:head xmlns:hh="{HH}"><hh:refList><hh:styles><hh:style id="0" name="바탕글"/><hh:style id="2" name="개요 1"/></hh:styles></hh:refList></hh:head>'
+    with _zipfile.ZipFile(path, 'w') as z:
+        z.writestr('mimetype', 'application/hwp+zip')
+        z.writestr('Contents/section0.xml', sec)
+        z.writestr('Contents/header.xml', head)
+        z.writestr('BinData/image1.png', image)
+
+
+def _src_pdf(path, image):
+    import pymupdf
+    doc = pymupdf.open()
+    p = doc.new_page()
+    p.insert_text((72, 80), '2026 운영 보고서', fontsize=22, fontname='korea')
+    p.insert_text((72, 120), '요약', fontsize=16, fontname='korea')
+    p.insert_text((72, 150), '고객 문의가 월 320건 감소했고 응답 시간은 42% 단축되었다.', fontsize=10, fontname='korea')
+    p.insert_text((72, 168), '본문 내용이 이어진다. 본문 내용이 이어진다. 본문 내용이 이어진다.', fontsize=10, fontname='korea')
+    p.insert_image(pymupdf.Rect(72, 200, 372, 400), stream=image)
+    p2 = doc.new_page()
+    p2.insert_text((72, 80), '세부 결과', fontsize=16, fontname='korea')
+    p2.insert_text((72, 110), '참여 기관은 12곳이며 만족도는 4.6점이었다.', fontsize=10, fontname='korea')
+    doc.save(path)
+
+
+def _src_pptx(path, image):
+    from pptx import Presentation
+    from pptx.chart.data import CategoryChartData
+    from pptx.enum.chart import XL_CHART_TYPE
+    from pptx.util import Inches
+    prs = Presentation()
+    s = prs.slides.add_slide(prs.slide_layouts[1])
+    s.shapes.title.text = '3분기 실적'
+    s.placeholders[1].text = '매출이 전년 대비 18% 증가했다\n신규 고객 1,320명'
+    s.notes_slide.notes_text_frame.text = '매출 수치는 재무팀 확정치'
+    s2 = prs.slides.add_slide(prs.slide_layouts[5])
+    s2.shapes.title.text = '채널별 매출'
+    cd = CategoryChartData(); cd.categories = ['온라인', '매장', '제휴']; cd.add_series('매출', (120, 80, 40))
+    s2.shapes.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED, Inches(1), Inches(2), Inches(6), Inches(4), cd)
+    s3 = prs.slides.add_slide(prs.slide_layouts[5])
+    s3.shapes.title.text = '현장 사진'
+    s3.shapes.add_picture(_io.BytesIO(image), Inches(1), Inches(2), Inches(5))
+    t = s3.shapes.add_table(3, 2, Inches(6), Inches(2), Inches(3), Inches(1)).table
+    for r, row in enumerate([['지역', '매장'], ['서울', '12'], ['부산', '5']]):
+        for c, v in enumerate(row):
+            t.cell(r, c).text = v
+    prs.save(path)
+
+
+def _src_build(d):
+    d = Path(d); d.mkdir(parents=True, exist_ok=True)
+    _src_photo(2400, 1350, 1).save(d / '현장_전경.jpg', quality=85)
+    _src_photo(900, 1200, 2).save(d / '인터뷰.jpg', quality=85)
+    _src_phone_screen().save(d / '앱_화면.png')
+    _src_logo().save(d / '로고.png')
+    _src_photo(320, 240, 3).save(d / '작은_사진.jpg')
+    _src_text_scan().save(d / '스캔_공문.png')
+    _src_docx(d / '사업_보고서.docx', _src_png(_src_photo(1600, 900, 4)))
+    _src_hwpx(d / '추진_계획.hwpx', _src_png(_src_photo(1000, 800, 5)))
+    _src_pdf(d / '운영_보고서.pdf', _src_png(_src_photo(1200, 800, 6)))
+    _src_pptx(d / '지난_발표.pptx', _src_png(_src_photo(1400, 900, 7)))
+    (d / '회의_메모.md').write_text('# 회의 메모\n## 결정\n- 다음 분기 예산 3억 원 확보\n- 오픈 일정은 3월\n', encoding='utf-8')
+    (d / '실적.csv').write_text('월,매출\n1월,100\n2월,120\n3월,150\n', encoding='utf-8')
+    (d / '옛_문서.hwp').write_bytes(b'HWP Document File')
+
+
+
+def test_intake_unpacks_every_kind_of_material(tmp_path):
+    from pptkit.intake import intake
+    src = tmp_path / 'in'
+    _src_build(src)
+    (src / '현장_사본.jpg').write_bytes((src / '현장_전경.jpg').read_bytes())  # the same picture twice
+    out = tmp_path / 'materials'
+    report = intake(sorted(src.iterdir()), out)
+    made = {p.name for p in out.iterdir()}
+    assert {'사업_보고서.md', '사업_보고서-t1.csv', '사업_보고서-img1.png', '추진_계획.md', '추진_계획-t1.csv', '운영_보고서.md',
+            '지난_발표.md', '지난_발표-t1.csv', '지난_발표-chart1.csv', '지난_발표-img1.png', '회의_메모.md', 'intake.json'} <= made
+    assert ('현장_사본-img1.jpg' in made) != ('현장_전경-img1.jpg' in made)  # the same picture twice: kept once, and said
+    assert '같은 그림이 이미 있음: materials/현장_사본-img1.jpg' in report
+    assert (out / '지난_발표-chart1.csv').read_text(encoding='utf-8-sig').splitlines() == ['항목,매출', '온라인,120', '매장,80', '제휴,40']
+    deck = (out / '지난_발표.md').read_text(encoding='utf-8')
+    assert '## 3분기 실적  <!-- s.1 -->' in deck and '(s.1) 매출 수치는 재무팀 확정치' in deck
+    hwpx = (out / '추진_계획.md').read_text(encoding='utf-8')
+    assert '## Ⅰ. 추진 배경' in hwpx and '## Ⅱ. 향후 계획' in hwpx and '1,204' in (out / '추진_계획-t1.csv').read_text(encoding='utf-8-sig')
+    roles = {i['file']: i['role'] for m in json.loads((out / 'intake.json').read_text(encoding='utf-8')) for i in m.get('images', [])}
+    assert roles['현장_사본-img1.jpg'] == '전면 사진' and roles['앱_화면-img1.png'] == '휴대폰 화면'
+    assert roles['로고-img1.png'] == '로고·누끼' and roles['스캔_공문-img1.png'] == '글·도표 그림' and roles['인터뷰-img1.jpg'] == '세로 사진'
+    assert '작은_사진-img1.jpg (사진) 사진: 320x240: 카드·갤러리 · 작게만(해상도 낮음)' in report
+    assert '(¶4) 시범 운영 결과 재구매율이 62%에서 70%로 개선되었다.' in report
+    assert '(p.1) 고객 문의가 월 320건 감소했고 응답 시간은 42% 단축되었다.' in report
+    assert '큰 제목: 요약(p.1) / 세부 결과(p.2)' in report  # a PDF's chapters, not its one title
+    assert 'pptkit pivot materials/지난_발표-chart1.csv --rows 항목 --val 매출 --emit chart' in report
+    assert '.hwp(한글 97~2018 형식)는 직접 읽지 않습니다' in report and '실적.csv (표 자료)' in report
+    plan = report.split('## 구성안 초안')[1]
+    assert '분량: 본문' in plan and 'pptkit html gallery' in plan and 'device phone' in plan and '결론 한 문장' in plan
+    from pptkit import cli
+    cli.main(['intake', str(src / '회의_메모.md'), '-o', str(tmp_path / 'm2')])
+    assert (tmp_path / 'm2' / '회의_메모.md').is_file()
+
+
+def test_gallery_lays_out_two_to_six_photos(tmp_path, monkeypatch):
+    from pptkit.html_gallery import gallery
+    monkeypatch.chdir(tmp_path)
+    Path('g').mkdir()
+    for k, (w, h) in enumerate([(1800, 1200), (1200, 1600), (1600, 1000), (1000, 1000), (2000, 1100), (800, 1200), (300, 200)], 1):
+        _src_photo(w, h, k).save(f'g/p{k}.jpg', quality=80)
+    photos = [f'g/p{k}.jpg' for k in range(1, 7)]
+    heads = [gallery(photos[:n]).split('\n')[0] for n in range(1, 7)]
+    assert [re.search(r'photos, ([^;]+?)( -->|;)', h).group(1) for h in heads] == ['one', 'pair', 'hero+2', '2x2', 'hero+4', '3x2']
+    assert '4x1' in gallery(photos[:4], 64, 300, 1152, 300).split('\n')[0] and 'stack' in gallery(photos[:2], 700, 120, 516, 520)
+    three = gallery(photos[:3], captions=['첫째', '둘째', '셋째'])
+    assert three.count('data-pptx="image"') == 3 and '>셋째<' in three and 'alt="첫째"' in three
+    assert re.search(r'src="g/p2\.card-\d+x\d+\.jpg"', three)  # a tall photo in a wide cell: a cropped copy
+    assert '흐릿할 수 있음 p7.jpg' in gallery(['g/p7.jpg', 'g/p1.jpg']).split('\n')[0]
+    for frag in (three, gallery(photos)):
+        data = html_deck._measure(html(tmp_path, frag.replace('src="g/', f'src="{(tmp_path / "g").as_posix()}/')))
+        assert not (html_deck.overlap_notes(data) + html_deck.detail_notes(data) + html_deck.fit_notes(data))
+    with pytest.raises(ValueError, match='6장까지'):
+        gallery(photos + ['g/p7.jpg'])
+
+
+def test_pivot_chart_takes_the_deck_accent(tmp_path, monkeypatch, capsys):
+    """A chart redrawn from extracted data matches the deck like every other part; with no deck it stays as it was."""
+    from pptkit import cli
+    monkeypatch.setenv('PPTKIT_HOME', str(tmp_path / 'home'))  # no profile brand
+    (tmp_path / 'sales.csv').write_text('항목,매출\n온라인,120\n매장,80\n', encoding='utf-8')
+    monkeypatch.chdir(tmp_path)
+    cli.main(['pivot', 'sales.csv', '--rows', '항목', '--val', '매출', '--emit', 'chart'])
+    assert '"colors"' not in capsys.readouterr().out
+    cli.main(['html', 'init', 'deck.html', '--design', 'strategy'])
+    capsys.readouterr()
+    cli.main(['pivot', 'sales.csv', '--rows', '항목', '--val', '매출', '--emit', 'chart'])
+    out = capsys.readouterr().out
+    assert '"colors": ["164F46"' in out and 'chart colours from deck.html strategy' in out

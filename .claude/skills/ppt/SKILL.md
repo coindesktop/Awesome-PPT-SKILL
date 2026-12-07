@@ -98,6 +98,7 @@ PPT를 여는 PC에는 덱과 같은 Pretendard가 있어야 한다. `build`가 
 글자 깨짐은 `build`가 막는다: 한글 런은 한국어(ko-KR)·한글 글꼴로, 글꼴에 없는 이모지·한자·기호는 Windows 글꼴로 따로 지정해 `글꼴에 없는 글자 →` 줄로 알리고, 한글은 띄어쓰기에서 줄을 바꾼다(`word-break:keep-all`). 파일은 UTF-8로 쓰고, cp949로 저장된 CSV·md도 읽는다.
 회사 PPT 템플릿을 써야 하면 [회사 템플릿](references/templates.md)을 따른다.
 한 장에 하고 싶은 말이 여럿이면 [여러 의도](references/multi-intent.md)로 나눌지 합칠지 정하고 `pptkit html panels`로 구도를 잡는다.
+사용자가 보고서·지난 발표·엑셀·사진·메모를 주고 이걸로 만들어 달라고 하면 [기존 자료로 만들기](references/source-materials.md)를 읽고 `pptkit intake 파일…`로 먼저 꺼낸다(파일을 하나씩 열어 읽지 않는다).
 취업·이직 포트폴리오나 작업 소개 자료면 [포트폴리오](references/portfolio.md)를 읽고 `--design portfolio`로 시작해 `pptkit html portfolio` 부품으로 채운다. 프로젝트가 저장소에 있으면 README·문서를 다 읽지 말고 `pptkit repo 폴더…`의 요약과 결과 후보(파일:줄)부터 보고, 화면은 `pptkit html shot`으로 찍는다.
 각 `section.slide`는 1280×720px 고정 크기다. 공통 색·서체는 CSS 변수로 관리하고,
 [HTML 변환 규칙](references/html-contract.md)에 맞춰 `data-pptx`를 표시한다.
