@@ -209,14 +209,46 @@ def _pptx(src):
             src.notes.append((slide.notes_slide.notes_text_frame.text.strip(), where))
 
 
+def _clean(text):
+    """Markdown and HTML markup off a line: emphasis, code ticks, quotes, check boxes, links, tags."""
+    text = re.sub(r'\[([^\]]*)\]\([^)]*\)', r'\1', text)
+    text = re.sub(r'<br\s*/?>', ' ', text)
+    text = re.sub(r'<[^>]+>', '', text)
+    text = re.sub(r'^\s*(?:>\s*)+', '', text)
+    text = re.sub(r'^\s*(?:[-*+•]|\d+[.)])\s+', '', text)
+    text = re.sub(r'^\[[ xX]\]\s*', '', text)
+    return re.sub(r'\s+', ' ', text.replace('**', '').replace('__', '').replace('`', '')).strip()
+
+
 def _text(src):
+    """Markdown or plain text: # headings, tables as tables, code blocks left out, markup cleaned."""
     from .textio import read
-    for n, line in enumerate(read(src.path).splitlines(), 1):
+    lines = read(src.path).splitlines()
+    rule = re.compile(r'^\s*\|?\s*:?-{2,}')
+    i, fence = 0, False
+    while i < len(lines):
+        line = lines[i]
+        if line.strip().startswith('```'):
+            fence = not fence
+            i += 1
+            continue
+        if fence:
+            i += 1
+            continue
+        if line.strip().startswith('|') and i + 1 < len(lines) and rule.match(lines[i + 1]):
+            rows, start = [], i
+            while i < len(lines) and lines[i].strip().startswith('|'):
+                if not rule.match(lines[i]):
+                    rows.append([_clean(c) for c in lines[i].strip().strip('|').split('|')])
+                i += 1
+            src.tables.append((rows, f'l.{start + 1}'))
+            continue
         m = re.match(r'^(#{1,4})\s+(.*)', line)
         if m:
-            src.heads.append((len(m.group(1)), m.group(2).strip(), f'l.{n}'))
-        elif line.strip():
-            src.paras.append((line.strip().lstrip('-*• ').strip(), f'l.{n}'))
+            src.heads.append((len(m.group(1)), _clean(m.group(2)), f'l.{i + 1}'))
+        elif line.strip() and _clean(line):
+            src.paras.append((_clean(line), f'l.{i + 1}'))
+        i += 1
     src.units = max(1, round(sum(len(t) for t, _ in src.paras) / 1200))
 
 
@@ -336,6 +368,21 @@ def _write(src, out, seen):
     return made
 
 
+READERS = {'.docx': _docx, '.hwpx': _hwpx, '.pdf': _pdf, '.pptx': _pptx, '.md': _text, '.txt': _text}
+
+
+def read_source(path):
+    """The text of one document as a Source (headings, paragraphs with their place, tables, notes), or None for a
+    kind with no text to read (pictures, spreadsheets, .hwp)."""
+    path = Path(path)
+    reader = READERS.get(path.suffix.lower())
+    if not reader or not path.is_file():
+        return None
+    src = Source(path)
+    reader(src)
+    return src
+
+
 def intake(paths, out='materials'):
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
@@ -357,7 +404,7 @@ def intake(paths, out='materials'):
                          f'\n- 차트·표로: pptkit pivot {path.name} --rows <열> --values <열> --emit chart|table')
             manifest.append({'file': path.name, 'kind': 'data'})
             continue
-        readers = {'.docx': _docx, '.hwpx': _hwpx, '.pdf': _pdf, '.pptx': _pptx, '.md': _text, '.txt': _text}
+        readers = READERS
         if ext in IMAGES:
             data = path.read_bytes()
             src.images.append((data, ext, '사진'))
@@ -438,6 +485,9 @@ def intake(paths, out='materials'):
         if screens:
             plan.append(f'- 화면 {len(screens)}장: pptkit html device phone|laptop|browser 틀에 넣어 사용 장면으로')
         plan.append('- 끝 다음 행동·결정 요청 한 장' + (f' / 부록: {", ".join(appendix[:5])}' if appendix else ''))
+        texts = ' '.join(str(Path(x)) for x in paths if Path(x).suffix.lower() in READERS)
+        if texts:
+            plan.append(f'- 다음: pptkit structure {texts} -o {out.name} (문장 역할·수치 사실표·숫자 불일치·일정·할 일·스토리라인)')
         plan.append('- 배치 기준과 자료별 쓰는 법: references/source-materials.md')
         lines.append('\n'.join(plan))
     lines.append(f'꺼낸 파일 → {out}/ (목록: {out.name}/intake.json)')

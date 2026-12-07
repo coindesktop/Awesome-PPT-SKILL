@@ -2142,3 +2142,65 @@ def test_pivot_chart_takes_the_deck_accent(tmp_path, monkeypatch, capsys):
     cli.main(['pivot', 'sales.csv', '--rows', '항목', '--val', '매출', '--emit', 'chart'])
     out = capsys.readouterr().out
     assert '"colors": ["164F46"' in out and 'chart colours from deck.html strategy' in out
+
+
+
+STRUCTURE_REPORT = '# 2026 동네 장보기 서비스 결과 보고\n\n## 1. 추진 배경\n1인 가구는 2025년 기준 전체 가구의 36%를 차지하며 매년 늘고 있다.\n지역 상권의 소량 장보기 수요가 커지고 있지만 기존 배달 앱의 최소 주문 금액은 1만 5천 원이다.\n\n## 2. 현황 및 문제점\n신규 고객의 48%가 첫 주문 전에 이탈했다.\n이탈의 주된 원인은 복잡한 가입 절차와 배송비 부담 때문이다.\n배송 지연 문의가 월 410건에 달했다.\n\n## 3. 개선 방안\n가입 단계를 7단계에서 3단계로 줄이고 첫 주문 배송비를 면제했다.\n동네 거점 3곳을 도입해 당일 배송을 추진했다.\n\n## 4. 추진 결과\n재구매율이 62%에서 70%로 개선되었다.\n배송 지연 문의가 월 320건 감소했다.\n평균 배송 시간은 42% 단축되었다.\n참여 매장은 24곳이며 고객 만족도는 4.6점이었다.\n\n## 5. 향후 계획\n2027년 3월까지 거점을 10곳으로 확대할 예정이다.\n2026년 4분기에 기업 구독 서비스를 시범 운영한다.\n다만 거점 임대료 상승이 위험 요인으로 우려된다.\n\n## 6. 요청 사항\n거점 확대를 위해 예산 3억 원의 승인이 필요하다.\n'
+STRUCTURE_MEETING = '# 12월 운영 회의\n\n## 결정\n- 거점 확대는 1차 5곳부터 시작한다.\n\n## 할 일\n- 김민수 팀장: 거점 후보지 조사, 12월 20일까지\n- 마케팅팀: 기업 구독 소개서 작성 (다음 주 금요일)\n- 이서연 님이 예산안 초안을 1월 5일까지 공유\n\n## 메모\n- 재구매율은 68%로 집계됨 (재무팀 기준)\n'
+
+
+def test_structure_reads_roles_facts_conflicts_schedule_and_todos(tmp_path):
+    from pptkit.structure import structure
+    (tmp_path / '결과보고.md').write_text(STRUCTURE_REPORT, encoding='utf-8')
+    (tmp_path / '운영회의.md').write_text(STRUCTURE_MEETING, encoding='utf-8')
+    out = tmp_path / 'materials'
+    report = structure([tmp_path / '결과보고.md', tmp_path / '운영회의.md'], out)
+    data = json.loads((out / 'structure.json').read_text(encoding='utf-8'))
+    role = {r['text']: r['label'] for r in data['sentences']}
+    assert role['이탈의 주된 원인은 복잡한 가입 절차와 배송비 부담 때문이다.'] == '원인'
+    assert role['다만 거점 임대료 상승이 위험 요인으로 우려된다.'] == '위험'
+    assert role['거점 확대를 위해 예산 3억 원의 승인이 필요하다.'] == '요청·결정'
+    assert role['2027년 3월까지 거점을 10곳으로 확대할 예정이다.'] == '계획·일정'
+    assert role['재구매율이 62%에서 70%로 개선되었다.'] == '결과·성과'
+    assert role['1인 가구는 2025년 기준 전체 가구의 36%를 차지하며 매년 늘고 있다.'] == '배경·현황'
+    facts = {f['subject']: f for f in data['facts']}
+    assert facts['1인 가구 비중']['to'] == '36%' and facts['최소 주문 금액']['to'] == '1만 5천 원'
+    assert facts['신규 고객 이탈']['to'] == '48%' and facts['고객 만족도']['to'] == '4.6점'
+    moved = [f for f in data['facts'] if f['subject'] == '재구매율' and f['from']][0]
+    assert (moved['from'], moved['to'], moved['change'], moved['way']) == ('62%', '70%', '+8%p', '개선')
+    assert facts['가입 단계']['change'] == '-57%'
+    late = [f for f in data['facts'] if f['subject'] == '배송 지연 문의' and f['change']][0]
+    assert (late['per'], late['change'], late['way']) == ('월', '-320건', '감소')
+    assert not any(re.fullmatch(r'(19|20)\d\d년?', f['to'] or '') for f in data['facts'])  # a year is not a measure
+    assert '재구매율: 68%(운영회의.md l.12) / 70%(결과보고.md l.17)' in report
+    when = {t['when']: t['what'] for t in data['timeline']}
+    assert when['2027년 3월 까지'].startswith('거점을 10곳으로') and when['2026년 4분기'].startswith('기업 구독')
+    todo = {(a['who'], a['when']) for a in data['actions']}
+    assert todo == {('김민수 팀장', '12월 20일까지'), ('마케팅팀', '다음 주 금요일'), ('이서연 님', '1월 5일까지')}
+    assert '핵심 메시지 후보: 재구매율이 62%에서 70%로 개선되었다.' in report
+    assert '- 1 표지: 2026 동네 장보기 서비스 결과 보고' in report
+    assert '결과: 재구매율이 62%에서 70%로 개선되었다.' in report and '"재구매율|62%|70%"' in report
+    assert '거점: 6번 · 결과보고.md, 운영회의.md' in report
+    assert (out / 'facts.csv').read_text(encoding='utf-8-sig').splitlines()[0] == '지표,이전,이후·값,변화,기간,방향,출처,문장'
+    assert (out / 'actions.csv').read_text(encoding='utf-8-sig').count('\n') == 4
+
+
+def test_structure_markdown_tables_and_sections(tmp_path):
+    """Tables are read as tables, a cell of words is not a figure, two tables of two test sets are not a conflict,
+    markup and code are left out."""
+    from pptkit.structure import _value, structure
+    doc = ("# 검증 보고\n\n## 결론\n\n- **기본 모델**은 A이며 정확도 95%, 장당 2.8초로 가장 낫다.\n\n"
+           "## 실제 사진 8장\n\n| 모델 | 정확도 | 비고 |\n|---|---|---|\n| A | 98% | 3개 메뉴 + 손글씨 수량 |\n| B | 96% | - |\n\n"
+           "## 합성 사진 5장\n\n| 모델 | 정확도 | 비고 |\n|---|---|---|\n| A | 100% | 양호 |\n\n"
+           "```bash\nnpm run test 100%\n```\n> 메모: `코드` 표기와 [링크](https://example.com)\n")
+    (tmp_path / 'v.md').write_text(doc, encoding='utf-8')
+    report = structure([tmp_path / 'v.md'], tmp_path / 'm')
+    data = json.loads((tmp_path / 'm' / 'structure.json').read_text(encoding='utf-8'))
+    subjects = [f['subject'] for f in data['facts']]
+    assert subjects.count('A · 정확도') == 2 and 'A · 비고' not in subjects  # words in a cell: not a figure
+    assert '숫자가 다른 곳' not in report  # 98% (8 photos) and 100% (5 photos): two test sets
+    texts = [r['text'] for r in data['sentences']]
+    assert '기본 모델은 A이며 정확도 95%, 장당 2.8초로 가장 낫다.' in texts and not any('npm' in t or '**' in t or '`' in t for t in texts)
+    assert '메모: 코드 표기와 링크' in texts
+    assert '핵심 메시지 후보: 기본 모델은 A이며 정확도 95%' in report
+    assert _value('1만 5천 원') == 15000 and _value('3억 원') == 3e8 and _value('-12%p') == -12

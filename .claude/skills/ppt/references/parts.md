@@ -10,7 +10,7 @@
 | 기획 프레임워크(46종) | `pptkit html frameworks 목적`(예: `우선순위`, `시장 규모`, `경쟁`, `swot`)으로 틀을 고르고, 출력된 예시 명령에서 항목만 바꿔 `pptkit html framework <종류> ...`를 실행한다. 표 자료는 `리스크.csv`처럼 파일 하나, 발표에서 칸씩 보이려면 `--reveal`. 세부 형식은 계약의 기획 프레임워크 절 | 틀을 채우는 것이 목적이 아니다: 칸마다 근거 있는 내용 2~4줄, 남는 아래 공간(`free below from top`)에 시사점 한 줄. 조각 첫 줄 주석의 `numbers check`·`check`는 고치고 넘어간다 |
 | 한 장에 의도 여럿(주장+근거, 비교, 흐름, 요약) | `pptkit html panels`로 구도 목록 → `pptkit html panels main-side --heads "…" "…"`, 주석의 좌표로 `framework`·`facts`·차트를 채움. `pptkit html facts "48%|첫 주문 전 이탈"`은 큰 숫자 묶음 | 주인공 하나만 강조색, 보조는 출력된 secondary accent. 판단 기준은 [여러 의도](multi-intent.md) |
 | 포트폴리오(숫자 요약·소개·경력·역량·목록·사례·전후 비교·추천사) | `pptkit html init my.html --design portfolio`로 12장 견본을 받고, `pptkit html portfolio stats\|profile\|career\|skills\|projects\|case\|compare\|quote "…"`로 장을 채운다(`pptkit html portfolio`는 종류와 예시) | 성과는 숫자로, 팀 사례는 기여도, 숙련도는 근거와 함께. 주석의 `check`는 고친다. 판단 기준은 [포트폴리오](portfolio.md) |
-| 사용자가 준 기존 자료(보고서·지난 발표·엑셀·사진·메모) | `pptkit intake 파일…`로 개요·그림·표·차트 데이터를 `materials/`에 꺼내고, 그림 쓰임·수치 문장·구성안 초안을 본다 | 원문 순서가 아니라 결론부터. 판단 기준은 [기존 자료로 만들기](source-materials.md) |
+| 사용자가 준 기존 자료(보고서·지난 발표·엑셀·사진·메모) | `pptkit intake 파일…`로 개요·그림·표·차트 데이터를 `materials/`에 꺼내고, `pptkit structure 파일…`로 문장 역할·수치 사실표·숫자 불일치·일정·할 일·스토리라인을 본다 | 원문 순서가 아니라 결론부터. 판단 기준은 [기존 자료로 만들기](source-materials.md) |
 | 사진 여러 장(행사·현장·사례) | `pptkit html gallery 사진…`(2~6장, 장 수·방향에 맞는 구도, `--captions`) | 이야기에 필요한 사진만. 강조할 사진을 가장 넓은 것으로 |
 | 포트폴리오 자료(프로젝트 사실·화면) | `pptkit repo 폴더…`로 기간·커밋·기술·규모·주소·결과 후보(파일:줄)를 뽑고, `pptkit html shot https://…`로 운영 화면을 찍는다 | 결과 후보는 인용이다. 원문을 확인하고 숫자를 바꾸지 않는다. 본인 작업이나 허락받은 화면만 |
 | 누르면 열리는 주소(연락처·데모·저장소) | 글 안은 `<a href="https://…">`, 요소 전체는 `data-href="mailto:…"` | 슬라이드 쇼와 `render --pdf`의 PDF에서 열린다. https·http·mailto·tel만 |

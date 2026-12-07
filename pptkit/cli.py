@@ -161,6 +161,10 @@ def main(argv=None):
     p.add_argument("files", nargs="+")
     p.add_argument("-o", "--out", default="materials", help="where to unpack (default: materials)")
 
+    p = sub.add_parser("structure", help="자료 해석·구조화: 문장 역할·수치 사실표·숫자 불일치·일정·할 일·주제·스토리라인과 장 구성 초안")
+    p.add_argument("files", nargs="+", help="docx, hwpx, pdf, pptx, md, txt")
+    p.add_argument("-o", "--out", default="materials", help="where facts.csv, timeline.csv, actions.csv, structure.md go")
+
     p = sub.add_parser("repo", help="포트폴리오용 사실: 저장소 폴더(여러 개)의 기간·커밋·기술·규모·배포 주소·결과 후보(file:line)")
     p.add_argument("folders", nargs="+", help="git 복제본 폴더")
     p.add_argument("--author", help="내 커밋만 세기: 이름이나 이메일 일부")
@@ -524,6 +528,9 @@ def main(argv=None):
     elif a.cmd == "intake":
         from .intake import intake
         print(intake(a.files, a.out))
+    elif a.cmd == "structure":
+        from .structure import structure
+        print(structure(a.files, a.out))
     elif a.cmd == "repo":
         from .repo_facts import report
         print(report(a.folders, a.author))
