@@ -35,6 +35,10 @@ NUM = rf'[+\-−]?[$₩]?(?:{KNUM}|\d[\d,]*(?:\.\d+)?\s*{UNIT}?)'
 UP = r'증가|늘|상승|향상|확대|올랐|높아'
 DOWN = r'감소|줄|하락|단축|축소|절감|낮아|떨어'
 PARTICLE = re.compile(r'(?<=[가-힣A-Za-z0-9]{2})(?:의|이|가|은|는|을|를|과|와|에서|으로|로|에|이며)$')  # not 도: 만족도, 정확도
+WEAK = set('만약 당시 결국 처음 지금 이번 그때 나중 약 총 최대 최소 거의 무려 단지 오직 다시 또 그냥 모두 각 매'.split())
+SPEAKER = re.compile(r'^\s*(?:\*\*)?(?P<who>나의\s*말|나|사용자|user|you\s*said|you|인터뷰이|답변|a|chatgpt의\s*말|chatgpt\s*said|chatgpt|'
+                     r'claude의\s*말|claude|gemini|assistant|ai|질문|인터뷰어|q)(?:\*\*)?\s*(?:[·\-#(\[]?\s*\d+\s*[)\]]?)?\s*:?\s*$', re.I)
+PERSON = re.compile(r'^(?:나의\s*말|나|사용자|user|you\s*said|you|인터뷰이|답변|a)$', re.I)
 STOP = set('있다 한다 했다 이다 위해 대한 통해 그리고 하는 하며 및 등 것 수 더 또한 다만 기준 전체 매년 평균 주된 대해 이번 해당 관련 '
            '경우 때문 이후 이전 현재 우리 모든 각각 매우 있는 없는 되었다 하였다 있으며 실제 사용 사용자 확인 추가 적용 필요 진행 관련 '
            '내용 결과 문서 다음 기존 기능 화면 처리 방식 부분 정도 이상 이하 모두 각각 하나 여러 직접 바로 다시 아직 이미 이제'.split())
@@ -56,6 +60,29 @@ def _flow(src):
 
 def sentences(text):
     return [s.strip() for s in re.split(r'(?<=[.!?。])\s+|(?<=다\.)(?=\S)', text) if len(s.strip()) >= 4]
+
+
+def claim(text):
+    """Whether a sentence states something: not a question, a separator, a bare address or a label line
+    ('PART 04 · 문제 정의', 'STEP 1 · 초기 가설'). Only statements are evidence, figures or dates."""
+    t = text.strip().strip('*').strip()
+    if re.search(r'[?？]$|(?:나요|까요|습니까|인가요|을까|할까|는지요)$', t):
+        return False
+    if re.match(r'^[=\-–—_*#~·]{3,}', t) or re.fullmatch(r'[\W\d]*https?://\S+[\W]*', t):
+        return False
+    if re.match(r'^(?:PART|STEP|CHAPTER|SECTION|Q)\s*\d', t, re.I) or re.match(r'^(?:출처|자료|source)\s*:', t, re.I):
+        return False
+    if len(t) < 30 and '·' in t and not re.search(r'[.!다요음함됨임죠]$', t):
+        return False
+    return True
+
+
+def speaker_of(text):
+    """'person' or 'ai' for a speaker label line or heading ('나 · 3', 'ChatGPT의 말:', 'Q:', 'USER'), else None."""
+    m = SPEAKER.match(text or '')
+    if not m:
+        return None
+    return 'person' if PERSON.match(re.sub(r'\s+', ' ', m.group('who')).strip()) else 'ai'
 
 
 def role(sentence, heading=''):
@@ -94,6 +121,9 @@ def _subject(before, after='', sentence=''):
             head[-1] = PARTICLE.sub('', head[-1])
             head = [w for w in head if not w.endswith('의')] or head
             return ' '.join(head + [event.group(1)])
+    doers = [k for k, w in enumerate(words[:-1]) if re.search(r'(?<=[가-힣]{2})(?:이|가|께서)$', w)]
+    if doers and len(words) - doers[-1] > 1:  # '김민수 팀장이 물류 협력사를 2곳' -> 물류 협력사
+        words = words[doers[-1] + 1:]
     words = [re.sub(r'(?<=[가-힣A-Za-z0-9]{2})(?:은|는|을|를|에서|에게)$', '', w) for w in words]  # topic and object markers
     genitive = bool(words) and words[-1].endswith('의')
     words = words[-3:]
@@ -128,10 +158,54 @@ def _unit(text):
     return m.group(0) if m else ''
 
 
+RANGE = re.compile(rf'(?<![\d.])(?P<a>\d[\d,]*(?:\.\d+)?)\s*(?P<ua>{UNIT})?\s*(?:~|∼|〜|～|–|—|-)\s*(?P<b>\d[\d,]*(?:\.\d+)?\s*{UNIT})')
+
+
+def _strong(subject):
+    """A subject that names something: not only words like 이번·만약·당시, nor a clause ending in a verb."""
+    words = [w for w in subject.split() if w not in WEAK and w not in STOP]
+    return bool(words) and not any(re.search(r'(?:다|며|고|서|면|도록|만으로도)$', w) for w in subject.split())
+
+
+def _named(subject, after):
+    """The subject, or when the words before the figure name nothing ('현재 월 40~60건의 주문') the noun after it."""
+    if subject and _strong(subject):
+        return subject
+    m = re.match(r'\s*의\s+([가-힣A-Za-z0-9]{2,})', after)
+    if m:
+        named = PARTICLE.sub('', m.group(1)) or m.group(1)
+        return named if _strong(named) else ''
+    return ''
+
+
 def facts_in(sentence):
-    """Figures in a sentence as facts: {subject, from, to, change, per, way, text}."""
+    """Figures in a sentence as facts: {subject, from, to, change, per, way, text}. A range ('70-80%', '20~30분',
+    '월 40~60건') is one value, never a negative number."""
     from .html_portfolio import _delta
     out, used = [], []
+    for m in RANGE.finditer(sentence):
+        if re.match(r'\s*(?:년|월|일)\b', sentence[m.end():]):
+            continue
+        b = m.group('b').strip()
+        a = m.group('a') + (m.group('ua') or '').strip()
+        if _unit(a) and _unit(a) != _unit(b):
+            continue  # '3시간-2일' is two figures
+        subject = _named(_subject(sentence[:m.start()], sentence[m.end():], sentence), sentence[m.end():])
+        used.append(m.span())
+        if not subject:
+            continue
+        per = re.search(r'(월|연|주|하루|분기)\s*$', sentence[:m.start()])
+        out.append({'subject': subject, 'from': '', 'to': f"{m.group('a')}~{b}", 'change': '', 'per': per.group(1) if per else '',
+                    'way': ''})
+    for m in re.finditer(rf'(?P<a>{NUM})\s*(?:→|->|⇒|➜)\s*(?P<b>{NUM})', sentence):  # '응답 시간 12분 → 4분'
+        a, b = m.group('a').strip(), m.group('b').strip()
+        if not _unit(a) and _unit(b):
+            a += _unit(b)
+        va, vb = _value(a), _value(b)
+        way = '' if va is None or vb is None or va == vb else ('증가' if vb > va else '감소')
+        out.append({'subject': _subject(sentence[:m.start()], sentence[m.end():], sentence), 'from': a, 'to': b, 'change': _delta(a, b) or '',
+                    'per': '', 'way': way})
+        used.append(m.span())
     for m in re.finditer(rf'(?P<a>{NUM})\s*에서\s*(?P<b>{NUM})\s*(?:으로|로)\s*(?P<verb>[가-힣]+)?', sentence):
         a, b = m.group('a').strip(), m.group('b').strip()
         if not _unit(a) and _unit(b):
@@ -154,18 +228,30 @@ def facts_in(sentence):
     for m in re.finditer(rf'(?P<v>{NUM})', sentence):
         if any(s <= m.start() < e for s, e in used) or not _unit(m.group('v')):
             continue
+        if m.group('v')[0] in '+-−' and m.start() and sentence[m.start() - 1].isdigit():
+            continue  # the second half of '40-60' with no unit on the first: not a negative figure
         if re.match(r'\s*(?:년|월|일)\b', sentence[m.end():]) or re.fullmatch(r'(19|20)\d\d년?', m.group('v').strip()):
             continue  # a date, not a measure
+        if re.fullmatch(r'\d{1,2}\s*일', m.group('v').strip()) and re.search(r'\d{1,2}\s*월\s*$', sentence[:m.start()]):
+            continue  # the day of '12월 24일'
         tail = sentence[m.end():m.end() + 8]
         if re.match(r'\s*(?:에서|부터)', tail):
             continue
-        subject = _subject(sentence[:m.start()], sentence[m.end():], sentence)
+        subject = _named(_subject(sentence[:m.start()], sentence[m.end():], sentence), sentence[m.end():])
         if not subject:
             continue
         per = re.search(r'(월|연|주|하루|분기)\s*$', sentence[:m.start()])
         out.append({'subject': subject, 'from': '', 'to': m.group('v').strip(), 'change': '', 'per': per.group(1) if per else '',
                     'way': ''})
     return out
+
+
+def _measure(value):
+    """A value to compare for conflicts: a range as (low, high), a figure as a number."""
+    if '~' in value:
+        lo, hi = value.split('~', 1)
+        return (_value(lo), _value(hi))
+    return _value(value)
 
 
 DATE = re.compile(r'(?P<when>(?:(?:19|20)\d\d\s*년\s*)?(?:\d{1,2}\s*월(?:\s*\d{1,2}\s*일)?|[1-4]\s*분기|상반기|하반기)'
@@ -198,6 +284,10 @@ def action_in(sentence, heading=''):
     who = WHO.search(sentence)
     when = DATE.search(sentence)
     if not (who or when) or (not todo and not who) or len(sentence) > 120:
+        return None
+    if not todo and re.search(r'(?:었|였|했)(?:고|다|음|습니다|어요)|(?:담당|수행)한다', sentence):
+        return None  # what someone did or is in charge of, not a task handed out
+    if not todo and not (when or re.search(r'해야|하기로|예정|요청|부탁|까지', sentence)):
         return None
     what = sentence
     for m in (who, when):
@@ -251,11 +341,36 @@ def _words(text):
     return out
 
 
+def _pos(where):
+    return int(re.sub(r'\D', '', where) or 0)
+
+
+def _speakers(src):
+    """Where each speaker's turn starts in a conversation (a chat export, an interview transcript): [(place, 'person'|'ai')].
+    Empty unless both a person and an AI or interviewer speak."""
+    marks = sorted([(_pos(w), sp) for _, t, w in src.heads if (sp := speaker_of(t))] +
+                   [(_pos(w), sp) for t, w in src.paras if (sp := speaker_of(t))])
+    return marks if len(marks) >= 2 and {sp for _, sp in marks} == {'person', 'ai'} else []
+
+
+def _at(marks, where):
+    who, pos = None, _pos(where)
+    for p, sp in marks:
+        if p > pos:
+            break
+        who = sp
+    return who
+
+
 def structure(paths, out='materials'):
     from .intake import read_source
+    from .web_source import localize
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
+    paths, fetched, failed = localize(paths, out)
+    head = ''.join(f'- 웹 주소: {n}\n' for n in fetched) + ''.join(f'- 읽지 못한 주소: {f}\n' for f in failed)
     rows, facts, timeline, actions, skipped = [], [], [], [], []
+    turns = [0, 0]  # a conversation's turns: the person's, the AI's or interviewer's
     for path in paths:
         try:
             src = read_source(path)
@@ -265,15 +380,26 @@ def structure(paths, out='materials'):
         if src is None:
             skipped.append(Path(path).name)
             continue
+        marks = _speakers(src)
+        if marks:
+            turns[0] += sum(1 for _, sp in marks if sp == 'person')
+            turns[1] += sum(1 for _, sp in marks if sp == 'ai')
         for rows_, where in src.tables:
-            facts += table_facts(rows_, f'{src.path.name} {where}', _section(src, where))
+            facts += [{**f, 'speaker': _at(marks, where)} for f in table_facts(rows_, f'{src.path.name} {where}', _section(src, where))]
         for heading, text, where in _flow(src) + [('발표자 노트', t, w) for t, w in src.notes]:
+            if speaker_of(text) or speaker_of(heading) and heading == text:
+                continue  # a speaker label line, not content
+            speaker = _at(marks, where)
             for sentence in sentences(text):
-                key, label = role(sentence, heading)
+                said = claim(sentence)
+                key, label = role(sentence, heading) if said else ('other', LABEL['other'])
                 ref = f'{src.path.name} {where}'
-                rows.append({'role': key, 'label': label, 'text': sentence, 'ref': ref, 'heading': heading})
+                rows.append({'role': key, 'label': label, 'text': sentence, 'ref': ref, 'heading': heading, 'claim': said,
+                             'speaker': speaker})
+                if not said:
+                    continue  # a question, a separator or a label: no figures, dates or to-dos from it
                 for f in facts_in(sentence):
-                    facts.append({**f, 'text': sentence, 'ref': ref, 'role': label})
+                    facts.append({**f, 'text': sentence, 'ref': ref, 'role': label, 'speaker': speaker})
                 for t in timeline_in(sentence):
                     timeline.append({**t, 'ref': ref, 'role': label})
                 a = action_in(sentence, heading)
@@ -284,7 +410,7 @@ def structure(paths, out='materials'):
     for f in facts:
         value = f.get('measure') or f['to']
         if f['subject'] and value and (_unit(value) or f['role'] == '표') and len(_key(f['subject'])) >= 3:
-            by[(f.get('section', ''), _key(f['subject']), _unit(value), f['per'])].append((f, _value(value)))
+            by[(f.get('section', ''), _key(f['subject']), _unit(value), f['per'])].append((f, _measure(value)))
     conflicts = []
     for (section, k, unit, per), group in by.items():
         places = defaultdict(set)
@@ -308,19 +434,22 @@ def structure(paths, out='materials'):
     topics.sort(key=lambda t: (-len(t[2]), -t[1]))
     # storyline
     def pick(key, n, numbers_first=True):
-        cand = [r for r in rows if r['role'] == key]
-        if numbers_first:
-            cand.sort(key=lambda r: -bool(re.search(r'\d', r['text'])))
+        cand = [r for r in rows if r['role'] == key and r.get('claim', True)
+                and (len(r['text']) >= 25 or re.search(r'[.!다요음함됨임죠]$', r['text']))]  # a sentence, not a bold label
+        # in a conversation the person's own words come first; the AI's summaries only fill a gap
+        cand.sort(key=lambda r: (r.get('speaker') == 'ai', -bool(re.search(r'\d', r['text'])) if numbers_first else 0))
         return cand[:n]
     measured = lambda r: bool(re.search(rf'\d[\d,.]*\s*{UNIT}', r['text']))  # a figure with its unit, not a version number
-    concluded = sorted((r for r in rows if re.search(r'결론|요약|핵심', r['heading'])), key=lambda r: -measured(r))
-    results = [r for r in concluded if measured(r)] + [r for r in rows if r['role'] == 'result' and measured(r)] + concluded
+    said = [r for r in rows if r.get('claim', True)]
+    said.sort(key=lambda r: r.get('speaker') == 'ai')  # stable: the person's words first, then in reading order
+    concluded = sorted((r for r in said if re.search(r'결론|요약|핵심', r['heading'])), key=lambda r: -measured(r))
+    results = [r for r in concluded if measured(r)] + [r for r in said if r['role'] == 'result' and measured(r)] + concluded
     key_message = results[0] if results else (pick('solution', 1) or pick('ask', 1) or [None])[0]
     story = [('상황', pick('context', 2)), ('문제·원인', pick('problem', 2) + pick('cause', 1)), ('해결', pick('solution', 2)),
              ('결과', pick('result', 3)), ('계획·요청', pick('plan', 2) + pick('ask', 1) + pick('risk', 1))]
     _write_files(out, rows, facts, timeline, actions, conflicts, topics)
     titles = [t for p_ in paths for t in [_first_title(p_)] if t]
-    return _report(rows, facts, timeline, actions, conflicts, topics, story, key_message, skipped, out, titles)
+    return head + _report(rows, facts, timeline, actions, conflicts, topics, story, key_message, skipped, out, titles, turns)
 
 
 def _first_title(path):
@@ -390,23 +519,28 @@ def _write_files(out, rows, facts, timeline, actions, conflicts, topics):
                                         encoding='utf-8')
 
 
-def _report(rows, facts, timeline, actions, conflicts, topics, story, key_message, skipped, out, titles=()):
-    roles = Counter(r['label'] for r in rows)
+def _report(rows, facts, timeline, actions, conflicts, topics, story, key_message, skipped, out, titles=(), turns=(0, 0)):
+    roles = Counter(r['label'] for r in rows if r.get('claim', True))
+    asked = sum(1 for r in rows if not r.get('claim', True))
+    ai = lambda r: '(AI) ' if r.get('speaker') == 'ai' else ''
     lines = [f'## 자료 구조화: 문장 {len(rows)}개 · 수치 사실 {len(facts)}개 · 일정 {len(timeline)}개 · 할 일 {len(actions)}개',
-             '- 역할: ' + ' · '.join(f'{k} {v}' for k, v in roles.most_common())]
+             '- 역할: ' + ' · '.join(f'{k} {v}' for k, v in roles.most_common()) + (f' · 질문·구분선 {asked}(근거에서 뺌)' if asked else '')]
+    if turns[0] and turns[1]:
+        lines.append(f'- 대화 자료: 사람 {turns[0]}차례 · AI·질문자 {turns[1]}차례. 근거는 사람이 한 말을 먼저 골랐습니다. '
+                     '(AI) 표시는 AI나 질문자가 정리한 문장이니 사람이 실제로 한 말인지 확인하세요.')
     if key_message:
-        lines.append(f"- 핵심 메시지 후보: {key_message['text']} ({key_message['ref']})")
+        lines.append(f"- 핵심 메시지 후보: {ai(key_message)}{key_message['text']} ({key_message['ref']})")
     lines.append('')
     lines.append('### 스토리라인 초안(듣는 사람의 순서)')
     for name, items in story:
         if items:
-            lines.append(f'- {name}: ' + ' / '.join(f"{r['text'][:70]} ({r['ref']})" for r in items))
+            lines.append(f'- {name}: ' + ' / '.join(f"{ai(r)}{r['text'][:70]} ({r['ref']})" for r in items))
     if facts:
         lines += ['', f'### 수치 사실 → {out.name}/facts.csv']
-        for f in facts[:12]:
+        for f in sorted(facts, key=lambda f: f.get('speaker') == 'ai')[:12]:  # the person's own figures first
             what = (f"{f['from']} → {f['to']}" + (f" ({f['change']})" if f['change'] else '')) if f['from'] else \
                 (f"{f['per'] + ' ' if f['per'] else ''}{f['change']}" if f['change'] else f"{f['per'] + ' ' if f['per'] else ''}{f['to']}")
-            lines.append(f"- {f['subject'] or '(지표 미상)'}: {what}{' · ' + f['way'] if f['way'] else ''}  [{f['role']}] ({f['ref']})")
+            lines.append(f"- {ai(f)}{f['subject'] or '(지표 미상)'}: {what}{' · ' + f['way'] if f['way'] else ''}  [{f['role']}] ({f['ref']})")
         if len(facts) > 12:
             lines.append(f'- … {len(facts) - 12}개 더')
     if conflicts:

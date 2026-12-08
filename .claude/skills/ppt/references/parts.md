@@ -11,6 +11,9 @@
 | 한 장에 의도 여럿(주장+근거, 비교, 흐름, 요약) | `pptkit html panels`로 구도 목록 → `pptkit html panels main-side --heads "…" "…"`, 주석의 좌표로 `framework`·`facts`·차트를 채움. `pptkit html facts "48%|첫 주문 전 이탈"`은 큰 숫자 묶음 | 주인공 하나만 강조색, 보조는 출력된 secondary accent. 판단 기준은 [여러 의도](multi-intent.md) |
 | 포트폴리오(숫자 요약·소개·경력·역량·목록·사례·전후 비교·추천사) | `pptkit html init my.html --design portfolio`로 12장 견본을 받고, `pptkit html portfolio stats\|profile\|career\|skills\|projects\|case\|compare\|quote "…"`로 장을 채운다(`pptkit html portfolio`는 종류와 예시) | 성과는 숫자로, 팀 사례는 기여도, 숙련도는 근거와 함께. 주석의 `check`는 고친다. 판단 기준은 [포트폴리오](portfolio.md) |
 | 사용자가 준 기존 자료(보고서·지난 발표·엑셀·사진·메모) | `pptkit intake 파일…`로 개요·그림·표·차트 데이터를 `materials/`에 꺼내고, `pptkit structure 파일…`로 문장 역할·수치 사실표·숫자 불일치·일정·할 일·스토리라인을 본다 | 원문 순서가 아니라 결론부터. 판단 기준은 [기존 자료로 만들기](source-materials.md) |
+| 웹 페이지·ChatGPT 공유 대화 | `pptkit intake https://…`(본문·표를 `materials/sources/`에), 대화는 `## 나 · n`·`## ChatGPT · n`으로 | 공개 페이지만. 대화에 올린 그림은 링크에 없다. (AI) 문장은 사람의 말과 대조 |
+| 시연 영상 | `<video data-pptx="video" src="demo.mp4" poster="demo.png" aria-label="…">` → 슬라이드 쇼에서 재생되는 동영상 | MP4(H.264). 포스터를 안 주면 첫 장면. 파일이 PPTX에 들어가니 100MB 넘으면 줄인다 |
+| 발표 대본·시간 | 장마다 `<aside data-notes>(약 1분) …</aside>`, `pptkit html script deck.html --minutes 25` | 분당 300음절. 적은 시간과 대본 길이가 어긋난 장을 고친다 |
 | 사진 여러 장(행사·현장·사례) | `pptkit html gallery 사진…`(2~6장, 장 수·방향에 맞는 구도, `--captions`) | 이야기에 필요한 사진만. 강조할 사진을 가장 넓은 것으로 |
 | 포트폴리오 자료(프로젝트 사실·화면) | `pptkit repo 폴더…`로 기간·커밋·기술·규모·주소·결과 후보(파일:줄)를 뽑고, `pptkit html shot https://…`로 운영 화면을 찍는다 | 결과 후보는 인용이다. 원문을 확인하고 숫자를 바꾸지 않는다. 본인 작업이나 허락받은 화면만 |
 | 누르면 열리는 주소(연락처·데모·저장소) | 글 안은 `<a href="https://…">`, 요소 전체는 `data-href="mailto:…"` | 슬라이드 쇼와 `render --pdf`의 PDF에서 열린다. https·http·mailto·tel만 |

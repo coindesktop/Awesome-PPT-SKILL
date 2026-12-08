@@ -107,7 +107,7 @@
         ['Top','Right','Bottom','Left'].some(side => parseFloat(s[`border${side}Width`]) > 0);
       if (el !== slide && painted && !insideData && owner !== 'shape')
         errors.push(`${label}: 배경·테두리는 data-pptx="shape" 요소에 지정하세요.`);
-      if (['SVG','CANVAS','VIDEO','IFRAME'].includes(el.tagName.toUpperCase()) && !insideData)
+      if (['SVG','CANVAS','VIDEO','IFRAME'].includes(el.tagName.toUpperCase()) && !insideData && owner !== 'video')
         errors.push(`${label}: 미지원 미디어입니다. 원본 이미지 또는 편집형 도형으로 표현하세요.`);
       if (el.tagName === 'IMG' && owner !== 'image' && !insideData)
         errors.push(`${label}: 이미지에 data-pptx="image" 표시가 필요합니다.`);
@@ -127,6 +127,10 @@
       const box = {x:rect.left-base.left, y:rect.top-base.top, w:rect.width, h:rect.height};
       const name = el.id || `${kind}-${entries.length+1}`;
       const label = `${prefix} ${name}`;
+      if (kind !== 'text' && s.position === 'static' && (el.style.left || el.style.top)) {
+        errors.push(`${label}: left·top이 적용되지 않았습니다. style에 position:absolute를 넣거나 덱의 system.css를 최신으로 바꾸세요(pptkit html migrate).`);
+        continue;
+      }
       if (box.x < -1 || box.y < -1 || box.x+box.w > base.width+1 || box.y+box.h > base.height+1)
         errors.push(`${label}: 슬라이드 영역을 벗어났습니다.`);
       // Korean glyph ink may extend a few pixels beyond its CSS line box.
@@ -257,6 +261,13 @@
       } else if (kind === 'connector') {
         entries.push({kind,name,box,route:el.pptkitRoute,color:cssColor(s.color),width:parseFloat(el.dataset.width || '1.5'),
           arrow:el.dataset.arrow || 'end',dash:el.hasAttribute('data-dash')});
+      } else if (kind === 'video') {
+        // <video data-pptx="video" src="demo.mp4" poster="demo.png">: a movie PowerPoint plays in the show
+        const raw = el.getAttribute('src') || el.querySelector('source')?.getAttribute('src') || '';
+        if (el.tagName !== 'VIDEO' || !raw) errors.push(`${label}: <video data-pptx="video" src="파일.mp4">로 쓰세요.`);
+        const abs = u => u ? new URL(u, document.baseURI).href : '';
+        entries.push({kind,name,box,src:abs(raw),poster:abs(el.getAttribute('poster')),
+          alt:el.getAttribute('aria-label') || el.getAttribute('title') || ''});
       } else if (kind === 'chart') {
         try {
           const data = JSON.parse(document.getElementById(el.dataset.source).textContent);

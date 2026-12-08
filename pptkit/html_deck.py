@@ -865,6 +865,59 @@ def _optimized(image, entry):
     return out
 
 
+MOVIES = {'.mp4': 'video/mp4', '.m4v': 'video/mp4', '.mov': 'video/quicktime', '.wmv': 'video/x-ms-wmv', '.avi': 'video/x-msvideo'}
+
+
+def _local_file(src, what):
+    parsed = urlparse(src or '')
+    if parsed.scheme != 'file' or parsed.netloc not in ('', 'localhost'):
+        raise ValueError(f'{what}은 덱 옆의 로컬 파일이어야 합니다: {src}')
+    path = Path(url2pathname(parsed.path))
+    if not path.is_file():
+        raise ValueError(f'{what} 파일이 없습니다: {path}')
+    return path
+
+
+def _poster(video, box):
+    """The picture a video shows before it plays: its frame at one second (ffmpeg), else a dark card with a play mark."""
+    import shutil
+    import subprocess
+    if shutil.which('ffmpeg'):
+        with tempfile.TemporaryDirectory() as td:
+            frame = Path(td) / 'poster.png'
+            for at in ('1', '0'):
+                subprocess.run(['ffmpeg', '-v', 'quiet', '-y', '-ss', at, '-i', str(video), '-frames:v', '1', str(frame)],
+                               capture_output=True, timeout=60)
+                if frame.is_file() and frame.stat().st_size:
+                    return BytesIO(frame.read_bytes())
+    from PIL import Image, ImageDraw
+    w, h = max(160, round(box['w'] * 2)), max(90, round(box['h'] * 2))
+    im = Image.new('RGB', (w, h), (32, 34, 31))
+    r = min(w, h) // 6
+    cx, cy = w // 2, h // 2
+    ImageDraw.Draw(im).polygon([(cx - r * 0.6, cy - r), (cx - r * 0.6, cy + r), (cx + r, cy)], fill=(255, 255, 255))
+    out = BytesIO()
+    im.save(out, 'PNG')
+    out.seek(0)
+    return out
+
+
+def _video(slide, entry):
+    """A movie that plays in the slide show (the file is embedded; PowerPoint plays MP4 with H.264 best)."""
+    path = _local_file(entry['src'], '동영상')
+    mime = MOVIES.get(path.suffix.lower())
+    if not mime:
+        raise ValueError(f'{path.name}: PowerPoint가 재생하는 MP4로 바꿔 쓰세요 '
+                         f'(ffmpeg -i "{path.name}" -c:v libx264 -c:a aac "{path.stem}.mp4").')
+    poster = _local_file(entry['poster'], '포스터 이미지') if entry.get('poster') else _poster(path, entry['box'])
+    movie = slide.shapes.add_movie(str(path), *_geometry(entry['box']), poster_frame_image=poster if isinstance(poster, BytesIO) else str(poster),
+                                   mime_type=mime)
+    movie.name = entry['name']
+    if entry.get('alt'):
+        _describe(movie, entry['alt'].strip())
+    return movie
+
+
 def _image(slide, entry):
     src = entry['src']
     if src.startswith('data:image/'):
@@ -1435,7 +1488,7 @@ def _assemble(data, output, template=None):
                 made = _text(slide, entry, named.get(entry.get('into')))
             else:
                 made = {'shape':_shape,'image':_image,'table':_table,'chart':_chart,'icon':_icon,'map':_map,
-                        'brand':_brand,'connector':_connector,'qr':_qr,'vector':_vector}[entry['kind']](slide,entry)
+                        'brand':_brand,'connector':_connector,'qr':_qr,'vector':_vector,'video':_video}[entry['kind']](slide,entry)
             if entry['kind']=='shape': named[entry['name']] = made
             if entry.get('href') and made is not None:  # data-href: clicking the shape opens the link
                 made.click_action.hyperlink.address = entry['href']
@@ -1467,6 +1520,7 @@ def _assemble(data, output, template=None):
                 'native_shapes':counts['shape']+counts['icon']+counts['brand']+counts['connector']+counts['qr']+counts['vector'],
                 'native_tables':counts['table'],'native_charts':counts['chart'],'images':counts['image'],
                 **({'native_maps':counts['map']} if counts['map'] else {}),
+                **({'videos':counts['video']} if counts['video'] else {}),
                 **({'animation_clicks':clicks} if clicks else {}),
                 **({'images_shrunk':[len(_SHRUNK),sum(a for a,_ in _SHRUNK),sum(b for _,b in _SHRUNK)]} if _SHRUNK else {}),
                 'text_preservation':'passed','visual_review':'pending'}
@@ -1754,6 +1808,9 @@ def _run(args):
         if not args.pattern:
             return guide()
         return panels(args.pattern,args.heads,args.kpi,args.relation,args.left,args.top,args.width,args.height,args.accent)
+    if action=='script':
+        from .html_script import script
+        return script(args.input,args.out,args.minutes,args.rate)
     if action=='gallery':
         from .html_gallery import gallery
         return gallery(args.images,args.left,args.top,args.width,args.height,args.captions,args.gap)
@@ -1855,15 +1912,18 @@ def _run(args):
               +''.join(f'{n}\n' for n in _template_notes(data,template))+''.join(f'{n}\n' for n in _runtime_notes(source))
               +''.join(f'대비 {n}\n' for n in contrast_notes(data)))
     from .html_fonts import missing
+    from .html_script import brief
     lost=missing(_deck_fonts(out))
     if lost:  # the browser had the bundled font; this PC's PowerPoint would substitute another one
         overlaps+=f'글꼴 없음: {", ".join(lost)} → 이 PC의 PowerPoint는 다른 글꼴로 그립니다. pptkit html fonts --install\n'
     return (kept + overlaps + f'HTML → PPT 변환 완료: {report["slides"]}장, 텍스트 {report["native_text"]}, '
             f'도형 {report["native_shapes"]}, 표 {report["native_tables"]}, 차트 {report["native_charts"]}, '
             + (f'지도 {report["native_maps"]}, ' if report.get("native_maps") else '')
-            + (f'애니메이션 클릭 {report["animation_clicks"]}번, ' if report.get("animation_clicks") else '') +
+            + (f'애니메이션 클릭 {report["animation_clicks"]}번, ' if report.get("animation_clicks") else '')
+            + (f'동영상 {report["videos"]}(슬라이드 쇼에서 클릭하면 재생), ' if report.get("videos") else '') +
             f'이미지 {report["images"]} → {out}\n'
             + (f'사진 {report["images_shrunk"][0]}장을 화면 크기의 2배 해상도로 줄임: {report["images_shrunk"][1]/1e6:.1f}MB → '
                f'{report["images_shrunk"][2]/1e6:.1f}MB (원본 그대로 두려면 img에 data-keep)\n' if report.get('images_shrunk') else '')
             + ''.join(f'글꼴에 없는 글자 → {face}: {chars}\n' for face, chars in report.get('glyph_fallback', {}).items())
+            + brief(data["slides"])
             + '편집형 텍스트 보존 검사 통과. PPT 시각 검수는 별도로 필요합니다.')

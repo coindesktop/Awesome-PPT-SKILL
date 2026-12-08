@@ -157,12 +157,12 @@ def main(argv=None):
     p = sub.add_parser("data", help="summarize csv/xlsx files (several at once)")
     p.add_argument("files", nargs="+")
 
-    p = sub.add_parser("intake", help="기존 자료(pptx·docx·hwpx·pdf·xlsx·csv·사진·md)를 덱 재료로: 개요·그림·표·차트 데이터를 꺼내고 그림 쓰임·수치 문장·구성안 초안")
-    p.add_argument("files", nargs="+")
+    p = sub.add_parser("intake", help="기존 자료(pptx·docx·hwpx·pdf·xlsx·csv·사진·md·웹 주소·ChatGPT 공유 링크)를 덱 재료로: 개요·그림·표·차트 데이터를 꺼내고 그림 쓰임·수치 문장·구성안 초안")
+    p.add_argument("files", nargs="+", help="files, or public https:// pages (a ChatGPT share link keeps who said what)")
     p.add_argument("-o", "--out", default="materials", help="where to unpack (default: materials)")
 
     p = sub.add_parser("structure", help="자료 해석·구조화: 문장 역할·수치 사실표·숫자 불일치·일정·할 일·주제·스토리라인과 장 구성 초안")
-    p.add_argument("files", nargs="+", help="docx, hwpx, pdf, pptx, md, txt")
+    p.add_argument("files", nargs="+", help="docx, hwpx, pdf, pptx, md, txt, or a public https:// page / ChatGPT share link")
     p.add_argument("-o", "--out", default="materials", help="where facts.csv, timeline.csv, actions.csv, structure.md go")
 
     p = sub.add_parser("repo", help="포트폴리오용 사실: 저장소 폴더(여러 개)의 기간·커밋·기술·규모·배포 주소·결과 후보(file:line)")
@@ -328,6 +328,11 @@ def main(argv=None):
         hp.add_argument(k, type=float, default=v)
     hp.add_argument("--accent", help="default: the deck's accent (--deck, or the one deck here), else profile brand, else navy")
     hp.add_argument("--deck", help="the deck .html whose accent this part takes (default: the one deck in this folder)")
+    hp = hs.add_parser("script", help="발표 대본: 장별 노트를 발표대본.md로, 말하는 시간(분당 300음절·노트 앞 (약 1분) 우선)과 목표 시간 비교")
+    hp.add_argument("input", help="deck .html or .pptx")
+    hp.add_argument("-o", "--out", help="default: 발표대본.md next to the deck")
+    hp.add_argument("--minutes", type=float, help="the slot you were given, e.g. 25")
+    hp.add_argument("--rate", type=int, default=300, help="speaking pace in Korean syllables a minute (default 300)")
     hp = hs.add_parser("gallery", help="사진 2~6장 배치(장 수·방향에 맞춘 구도, 칸 모양으로 자른 사본, 캡션) -> 편집형 조각")
     hp.add_argument("images", nargs="+", help="photo paths as the deck will reference them (run in the deck folder)")
     hp.add_argument("--captions", nargs="*", default=[], help="one per photo, in order")

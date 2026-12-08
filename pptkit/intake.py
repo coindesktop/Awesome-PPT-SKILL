@@ -210,8 +210,12 @@ def _pptx(src):
 
 
 def _clean(text):
-    """Markdown and HTML markup off a line: emphasis, code ticks, quotes, check boxes, links, tags."""
+    """Markdown and HTML markup off a line: emphasis, code ticks, quotes, check boxes, links, tags, entities (&#124;) and
+    backslash escapes (a chat export writes 20\\~30분 and 실사용\\: for 20~30분 and 실사용:)."""
+    from html import unescape
+    text = text.replace('\\[', '\x01').replace('\\]', '\x02')
     text = re.sub(r'\[([^\]]*)\]\([^)]*\)', r'\1', text)
+    text = re.sub(r'\\([\\`*_{}()#+\-.!~:|<>&])', r'\1', unescape(text)).replace('\x01', '[').replace('\x02', ']')
     text = re.sub(r'<br\s*/?>', ' ', text)
     text = re.sub(r'<[^>]+>', '', text)
     text = re.sub(r'^\s*(?:>\s*)+', '', text)
@@ -354,7 +358,7 @@ def _write(src, out, seen):
         name = f'{stem}-t{k}.csv'
         with open(out / name, 'w', newline='', encoding='utf-8-sig') as f:
             csv.writer(f).writerows(rows)
-        numeric = [c for c in range(len(rows[0])) if sum(1 for r in rows[1:] if c < len(r) and re.fullmatch(r'[-+]?[\d,.]+%?', r[c] or '')) >= max(1, (len(rows) - 1) // 2)] if rows else []
+        numeric = [c for c in range(1, len(rows[0])) if sum(1 for r in rows[1:] if c < len(r) and re.fullmatch(r'[-+]?[\d,.]+%?', r[c] or '')) >= max(1, (len(rows) - 1) // 2)] if rows else []
         made['tables'].append((name, len(rows), len(rows[0]) if rows else 0, rows[0][:4] if rows else [], len(numeric), where))
     for k, (title, cats, series, where) in enumerate(src.charts, 1):
         name = f'{stem}-chart{k}.csv'
@@ -384,9 +388,13 @@ def read_source(path):
 
 
 def intake(paths, out='materials'):
+    from .web_source import localize
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
-    seen, lines, manifest, total_chars, chapters, appendix = {}, [], [], 0, [], []
+    seen, lines, manifest, total_chars, chapters, appendix, conversations = {}, [], [], 0, [], [], []
+    paths, fetched, failed = localize(paths, out)
+    if fetched or failed:
+        lines.append('## 웹 주소\n' + '\n'.join([f'- {n}' for n in fetched] + [f'- 읽지 못함: {f}' for f in failed]))
     for path in paths:
         path = Path(path)
         ext = path.suffix.lower()
@@ -424,9 +432,17 @@ def intake(paths, out='materials'):
         block = [head]
         if made['outline']:
             block.append(f'- 개요 → {out.name}/{made["outline"]}')
-        levels = Counter(h[0] for h in src.heads)
+        from .structure import speaker_of
+        turns = Counter(speaker_of(t) for _, t, _ in src.heads if speaker_of(t))
+        heads = [h for h in src.heads if not speaker_of(h[1])]  # in a conversation the speaker headings are not chapters
+        levels = Counter(h[0] for h in heads)
         level = 1 if ext == '.pptx' else next((lv for lv in sorted(levels) if levels[lv] >= 2), min(levels, default=1))
-        tops = [h for h in src.heads if h[0] == level]
+        tops = [h for h in heads if h[0] == level]
+        if turns['person'] and turns['ai']:
+            conversations.append(path.name)
+            block.append(f"- 대화: 사람 {turns['person']}차례 · AI·질문자 {turns['ai']}차례. 질문 순서대로 장을 만들지 말고, "
+                         f"pptkit structure로 사람이 한 말에서 근거를 고르세요")
+            tops = []
         if tops:
             block.append('- 큰 제목: ' + ' / '.join(f'{t[:30]}({w})' for _, t, w in tops[:12]) + (' …' if len(tops) > 12 else ''))
         for name, rows, cols, header, numeric, where in made['tables']:
@@ -484,6 +500,9 @@ def intake(paths, out='materials'):
         screens = [i for m in manifest for i in m.get('images', []) if i['role'] in ('휴대폰 화면', '데스크톱 화면')]
         if screens:
             plan.append(f'- 화면 {len(screens)}장: pptkit html device phone|laptop|browser 틀에 넣어 사용 장면으로')
+        if conversations:
+            plan.append(f'- 대화·인터뷰 자료({", ".join(conversations)}): 이야기의 순서는 질문 순서가 아니라 듣는 사람의 순서로. '
+                        '경험을 나누는 강연이면 pptkit plan talk, 사례 발표면 pptkit plan talk/case (references/talks.md)')
         plan.append('- 끝 다음 행동·결정 요청 한 장' + (f' / 부록: {", ".join(appendix[:5])}' if appendix else ''))
         texts = ' '.join(str(Path(x)) for x in paths if Path(x).suffix.lower() in READERS)
         if texts:

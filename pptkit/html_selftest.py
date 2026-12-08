@@ -198,6 +198,15 @@ def _slides(deck):
     s.append((c, '슬라이드 쇼에서 네 곳(글 안의 링크, 메일 주소, 초록 도형, GitHub 로고)을 누르면 브라우저·메일 프로그램이 열리는가. '
                  '글 안의 링크가 초록색 그대로인가(PowerPoint 2019·365, 그 이전 버전은 파랗게 보여도 정상). '
                  '파일 > 내보내기 > PDF로 저장한 뒤 PDF에서도 같은 네 곳이 열리는가.'))
+
+    # 15. a video: the demo a talk plays instead of a live site (the clip is a 3-second generated test pattern)
+    shutil.copyfile(HERE / 'selftest-clip.mp4', deck.with_name('selftest-clip.mp4'))
+    c = _head(15, 'VIDEO', '동영상: 슬라이드 쇼에서 누르면 재생되어야 합니다')
+    c += ('<video data-pptx="video" src="selftest-clip.mp4" aria-label="3초 점검 영상" '
+          'style="left:64px;top:190px;width:640px;height:360px"></video>')
+    c += _t('색 막대가 3초 동안 움직이면 정상입니다. 시연 영상을 이렇게 넣습니다.', 750, 200, 460, 'detail')
+    s.append((c, '편집 화면에서 영상 자리에 그림(첫 장면이나 재생 표시)과 재생 막대가 보이는가. 슬라이드 쇼에서 영상을 누르면 '
+                 '색 막대가 3초 동안 재생되는가. 파일 > 정보에 "미디어 호환성" 경고가 없는가.'))
     return s
 
 
@@ -238,5 +247,5 @@ def selftest(out_dir='pptkit-selftest', render=True):
     from .html_fonts import status
     msg.append(status(pptx))
     msg.append('PowerPoint에서 2장 상자를 끌어 화살표가 따라오는지, 7장 QR이 휴대폰으로 읽히는지, 13장 글자가 네모로 '
-               '깨지지 않는지, 14장 링크가 열리는지는 직접 확인해야 합니다.')
+               '깨지지 않는지, 14장 링크가 열리는지, 15장 영상이 재생되는지는 직접 확인해야 합니다.')
     return '\n'.join(msg)

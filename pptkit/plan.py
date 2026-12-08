@@ -75,9 +75,15 @@ def report(arg=None) -> str:
     qs = list(dict.fromkeys(sl[3] for sl in s["slides"] if sl[3]))
     lines = [f"STORYLINE {arg}: {s['name']} · {s['length']}장 · mode={s['mode']}"
              + (f" · design={s['design']}" if s.get("design") else ""),
-             "FLOW " + " → ".join(sl[0] for sl in s["slides"]),
-             "ASK THE USER in one message, at most 5 (drop what the request or files already answer, then the "
-             "first 5 left; offer to draft from what you know if they prefer):"] + [f"- {q}" for q in qs]
+             "FLOW " + " → ".join(sl[0] for sl in s["slides"])]
+    if s.get("interview"):  # a talk is built from the speaker's own memories: an interview, not a form
+        lines += ["INTERVIEW THE USER over several rounds, 2-3 questions a round, in this order; follow up when an "
+                  "answer is vague (a scene, a number, who said what, how it felt). Skip what files, a shared chat "
+                  "(`pptkit intake <link>`) or earlier answers already cover. Rules: references/talks.md"]
+        lines += [f"{k}. [{sl[0]}] {sl[3]}" for k, sl in enumerate(s["slides"], 1) if sl[3]]
+        return "\n".join(lines)
+    lines += ["ASK THE USER in one message, at most 5 (drop what the request or files already answer, then the "
+              "first 5 left; offer to draft from what you know if they prefer):"] + [f"- {q}" for q in qs]
     return "\n".join(lines)
 
 

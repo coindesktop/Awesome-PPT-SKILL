@@ -929,10 +929,11 @@ def test_selftest_deck_lists_what_to_check(tmp_path):
     from pptkit.html_selftest import selftest
     msg=selftest(tmp_path/'st',render=False)
     prs=Presentation(tmp_path/'st'/'selftest.pptx')
-    assert len(prs.slides)==14 and all(s.notes_slide.notes_text_frame.text.startswith('확인할 것:') for s in prs.slides)
+    assert len(prs.slides)==15 and all(s.notes_slide.notes_text_frame.text.startswith('확인할 것:') for s in prs.slides)
+    assert 'videoFile' in prs.slides[14].shapes._spTree.xml  # the 15th slide plays a clip
     assert not _schema_problems(tmp_path/'st'/'selftest.pptx')  # every part, against the ISO schema
     checklist=(tmp_path/'st'/'selftest-checklist.md').read_text(encoding='utf-8')
-    assert checklist.count('\n14. ')==1 and '상자를 아래로 끌어' in checklist and 'PDF에서도' in checklist and '띄어쓰기에서' in checklist and '글꼴' in msg
+    assert checklist.count('\n15. ')==1 and '색 막대가 3초' in checklist and '상자를 아래로 끌어' in checklist and 'PDF에서도' in checklist and '띄어쓰기에서' in checklist and '글꼴' in msg
 
 
 def test_combo_and_area_charts(tmp_path):
@@ -2204,3 +2205,207 @@ def test_structure_markdown_tables_and_sections(tmp_path):
     assert '메모: 코드 표기와 링크' in texts
     assert '핵심 메시지 후보: 기본 모델은 A이며 정확도 95%' in report
     assert _value('1만 5천 원') == 15000 and _value('3억 원') == 3e8 and _value('-12%p') == -12
+
+
+INTERVIEW = """# 인터뷰
+
+## ChatGPT · 1
+
+프로그램에 참여하기 전에는 어떤 사람이었나요?
+
+## 나 · 1
+
+대학을 졸업하고 진로를 고민했음. 강연은 약 20분\\~30분 진행함.
+MVP는 70-80% 수준으로 먼저 만들었다.
+현재 월 40-60건의 주문을 처리한다.
+
+## ChatGPT · 2
+
+정리하면 팀원은 4명이었습니다. 다음 멘토링은 12월 24일입니다.
+상담 응답 시간이 12분 → 4분으로 줄었습니다.
+
+---
+
+PART 03 · 기업 과제
+
+## 나 · 2
+
+김민수 팀장이 물류 협력사를 2곳 늘릴 예정입니다.
+"""
+
+
+def test_structure_ranges_questions_and_speakers(tmp_path):
+    """A range is one value (never a negative figure), a question or a label is not evidence, and in a conversation the
+    person's own words come first while the AI's are marked."""
+    from pptkit.structure import structure
+    (tmp_path / '인터뷰.md').write_text(INTERVIEW, encoding='utf-8')
+    out = tmp_path / 'm'
+    report = structure([tmp_path / '인터뷰.md'], out)
+    data = json.loads((out / 'structure.json').read_text(encoding='utf-8'))
+    values = {f['to'] for f in data['facts']}
+    assert {'20~30분', '70~80%', '40~60건'} <= values
+    assert not any(v.startswith(('-', '−')) for v in values) and '24일' not in values
+    month = [f for f in data['facts'] if f['to'] == '40~60건'][0]
+    assert month['per'] == '월' and month['speaker'] == 'person'
+    row = {r['text']: r for r in data['sentences']}
+    asked = row['프로그램에 참여하기 전에는 어떤 사람이었나요?']
+    assert not asked['claim'] and asked['label'] == '기타' and asked['speaker'] == 'ai'
+    assert not row['PART 03 · 기업 과제']['claim']
+    assert row['대학을 졸업하고 진로를 고민했음.']['speaker'] == 'person'
+    assert row['정리하면 팀원은 4명이었습니다.']['speaker'] == 'ai'
+    assert '대화 자료: 사람 2차례 · AI·질문자 2차례' in report
+    assert '(AI) 상담 응답 시간: 12분 → 4분 (-67%) · 감소' in report
+    assert '- 물류 협력사: +2곳 · 증가' in report
+    assert '어떤 사람이었나요' not in report.split('### 수치 사실')[0]  # a question is never a storyline's evidence
+
+
+def _serve(pages):
+    """A local web server answering each path with its HTML: (base url, stop)."""
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            body = pages.get(self.path.split('?')[0], '<html><body>없음</body></html>').encode('utf-8')
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/html; charset=utf-8')
+            self.send_header('Content-Length', str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return f'http://127.0.0.1:{server.server_address[1]}', server.shutdown
+
+
+WEB_PAGE = """<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>2026 운영 결과 보고</title></head><body>
+<header><nav><a href="/">홈</a> 메뉴 소개</nav></header>
+<main><article><h1>2026 운영 결과 보고</h1>
+<p>올해 재구매율은 62%에서 70%로 올랐습니다. 배송 지연 문의는 월 410건에서 180건으로 줄었습니다.</p>
+<h2>추진 결과</h2><ul><li><p>신규 고객 3,200명 확보</p></li><li>상담 응답 시간 12분 → 4분</li></ul>
+<table><tr><th>분기</th><th>매출(억 원)</th></tr><tr><td>1분기</td><td>12</td></tr><tr><td>2분기</td><td>15</td></tr></table>
+<p style="display:none">숨은 글</p></article></main><aside>광고 배너</aside><footer>Copyright 회사</footer></body></html>"""
+
+
+def _chat_page():
+    rows = [{'frame': {'role': 'user', 'text': '강연 준비 인터뷰를 해 줘. 강연은 20\\~30분이야.',
+                       'fileAttachments': [{'kind': 'image'}, {'kind': 'image'}]}},
+            {'frame': {'role': 'assistant'}, 'source': {'markdown': '', 'dil': {'fallbackMarkdown': '# 정리\n\n좋습니다\\: 시작하겠습니다.\n\n:::writing{id="1"}\n마무리 대본\n:::'},
+                                                         'references': [{'data': {'data': {'content': '마무리 대본'}}}]}},
+            {'frame': {'role': 'user', 'text': '팀원은 4명이었음.'}}]
+    blob = json.dumps({'label': '대화', 'rows': rows}, ensure_ascii=False)
+    return (f'<!doctype html><html><head><meta charset="utf-8"><title>이 채팅을 확인해 보세요</title></head><body>'
+            f'<div id="root">대화</div><script type="application/json">{blob}</script></body></html>')
+
+
+def test_intake_reads_a_web_page_and_a_chatgpt_share_link(tmp_path, monkeypatch):
+    from pptkit import web_source
+    from pptkit.intake import intake
+    base, stop = _serve({'/report': WEB_PAGE, '/share/6b166430-fed8-83ee': _chat_page(), '/login': '<html><body>로그인</body></html>'})
+    try:
+        monkeypatch.setattr(web_source, 'CHATGPT', re.compile(r'^http://127\.0\.0\.1:\d+/share/(?P<id>[0-9a-f-]{8,})'))
+        out = tmp_path / 'm'
+        report = intake([f'{base}/report', f'{base}/share/6b166430-fed8-83ee', f'{base}/login'], out)
+    finally:
+        stop()
+    page = (out / 'sources' / 'web-127-report.md').read_text(encoding='utf-8')
+    assert page.startswith('# 2026 운영 결과 보고') and '| 분기 | 매출(억 원) |' in page and '- 신규 고객 3,200명 확보' in page
+    assert not any(w in page for w in ('메뉴', '광고', '숨은 글', 'Copyright'))
+    chat = (out / 'sources' / 'chatgpt-6b166430.md').read_text(encoding='utf-8')
+    assert chat.startswith('# 강연 준비 인터뷰를 해 줘. 강연은 20\\~30분이야.')  # a share page's generic title is replaced
+    assert chat.index('## 나 · 1') < chat.index('## ChatGPT · 1') < chat.index('## 나 · 2')
+    assert '### 정리' in chat and ':::' not in chat and chat.count('마무리 대본') == 1  # the writing block is not repeated
+    assert '(올린 그림 2장: 공유 링크에는 보이지 않습니다' in chat
+    assert '(ChatGPT 공유 대화: 사람 2차례 · ChatGPT 1차례 · 올린 그림 2장은 링크에 없음)' in report
+    assert '읽지 못함: ' + f'{base}/login' in report and '로그인이 필요하거나' in report
+    assert '- 대화: 사람 2차례 · AI·질문자 1차례' in report and 'pptkit plan talk' in report
+    assert '| 분기 | 매출(억 원) |' not in report and 'web-127-report-t1.csv' in report  # the page's table is unpacked as a table
+
+
+def _talk_deck(tmp_path, slides):
+    """A Studio deck whose slides are given as HTML (the starter's head, runtime and assets)."""
+    source = tmp_path / 'talk.html'
+    html_deck.run(SimpleNamespace(html_action='init', out=source, design='editorial'))
+    text = source.read_text(encoding='utf-8')
+    start, end = text.index('<section'), text.rindex('</section>') + len('</section>')
+    source.write_text(text[:start] + ''.join(slides) + text[end:], encoding='utf-8')
+    return source
+
+
+@pytest.mark.skipif(not shutil.which('ffmpeg'), reason='ffmpeg makes the test clip')
+def test_video_becomes_a_movie_with_a_poster_and_counts_in_the_script(tmp_path):
+    import subprocess
+    from pptkit.html_script import script
+    subprocess.run(['ffmpeg', '-v', 'quiet', '-y', '-f', 'lavfi', '-i', 'testsrc=duration=6:size=320x180:rate=10',
+                    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', str(tmp_path / 'demo.mp4')], check=True)
+    source = _talk_deck(tmp_path, [
+        '<section class="slide editorial"><h2 data-pptx="text" style="left:64px;top:80px;width:900px;font-size:48px">시연</h2>'
+        '<video data-pptx="video" src="demo.mp4" aria-label="서비스 시연" style="left:64px;top:180px;width:640px;height:360px"></video>'
+        '<aside data-notes>[여기서 시연 영상 재생] 시연을 보여 드리겠습니다.</aside></section>',
+        '<section class="slide editorial"><h2 data-pptx="text" style="left:64px;top:80px;width:900px;font-size:48px">마무리</h2>'
+        '<aside data-notes>(약 1분) 감사합니다.</aside></section>'])
+    out = tmp_path / 'talk.pptx'
+    report = html_deck.run(SimpleNamespace(html_action='build', input=source, out=out, template=None, force=False))
+    assert '동영상 1' in report and '발표 노트 2/2장' in report
+    prs = Presentation(out)
+    movie = [s for s in prs.slides[0].shapes if s.name == 'video-2'][0]
+    assert (round(movie.left / 9525), round(movie.top / 9525), round(movie.width / 9525)) == (64, 180, 640)  # placed, not at 0,0
+    xml = prs.slides[0].shapes._spTree.xml
+    assert 'videoFile' in xml and 'descr="서비스 시연"' in xml
+    media = [n for n in zipfile_names(out) if n.startswith('ppt/media/')]
+    assert any(n.endswith('.mp4') for n in media) and any(n.endswith('.png') for n in media)  # the clip and its poster
+    summary = script(source, tmp_path / '대본.md', minutes=2)
+    text = (tmp_path / '대본.md').read_text(encoding='utf-8')
+    assert '| 1 | 시연 |' in text and '(영상 6초 포함)' in text and '| 2 | 마무리 | 1분 |' in text
+    assert '목표 2분' in summary and '영상·시연이 있는 장' not in summary  # the clip's length is known
+
+
+def zipfile_names(path):
+    import zipfile
+    return zipfile.ZipFile(path).namelist()
+
+
+def test_script_times_the_notes_and_flags_gaps(tmp_path):
+    from pptkit.html_script import script, seconds, syllables
+    assert syllables('Google Apps Script 3개') == pytest.approx(16 / 2.5 + 1 + 1)
+    assert seconds('(약 1분 30초) 안녕하세요')[0] == 90 and seconds('')[1] == '없음'
+    assert seconds('가' * 300)[0] == pytest.approx(60)  # 300 syllables a minute
+    long = '저는 ' * 400
+    source = _talk_deck(tmp_path, [
+        '<section class="slide editorial"><h1 data-pptx="text" style="left:64px;top:80px;width:900px;font-size:60px">진로를 찾기<br>전의 나</h1>'
+        '<aside data-notes>(약 2분) 짧은 인사입니다.</aside></section>',
+        '<section class="slide editorial"><h2 data-pptx="text" style="left:64px;top:80px;width:900px;font-size:48px">노트 없음</h2></section>',
+        f'<section class="slide editorial"><h2 data-pptx="text" style="left:64px;top:80px;width:900px;font-size:48px">긴 장</h2>'
+        f'<aside data-notes>{long}[여기서 시연 영상 재생]</aside></section>'])
+    summary = script(source, minutes=30)
+    text = (tmp_path / '발표대본.md').read_text(encoding='utf-8')
+    assert '## 01. 진로를 찾기 전의 나 · 2분' in text  # a <br> in the title is a space
+    assert '노트 없는 장: 2' in summary and '목표 30분보다' in summary and '짧습니다' in summary
+    assert '적은 시간보다 대본이 짧은 장(대본/적은 시간): 1(' in summary
+    assert '대본이 2분 30초를 넘는 장: 3(' in summary and '영상·시연이 있는 장 3' in summary
+
+
+def test_a_part_without_position_gets_a_clear_error(tmp_path):
+    source = _talk_deck(tmp_path, [
+        '<section class="slide editorial"><h2 data-pptx="text" style="left:64px;top:80px;width:900px;font-size:48px">곡선</h2>'
+        '<i data-pptx="vector" style="left:600px;top:200px;width:300px;height:200px"><svg viewBox="0 0 300 200" width="100%" '
+        'height="100%"><path d="M0 200 C100 0 200 0 300 200" fill="none" stroke="#E64D2D" stroke-width="4"/></svg></i></section>'])
+    data = html_deck._measure(source)  # the deck's system.css places vector parts: no position needed in the style
+    vec = [e for e in data['slides'][0]['entries'] if e['kind'] == 'vector'][0]
+    assert (round(vec['box']['x']), round(vec['box']['y'])) == (600, 200)
+    css = source.with_name('talk.assets') / 'system.css'
+    css.write_text(css.read_text(encoding='utf-8').replace('[data-pptx=vector],', ''), encoding='utf-8')  # an older deck
+    with pytest.raises(Exception, match='left·top이 적용되지 않았습니다'):
+        html_deck._measure(source)
+
+
+def test_plan_talk_interviews_in_rounds():
+    from pptkit.plan import report, skeleton
+    assert 'talk ' in report() and 'talk/experience' in report('talk') and 'talk/case' in report('talk')
+    out = report('talk/experience')
+    assert 'INTERVIEW THE USER over several rounds' in out and 'references/talks.md' in out
+    assert '4. [계기]' in out and '15. [마무리]' in out and 'at most 5' not in out
+    assert skeleton('talk/case').count('\n# ') >= 9

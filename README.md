@@ -20,7 +20,7 @@
 uv tool install "pptkit[html] @ git+https://github.com/coindesktop/Awesome-PPT-SKILL"
 pptkit html setup                                                     # Chromium 설치
 pptkit html fonts --install                                           # 동봉 Pretendard(OFL)를 내 계정에 설치, 관리자 권한 불필요
-pptkit html selftest                                                  # 모든 부품을 담은 점검용 덱(14장) → 이 PC의 PowerPoint로 렌더
+pptkit html selftest                                                  # 모든 부품을 담은 점검용 덱(15장) → 이 PC의 PowerPoint로 렌더
 pptkit install-skill                                                  # ~/.claude/skills/ppt
 # Codex: pptkit install-skill --dest ~/.codex/skills/ppt
 ```
@@ -89,6 +89,10 @@ Claude Code에서 "이 CSV로 본부장 보고용 PPT 8장 만들어줘"처럼 �
 | 한 장에 여러 의도 | `pptkit html panels <구도> --heads …` → 주석 좌표로 `framework`·`facts`·차트 채우기 | 결론+근거(lead)·주+보조(main-side)·나란히(split)·흐름(flow3)·요약(kpi-top)·큰 그림+조각(stack), 칸마다 넘침 없이 들어가는 틀 목록(측정값), 보조 색, 관계어, `pptkit html facts` 큰 숫자 묶음, 의도 과다 점검(`의도` 줄) |
 | 포트폴리오 | `pptkit html init my.html --design portfolio` / `pptkit html portfolio stats\|profile\|career\|skills\|projects\|case\|compare\|quote` | 12장 견본(강조색 표지·숫자 요약·소개·경력·역량·목록·어두운 사례 간지·개요·휴대폰 전후 비교·결과·추천사·마무리), 총 경력·재직 기간 자동 계산과 공백·겹침 확인, 회사별 대표 성과 숫자, 근거 붙은 숙련도(모두 최고 수준이면 경고), 기여도 막대와 결과 수치 타일, 전후 지표 변화율 자동 계산, 성과 배지·숫자 타일 프로젝트 카드, 쓴 도구의 로고 칩, [작성 기준](.claude/skills/ppt/references/portfolio.md) |
 | 기존 자료로 만들기 | `pptkit intake 보고서.docx 지난발표.pptx 계획.hwpx 보고서.pdf 실적.xlsx 사진/*.jpg` | Word·한글(HWPX)·PDF·PPTX·엑셀·사진·메모를 `materials/`로 꺼냄(개요·그림·표 CSV·지난 발표의 차트 데이터), 그림마다 쓰임(전면 사진·세로 사진·휴대폰·데스크톱 화면·로고·글 그림·저해상도), 쪽 번호가 붙은 수치 문장, 결론부터 짜는 구성안 초안, [작성 기준](.claude/skills/ppt/references/source-materials.md) |
+| 웹 페이지·ChatGPT 대화를 자료로 | `pptkit intake https://… ` / `pptkit structure https://chatgpt.com/share/…` | 공개 페이지를 브라우저로 열어 제목·문단·표만(메뉴·광고·바닥글 빼고) `materials/sources/`에, ChatGPT 공유 대화는 `## 나 · n`·`## ChatGPT · n` 차례로, 구조화는 사람이 한 말을 먼저 근거로 쓰고 AI가 정리한 문장은 (AI) 표시 |
+| 강연·사례 발표 | `pptkit plan talk` → `pptkit plan talk/experience` | 경험 공유 강연(15단계)·사례 발표(10단계) 이야기 구조와 장마다 물을 인터뷰 질문(2~3개씩), [작성 기준](.claude/skills/ppt/references/talks.md) |
+| 발표 대본·시간 | `pptkit html script deck.html --minutes 25` | 장별 노트를 `발표대본.md`로, 말하는 시간(분당 300음절, 노트 앞 `(약 1분)` 우선, 영상 길이 포함)·누적·목표와 차이, 노트 없는 장, 적은 시간과 대본 길이가 어긋난 장 |
+| 시연 영상 | HTML `<video data-pptx="video" src="demo.mp4">` | 슬라이드 쇼에서 재생되는 PowerPoint 동영상, 포스터가 없으면 첫 장면을 뽑아 씀 |
 | 자료 해석·구조화 | `pptkit structure 보고서.docx 회의록.md 보고서.pdf -o materials` | 문장마다 역할(배경·문제·원인·방안·결과·계획·요청·위험), 수치 사실표(지표·이전→이후·변화 계산·기간·방향·출처, 표는 행·열로), 문서 간 숫자 불일치, 일정·할 일(담당·기한), 여러 문서에 걸친 주제, 스토리라인과 장 구성 초안, 모든 항목에 원문 위치 |
 | 사진 배치 | `pptkit html gallery 사진… --captions …` | 2~6장을 장 수·방향에 맞는 구도로(큰 사진 하나 + 작은 사진, 2×2, 3×2, 띠), 칸 모양으로 자른 사본, 흐릿할 사진 알림 |
 | 포트폴리오 자료 수집 | `pptkit repo 폴더…` / `pptkit html shot https://…` | 저장소마다 10~20줄로 기간·커밋·내 비율·기술(로고 이름)·규모·배포 주소·결과 후보(문서에서 수치가 든 문장과 파일:줄), 운영 화면을 휴대폰·데스크톱 크기로 캡처(동의 배너 자동 거절) |

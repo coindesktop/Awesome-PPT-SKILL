@@ -31,6 +31,7 @@
 | `data-pptx="connector"` | `<div data-pptx="connector" data-from="a" data-to="b"></div>` → 두 도형에 붙은 PowerPoint 연결선(직선·꺾은선). 상자를 옮기면 화살표가 따라간다 | id는 같은 장의 요소. 방향은 자동(오른쪽→왼쪽, 아래→위), `data-from-side`·`data-to-side`(top·left·bottom·right)로 지정. `data-mid`는 가운데 꺾인 구간의 위치(px), `data-gap`은 U자 여유(기본 24), `data-width`(기본 1.5), `data-arrow`(end·both·none), `data-dash`, 색은 CSS `color`. 사각형·둥근 사각형·마름모에만 붙고 원 등은 떨어진 선이 된다. 브라우저에서는 `connectors.js`가 그린다 |
 | `data-pptx="vector"` | `<i data-pptx="vector"><svg viewBox="…"><path d="…"/></svg></i>` → path마다 PowerPoint 자유형(곡선 유지). 선 색·굵기·끝 모양·점선, 채움 색·투명도(`fill-opacity`) 반영. path가 여럿이면 요소 이름의 그룹 | svg 안에는 path만(원·사각형도 path로), transform 미지원. viewBox는 상자에 맞춰 가운데 정렬된다. 기본은 장식 표시, 뜻이 있으면 `aria-label` |
 | `data-pptx="qr"` | `<i data-pptx="qr" data-qr="https://…">` → QR 코드 한 개를 벡터 도형 하나로(모듈 격자 그대로, 색 변경 가능) | `pptkit html qr 주소 --label "설문 참여"`가 흰 여백 판과 설명 글까지 출력한다. 색은 CSS `color`(진한 색 유지), 오류 정정은 `data-error`(l·m·q·h, 기본 m). 인코더는 segno(BSD-3-Clause). 모듈 한 칸이 2.5px보다 작으면 경고 주석을 단다 |
+| `data-pptx="video"` | `<video data-pptx="video" src="demo.mp4" poster="demo.png">` → PowerPoint 동영상(파일 포함, 슬라이드 쇼에서 클릭하면 재생) | MP4·M4V·MOV·WMV·AVI(MP4 H.264 권장, webm은 변환 명령을 알려 준다). poster가 없으면 ffmpeg로 1초 장면, ffmpeg도 없으면 재생 표시가 있는 어두운 화면. `aria-label`은 대체 텍스트. 길이는 `pptkit html script`가 대본 시간에 더한다 |
 | `data-pptx="chart"` | JSON → native chart (종류는 아래 표) | data-source로 JSON script id 지정. 같은 데이터로 HTML 시안 작성 |
 
 ## 차트
