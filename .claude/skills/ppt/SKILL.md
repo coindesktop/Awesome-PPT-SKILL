@@ -100,6 +100,7 @@ PPT를 여는 PC에는 덱과 같은 Pretendard가 있어야 한다. `build`가 
 한 장에 하고 싶은 말이 여럿이면 [여러 의도](references/multi-intent.md)로 나눌지 합칠지 정하고 `pptkit html panels`로 구도를 잡는다.
 사용자가 보고서·지난 발표·엑셀·사진·메모를 주고 이걸로 만들어 달라고 하면 [기존 자료로 만들기](references/source-materials.md)를 읽고 `pptkit intake 파일…`로 먼저 꺼내고 `pptkit structure 파일…`로 문장 역할·수치 사실·숫자 불일치·일정·할 일·스토리라인을 본다(파일을 하나씩 열어 읽지 않는다). 숫자가 다른 곳은 쓰기 전에 사용자에게 묻는다. 공개 웹 페이지나 ChatGPT 공유 링크도 주소 그대로 넣는다(대화는 사람이 한 말과 AI의 말을 나눠 읽는다).
 강연·선배 특강·사례 발표처럼 말로 하는 이야기면 [강연](references/talks.md)을 읽고 `pptkit plan talk`의 질문으로 2~3개씩 인터뷰한다. 대본은 장마다 노트에 쓰고 `pptkit html script deck.html --minutes 25`로 시간을 맞춘다. 시연은 `<video data-pptx="video">` 영상으로 넣는다.
+발표용 장표를 움직이게 하려면 [모션](references/motion.md)을 읽고 `data-anim`·`data-emph`·`data-path`·`data-exit`와 클릭 순서를 정한 뒤 `pptkit html motion deck.html`의 GIF와 클릭별 장면으로 확인한다.
 취업·이직 포트폴리오나 작업 소개 자료면 [포트폴리오](references/portfolio.md)를 읽고 `--design portfolio`로 시작해 `pptkit html portfolio` 부품으로 채운다. 프로젝트가 저장소에 있으면 README·문서를 다 읽지 말고 `pptkit repo 폴더…`의 요약과 결과 후보(파일:줄)부터 보고, 화면은 `pptkit html shot`으로 찍는다.
 각 `section.slide`는 1280×720px 고정 크기다. 공통 색·서체는 CSS 변수로 관리하고,
 [HTML 변환 규칙](references/html-contract.md)에 맞춰 `data-pptx`를 표시한다.

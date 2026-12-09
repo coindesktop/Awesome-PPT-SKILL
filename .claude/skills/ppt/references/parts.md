@@ -26,7 +26,7 @@
 | 앱·웹 화면 | `pptkit html device phone\|laptop\|browser --screen 스크린숏` | 견본 화면(`ui-dashboard.png`, `ui-mobile.png`)은 가상 서비스이므로 바꾼다 |
 | 시도·자치구·나라별 수치 | `pivot --rows 지역 ... --emit map` (`data-pptx="map"`) | 지역 차이가 주장일 때만. 정확한 비교가 주장이면 막대 차트 |
 | 지점·공장·해외 법인 | 같은 명령이 도시 단위면 지점 지도(버블) | 목록에 없는 곳은 위경도를 준다 |
-| 발표에서 하나씩 보여 주기 | 요소에 `data-anim="fade\|appear\|wipe\|rise"`와 `data-step`, 장에 `data-transition="fade\|morph"` | 발표·교육용에만. 배포용 자료에는 쓰지 않는다 |
+| 발표에서 하나씩 보여 주기·움직이기 | 등장 `data-anim`(fade·rise·wipe·fly·zoom·type)과 `data-step`(`2+`는 뒤이어, `0`은 열릴 때), 강조 `data-emph`(pulse·grow·dim), 경로 `data-path`, 퇴장 `data-exit`, 장에 `data-transition`(fade·push·morph)과 `data-morph` 이름. 확인은 `pptkit html motion deck.html`(GIF·클릭별 장면) | 발표·교육용에만. 한 장 클릭 7번 이하, 효과 한두 가지. 기준은 [모션](motion.md) |
 | 표지·간지 사진 | `pptkit html photo 서울 야경 --deck deck.html` → 후보 이미지(`photo-candidates.png`)를 열어 보고 `--pick 번호 --width 1280 --height 720`으로 넣기. 영어 검색어도 된다 | CC0·퍼블릭 도메인만(출처 표시 불필요), `--by`면 CC BY와 장표 속 출처 줄. 쓴 사진은 `photos/CREDITS.md`에 기록된다. 실제 제품·사람·장소를 주장하는 근거로 쓰지 않는다 |
 | Pretendard 말고 다른 한글 글꼴 | `pptkit html fonts --list` → `pptkit html fonts --add 고운바탕 --deck deck.html`, head에 `deck.assets/fonts/fonts.css` 링크 | 본문은 Pretendard로 두고 제목·인용·손글씨 한마디에만 쓴다. PPT를 여는 PC마다 `fonts --install --deck deck.html` 필요 |
 | 사진 위 제목(표지·간지) | 사진 `img` 다음에 `linear-gradient` 덮개 shape, 그 위에 흰 글 | 덮개가 글 쪽만 어둡게. 대비 줄이 나오면 덮개를 진하게 |

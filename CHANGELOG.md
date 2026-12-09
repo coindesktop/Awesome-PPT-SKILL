@@ -2,6 +2,43 @@
 
 버전은 `pptkit --version`으로 확인합니다. 버전 번호는 `pptkit/__init__.py` 한 곳에서만 관리합니다.
 
+## 0.11.0 (2026-12-09)
+
+장표에 모션을 더했습니다. 무엇이 언제, 어떻게 움직일지를 HTML에 적으면 PowerPoint의 애니메이션으로 옮겨지고,
+PowerPoint 없이도 GIF로 미리 볼 수 있습니다.
+
+### 새로 생긴 것
+
+- **효과 확장**: 요소마다 등장·강조·경로·퇴장을 하나씩 달 수 있고, 각각 자기 클릭에서 움직입니다.
+  - 등장 `data-anim`: 기존 appear·fade·wipe·rise에 fly(날아오기)·zoom(확대)·type(한 글자씩)을 더했습니다.
+    `data-dir`로 들어오는 쪽을, `data-by="word|letter"`로 단어·글자 단위를 정합니다.
+  - 강조 `data-emph`: pulse(펄스)·grow(커지기)·spin(회전)·teeter(흔들기)·dim(흐리게 남기기). 클릭은 `data-emph-step`입니다.
+  - 경로 `data-path`: 요소가 서 있는 자리에서 시작하는 px 경로(M·L·C)를 따라 이동합니다(`data-path-step`, `data-path-dur`).
+  - 퇴장 `data-exit`: fade·fly·zoom·wipe·disappear. 클릭은 `data-exit-step`입니다.
+- **타이밍**: `data-step="2"`는 클릭 2에 함께 움직이고, `"2+"`는 클릭 2의 앞 효과가 끝난 뒤 이어서 움직입니다(클릭 없이 차례로).
+  `"0"`은 장이 열릴 때 저절로 움직입니다. `data-dur`·`data-delay`로 길이와 지연을 정합니다.
+- **화면 전환**: cover·split·zoom을 더했습니다. 장에 `data-dir`(push·wipe·cover의 방향)과 `data-advance`(몇 초 뒤 저절로 다음 장)를 달 수 있습니다.
+  두 장의 요소에 같은 `data-morph="이름"`을 달면 모프 전환으로 이어집니다.
+- **효과 이름**: PowerPoint의 프리셋 번호로 기록해 애니메이션 창에 제 이름으로 보입니다.
+  LibreOffice로 다시 읽어 각 번호가 의도한 효과(날아오기, 확대/축소, 펄스, 투명, 흔들기, 이동 경로 등)로 읽히는지 확인했습니다.
+- **`pptkit html motion deck.html`**: 애니메이션이 있는 장마다 GIF와, 클릭할 때마다 보이는 장면을 모은 `storyboard.png`를 만듭니다.
+  빌드와 같은 클릭·타이밍으로 재생하므로, 순서와 리듬을 PowerPoint 없이 확인할 수 있습니다.
+- **모션 점검**: `preview`·`build`·`motion`이 다음을 알립니다. 선을 그리는 wipe는 효과 종류로 세지 않습니다.
+  - 한 장에 클릭이 7번을 넘는 경우
+  - 등장 효과가 세 가지 이상인 경우
+  - 경로가 슬라이드 밖에서 끝나는 경우
+  - 요소가 나오기 전에 강조·퇴장하는 경우
+  - 2초가 넘는 효과
+- `pptkit html selftest`에 16장 "모션"을 추가했습니다. PowerPoint에서 번호 순서대로 움직이는지, 효과 이름이 맞는지 확인합니다.
+- 작성 기준 `references/motion.md`를 추가했습니다. 언제 어떤 효과를 쓰는지, 지킬 것, 쓰는 법, 확인 방법을 담았습니다.
+
+### 0.10.0에서 옮겨 오기
+
+1. `uv tool install --force "pptkit[html] @ git+https://github.com/coindesktop/Awesome-PPT-SKILL"`
+2. `pptkit install-skill`
+
+기존 `data-anim`·`data-step`·`data-transition`은 그대로 동작합니다.
+
 ## 0.10.0 (2026-12-08)
 
 실제 경험 공유 강연 자료를 ChatGPT 인터뷰 대화로 만들면서 막혔던 곳을 고쳤습니다.

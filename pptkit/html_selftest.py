@@ -207,6 +207,26 @@ def _slides(deck):
     c += _t('색 막대가 3초 동안 움직이면 정상입니다. 시연 영상을 이렇게 넣습니다.', 750, 200, 460, 'detail')
     s.append((c, '편집 화면에서 영상 자리에 그림(첫 장면이나 재생 표시)과 재생 막대가 보이는가. 슬라이드 쇼에서 영상을 누르면 '
                  '색 막대가 3초 동안 재생되는가. 파일 > 정보에 "미디어 호환성" 경고가 없는가.'))
+
+    # 16. motion: entrances, a cascade, a typewriter, emphasis, a path and an exit, each on its click
+    c = _head(16, 'MOTION', '모션: 클릭할 때마다 아래 번호 순서대로 움직여야 합니다')
+    card = lambda i, x, y, label, attrs, bg='#164F46': (
+        f'<div data-pptx="shape" id="mo-{i}" {attrs} style="left:{x}px;top:{y}px;width:220px;height:84px;background:{bg};border-radius:14px"></div>'
+        + _t(label, x, y + 26, 220, 'body', f'font-size:20px;color:#FFFFFF;font-weight:700;text-align:center').replace('<p ', f'<p data-in="mo-{i}" {attrs} ', 1))
+    c += card('fly', 64, 190, '① 왼쪽에서 날아옴', 'data-anim="fly" data-dir="left" data-step="1"')
+    c += card('zoom', 314, 190, '② 확대되며 나타남', 'data-anim="zoom" data-step="2"')
+    c += card('a', 564, 190, '③ 서서히', 'data-anim="fade" data-step="3"')
+    c += card('b', 814, 190, '③ 0.2초 뒤 이어서', 'data-anim="fade" data-step="3+" data-delay="200"')
+    c += _t('④ 한 글자씩 써지는 문장입니다', 64, 310, 900, 'body', 'font-size:26px;font-weight:700').replace('<p ', '<p data-anim="type" data-step="4" ', 1)
+    c += card('pulse', 64, 380, '⑤ 한 번 반짝', 'data-emph="pulse" data-emph-step="5"', '#C93D1D')
+    c += card('dim', 314, 380, '⑥ 흐려진 채로', 'data-emph="dim" data-emph-step="6"', '#C93D1D')
+    c += card('exit', 564, 380, '⑧ 사라짐', 'data-exit="fade" data-exit-step="8"', '#C93D1D')
+    c += ('<div data-pptx="shape" data-path="M0 0 C300 -90 700 -90 1000 0" data-path-step="7" '
+          'style="left:64px;top:560px;width:56px;height:56px;background:#E64D2D;border-radius:28px"></div>')
+    c += _t('⑦ 빨간 점이 곡선을 따라 오른쪽 끝까지', 140, 572, 700, 'body', 'font-size:20px')
+    s.append((c, '슬라이드 쇼에서 클릭할 때마다 ①부터 ⑧까지 번호 순서대로 움직이는가(③은 클릭 한 번에 두 장이 차례로). '
+                 '④는 한 글자씩 나타나는가. ⑦의 점이 곡선을 따라 오른쪽으로 가서 멈추는가. '
+                 '애니메이션 창(애니메이션 > 애니메이션 창)의 효과 이름이 날아오기·확대/축소·밝기 변화·나타내기·펄스·투명·이동 경로·밝기 변화로 보이는가.'))
     return s
 
 
@@ -247,5 +267,5 @@ def selftest(out_dir='pptkit-selftest', render=True):
     from .html_fonts import status
     msg.append(status(pptx))
     msg.append('PowerPoint에서 2장 상자를 끌어 화살표가 따라오는지, 7장 QR이 휴대폰으로 읽히는지, 13장 글자가 네모로 '
-               '깨지지 않는지, 14장 링크가 열리는지, 15장 영상이 재생되는지는 직접 확인해야 합니다.')
+               '깨지지 않는지, 14장 링크가 열리는지, 15장 영상이 재생되는지, 16장 모션이 순서대로 움직이는지는 직접 확인해야 합니다.')
     return '\n'.join(msg)

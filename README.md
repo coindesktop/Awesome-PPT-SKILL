@@ -20,7 +20,7 @@
 uv tool install "pptkit[html] @ git+https://github.com/coindesktop/Awesome-PPT-SKILL"
 pptkit html setup                                                     # Chromium 설치
 pptkit html fonts --install                                           # 동봉 Pretendard(OFL)를 내 계정에 설치, 관리자 권한 불필요
-pptkit html selftest                                                  # 모든 부품을 담은 점검용 덱(15장) → 이 PC의 PowerPoint로 렌더
+pptkit html selftest                                                  # 모든 부품을 담은 점검용 덱(16장) → 이 PC의 PowerPoint로 렌더
 pptkit install-skill                                                  # ~/.claude/skills/ppt
 # Codex: pptkit install-skill --dest ~/.codex/skills/ppt
 ```
@@ -100,7 +100,7 @@ Claude Code에서 "이 CSV로 본부장 보고용 PPT 8장 만들어줘"처럼 �
 | 깨짐 디테일 점검 | `pptkit html preview`·`build`의 `배치`·`자동 맞춤` 줄 | 넘친 글은 멈추지 않고 글자를 줄이거나 상자를 늘려 맞춤, 작은 칸의 틀·흐름도·순환도·매트릭스는 통째로 축소, 이미지·차트·표 겹침, 가려진 글, 상자 밖 글, 글 위를 지나는 선, 가장자리 여백, 이미지 흐림·찌그러짐·과한 잘림, 의도된 겹침은 `data-overlap` |
 | 실무 도식 | `pptkit html diagram process\|funnel\|timeline\|pyramid\|matrix\|cycle "라벨\|설명"` | 단계·깔때기(전환율 자동)·연혁·피라미드·2×2·순환도를 편집형 도형으로, 화살표·마름모 등 기본 도형(`data-shape`) |
 | 업무 흐름도 | `pptkit html flow 절차.csv` / HTML `data-pptx="connector"` | 담당별 레인·판단 마름모·반려 되돌림을 자동 배치, 화살표는 상자에 붙은 PowerPoint 연결선이라 상자를 옮기면 따라옴 |
-| 애니메이션·전환 | HTML `data-anim="fade"` `data-step="1"`, `<section data-transition="morph">` | 클릭마다 나타나기(나타내기·서서히·닦아내기·떠오르기), 장 전환(서서히·밀어내기·닦아내기·모프), ISO 스키마 검사 통과 |
+| 애니메이션·전환 | HTML `data-anim`(fade·rise·wipe·fly·zoom·type)·`data-emph`(pulse·grow·spin·teeter·dim)·`data-path`(이동 경로)·`data-exit`, `data-step="2"`·`"2+"`(뒤이어)·`"0"`(열릴 때), `<section data-transition="fade|push|wipe|cover|split|zoom|morph" data-dir data-advance>`, `data-morph` | PowerPoint 프리셋 번호로 기록(애니메이션 창에 제 이름, LibreOffice로 다시 읽어 확인), 한 글자씩·한 단어씩, 지속·지연, 모프 이름 짝, `pptkit html motion deck.html`로 장마다 GIF와 클릭별 장면, 모션 점검(클릭·효과 종류 과다, 화면 밖 경로, 나오기 전 강조), ISO 스키마 검사 통과, [작성 기준](.claude/skills/ppt/references/motion.md) |
 | 한글 글꼴 | `pptkit html fonts --list` / `--add 고운바탕 주아 --deck deck.html` / `--install --deck deck.html` | Google Fonts의 OFL 한글 글꼴 12종(명조·고딕·제목·둥근·손글씨), 쓸 때만 내려받아 @font-face와 라이선스까지, PowerPoint가 찾는 정확한 글꼴 이름으로 기록 |
 | 사진 | `pptkit html photo 서울 야경 --deck deck.html [--pick 3]` | Openverse(키 없음)의 CC0·퍼블릭 도메인 사진, 한국어 검색어 번역, 번호 붙은 후보 이미지, 고른 사진만 내려받고 `photos/CREDITS.md`에 출처 기록, `--by`면 CC BY와 출처 줄 |
 | 손그림 표시 | `pptkit html mark circle\|underline\|highlight\|arrow\|box\|check\|cross` / HTML `data-pptx="vector"` | 동그라미·밑줄·형광펜·화살표를 손으로 그린 선처럼, PPT에서는 색·굵기를 바꾸는 자유형. SVG path는 무엇이든 자유형으로 |

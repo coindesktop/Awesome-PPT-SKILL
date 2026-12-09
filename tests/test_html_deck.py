@@ -929,11 +929,12 @@ def test_selftest_deck_lists_what_to_check(tmp_path):
     from pptkit.html_selftest import selftest
     msg=selftest(tmp_path/'st',render=False)
     prs=Presentation(tmp_path/'st'/'selftest.pptx')
-    assert len(prs.slides)==15 and all(s.notes_slide.notes_text_frame.text.startswith('확인할 것:') for s in prs.slides)
+    assert len(prs.slides)==16 and all(s.notes_slide.notes_text_frame.text.startswith('확인할 것:') for s in prs.slides)
+    assert 'presetClass="path"' in etree_str(prs.slides[15]._element)  # the 16th slide shows the motions
     assert 'videoFile' in prs.slides[14].shapes._spTree.xml  # the 15th slide plays a clip
     assert not _schema_problems(tmp_path/'st'/'selftest.pptx')  # every part, against the ISO schema
     checklist=(tmp_path/'st'/'selftest-checklist.md').read_text(encoding='utf-8')
-    assert checklist.count('\n15. ')==1 and '색 막대가 3초' in checklist and '상자를 아래로 끌어' in checklist and 'PDF에서도' in checklist and '띄어쓰기에서' in checklist and '글꼴' in msg
+    assert checklist.count('\n16. ')==1 and '색 막대가 3초' in checklist and '상자를 아래로 끌어' in checklist and 'PDF에서도' in checklist and '띄어쓰기에서' in checklist and '글꼴' in msg
 
 
 def test_combo_and_area_charts(tmp_path):
@@ -2409,3 +2410,104 @@ def test_plan_talk_interviews_in_rounds():
     assert 'INTERVIEW THE USER over several rounds' in out and 'references/talks.md' in out
     assert '4. [계기]' in out and '15. [마무리]' in out and 'at most 5' not in out
     assert skeleton('talk/case').count('\n# ') >= 9
+
+
+def _motion_deck(tmp_path):
+    card = lambda i, x, y, attrs: (f'<div data-pptx="shape" id="{i}" {attrs} style="left:{x}px;top:{y}px;width:200px;height:90px;'
+                                   f'background:#E64D2D;border-radius:14px"></div>'
+                                   f'<p data-pptx="text" data-in="{i}" {attrs} style="left:{x}px;top:{y + 30}px;width:200px;font-size:20px;'
+                                   f'color:#fff;text-align:center">{i}</p>')
+    h = lambda s: f'<h2 data-pptx="text" style="left:64px;top:60px;width:900px;font-size:44px">{s}</h2>'
+    s1 = (h('등장') + card('fly', 64, 180, 'data-anim="fly" data-dir="left" data-step="1"')
+          + card('zoom', 320, 180, 'data-anim="zoom" data-step="1"')
+          + card('after', 576, 180, 'data-anim="fade" data-step="1+" data-delay="200" data-dur="400"')
+          + '<p data-pptx="text" data-anim="type" data-step="2" style="left:64px;top:400px;width:900px;font-size:28px">한 글자씩</p>'
+          + '<p data-pptx="text" data-anim="fade" data-by="word" data-step="3" style="left:64px;top:480px;width:900px;font-size:24px">한 단어씩 나오는 문장</p>')
+    s2 = (h('강조·퇴장·경로') + card('pulse', 64, 180, 'data-emph="pulse" data-emph-step="1"')
+          + card('grow', 320, 180, 'data-emph="grow" data-emph-step="1+"')
+          + card('dim', 576, 180, 'data-emph="dim" data-emph-step="2"') + card('teeter', 832, 180, 'data-emph="teeter" data-emph-step="2"')
+          + card('gone', 64, 360, 'data-exit="fly" data-dir="down" data-exit-step="3"')
+          + card('ball', 64, 540, 'data-anim="zoom" data-step="0" data-path="M0 0 C200 -120 600 -120 800 0" data-path-step="4"'))
+    s3 = h('모프') + '<div data-pptx="shape" data-morph="dot" style="left:100px;top:300px;width:100px;height:100px;background:#164F46;border-radius:50px"></div>'
+    s4 = h('모프 끝') + '<div data-pptx="shape" data-morph="dot" style="left:900px;top:200px;width:200px;height:200px;background:#E64D2D;border-radius:100px"></div>'
+    return _talk_deck(tmp_path, [f'<section class="slide editorial" data-transition="push" data-dir="left">{s1}</section>',
+                                 f'<section class="slide editorial" data-transition="cover" data-dir="up" data-advance="3">{s2}</section>',
+                                 f'<section class="slide editorial" data-transition="zoom">{s3}</section>',
+                                 f'<section class="slide editorial" data-transition="morph">{s4}</section>'])
+
+
+def test_motion_effects_timing_and_transitions(tmp_path):
+    source = _motion_deck(tmp_path)
+    data = html_deck._measure(source)
+    out = tmp_path / 'm.pptx'
+    report = html_deck._assemble(data, out)
+    assert not _schema_problems(out)
+    assert report['animation_clicks'] == 3 + 4  # slide 2's zoom plays as the slide opens: no click
+    prs = Presentation(out)
+    x1, x2, x3, x4 = (etree_str(s._element) for s in prs.slides)
+    # entrances: fly from the left (preset 2, subtype 8, off the left edge, smooth end), zoom (53), the cascade after them
+    assert 'presetID="2" presetClass="entr" presetSubtype="8" decel="100000"' in x1 and '0-#ppt_w/2' in x1
+    assert 'presetID="53" presetClass="entr" presetSubtype="16"' in x1
+    assert x1.count('nodeType="clickEffect"') == 3 and 'nodeType="afterEffect"' in x1
+    assert '<p:cond delay="500"/>' in x1 and '<p:cond delay="200"/>' in x1 and 'dur="400"' in x1  # starts after 0.5 s, its own delay
+    assert '<p:iterate type="lt"><p:tmAbs val="50"/></p:iterate>' in x1 and '<p:iterate type="wd">' in x1
+    assert x1.count('presetClass="entr"') == 5  # a text in its box takes the box's effect, not a second one
+    # emphasis, exit, path, the opening group
+    for preset in ('presetID="26" presetClass="emph"', 'presetID="6" presetClass="emph"', 'presetID="9" presetClass="emph"',
+                   'presetID="32" presetClass="emph"', 'presetID="2" presetClass="exit" presetSubtype="4"', 'presetClass="path"'):
+        assert preset in x2, preset
+    assert 'evt="onBegin"' in x2 and 'nodeType="withEffect"' in x2
+    assert 'path="M 0.0000 0.0000 C 0.1562 -0.1667 0.4688 -0.1667 0.6250 0.0000 E"' in x2
+    assert '<p:strVal val="hidden"/>' in x2 and 'prLst="opacity: 0.4"' in x2
+    # transitions: direction, moving on by itself, zoom, morph by name
+    assert '<p:push dir="l"/>' in x1 and '<p:cover dir="u"/>' in x2 and 'advTm="3000"' in x2 and '<p:zoom dir="in"/>' in x3
+    assert 'p159:morph' in x4 and 'name="!!dot"' in x3 and 'name="!!dot"' in x4
+
+
+@pytest.mark.skipif(not shutil.which('soffice'), reason='LibreOffice reads the presets back')
+def test_motion_presets_read_back_as_the_same_effects(tmp_path):
+    """LibreOffice's PowerPoint import names each preset: they must be the effects we meant."""
+    import subprocess, zipfile
+    source = _motion_deck(tmp_path)
+    out = tmp_path / 'm.pptx'
+    html_deck._assemble(html_deck._measure(source), out)
+    subprocess.run(['soffice', '--headless', '--convert-to', 'odp', '--outdir', str(tmp_path), str(out)],
+                   capture_output=True, timeout=180)
+    xml = zipfile.ZipFile(tmp_path / 'm.odp').read('content.xml').decode()
+    for name in ('ooo-entrance-fly-in', 'ooo-entrance-fade-in-and-zoom', 'ooo-entrance-fade-in', 'ooo-emphasis-flash-bulb',
+                 'ooo-emphasis-grow-and-shrink', 'ooo-emphasis-transparency', 'ooo-emphasis-teeter', 'ooo-exit-fly-out'):
+        assert f'preset-id="{name}"' in xml, name
+    assert 'animateMotion' in xml and 'node-type="after-previous"' in xml and 'node-type="with-previous"' in xml
+
+
+def test_motion_preview_plays_the_clicks_and_checks_them(tmp_path):
+    from PIL import ImageSequence
+    from pptkit.html_motion_preview import motion_preview
+    source = _motion_deck(tmp_path)
+    report = motion_preview(source, tmp_path / 'mv')
+    assert 'S1: 클릭 3번' in report and 'S2: 클릭 4번 · 열리자마자 1묶음' in report and 'path' in report
+    gif = Image.open(tmp_path / 'mv' / 'slide-02.gif')
+    frames = [f.convert('RGB') for f in ImageSequence.Iterator(gif)]
+    assert len(frames) > 8 and frames[0].size == (640, 360) and (tmp_path / 'mv' / 'storyboard.png').is_file()
+    assert frames[0].tobytes() != frames[-1].tobytes()  # the ball moved, the card flew away
+    # what hurts a talk: many clicks, many kinds, a path off the slide, an emphasis before the entrance
+    many = ''.join(f'<p data-pptx="text" data-anim="{a}" style="left:64px;top:{60 + k * 70}px;width:300px;font-size:20px">{k}</p>'
+                   for k, a in enumerate(['fade', 'fly', 'zoom', 'wipe', 'rise', 'appear', 'fade', 'fade']))
+    odd = ('<div data-pptx="shape" data-anim="fade" data-step="3" data-emph="pulse" data-emph-step="1" '
+           'data-path="M0 0 L2000 0" data-path-step="4" style="left:600px;top:100px;width:100px;height:100px;background:#164F46"></div>')
+    bad = _talk_deck(tmp_path / 'b', [f'<section class="slide editorial">{many}{odd}</section>'])
+    report = motion_preview(bad, tmp_path / 'mv2')
+    assert '클릭이 11번' in report and '등장 효과가 5가지' in report and '경로가 슬라이드 밖' in report and '나오기 전에 강조' in report
+    data = html_deck._measure(bad)
+    assert any('클릭이 11번' in n for n in html_deck._motion_notes(data))  # preview and build say it too
+
+
+def test_motion_attributes_are_checked(tmp_path):
+    for bad, msg in (('data-emph="bounce"', 'data-emph'), ('data-anim="fade" data-step="2++"', 'data-step'),
+                     ('data-path="L0 0 L10 10"', 'data-path'), ('data-anim="fly" data-dir="north"', 'data-dir'),
+                     ('data-anim="fade" data-dur="fast"', 'data-dur')):
+        with pytest.raises(ValueError, match=msg):
+            html_deck._measure(html(tmp_path, f'<p data-pptx="text" {bad} style="position:absolute;left:0;top:0;width:100px">가</p>'))
+    with pytest.raises(ValueError, match='글\\(data-pptx="text"\\)에만'):
+        html_deck._measure(html(tmp_path, '<div data-pptx="shape" data-anim="type" style="position:absolute;left:0;top:0;width:50px;'
+                                          'height:50px;background:#000"></div>'))

@@ -918,6 +918,11 @@ def _video(slide, entry):
     return movie
 
 
+def _motion_notes(data):
+    from .html_motion_preview import deck_notes
+    return deck_notes(data)
+
+
 def _image(slide, entry):
     src = entry['src']
     if src.startswith('data:image/'):
@@ -1493,12 +1498,17 @@ def _assemble(data, output, template=None):
             if entry.get('href') and made is not None:  # data-href: clicking the shape opens the link
                 made.click_action.hyperlink.address = entry['href']
             if entry['kind']=='connector': pending.append((made, entry))
-            if entry.get('anim') and made is not None and all(m[0].shape_id != made.shape_id for m in moving):
-                moving.append((made, entry['anim'], entry.get('step')))  # text inside a shape: one effect for both
+            if entry.get('motion') and made is not None:
+                from .html_motion import moves_of
+                for mv in moves_of(entry, made):  # text inside a shape: one effect of a kind for both
+                    if all(m['shape'].shape_id != made.shape_id or m['cls'] != mv['cls'] for m in moving):
+                        moving.append(mv)
+            if entry.get('morph') and made is not None:
+                made.name = '!!' + entry['morph']  # PowerPoint's Morph pairs the shapes named !!… on the two slides
             if entry['kind']=='text': expected_texts.append(''.join(r['text'] for r in entry['runs']))
         _glue(slide, pending)
         from . import html_motion
-        html_motion.transition(slide, record.get('transition'))
+        html_motion.transition(slide, record.get('transition'), record.get('transitionDir'), record.get('advance'))
         clicks += html_motion.timing(slide, moving)
         slide.notes_slide.notes_text_frame.text = record['notes']
     from .glyphs import fix
@@ -1808,6 +1818,10 @@ def _run(args):
         if not args.pattern:
             return guide()
         return panels(args.pattern,args.heads,args.kpi,args.relation,args.left,args.top,args.width,args.height,args.accent)
+    if action=='motion':
+        from .html_motion_preview import motion_preview
+        only={int(x) for x in args.slides.split(',')} if args.slides else None
+        return motion_preview(args.input,args.out,args.fps,only)
     if action=='script':
         from .html_script import script
         return script(args.input,args.out,args.minutes,args.rate)
@@ -1894,6 +1908,7 @@ def _run(args):
                 + ''.join(f'접근성 {n}\n' for n in access_notes(data))
                 + ''.join(f'구도 점검 {n}\n' for n in notes)
                 + ''.join(f'의도 {n}\n' for n in intent_notes(data,source))
+                + ''.join(f'모션 점검 {n}\n' for n in _motion_notes(data))
                 + 'contact-sheet.png와 개별 장표를 열어 디자인을 검수하세요.')
     out=Path(args.out or source.with_suffix('.pptx'))
     from .html_guard import guard, settle
@@ -1909,6 +1924,7 @@ def _run(args):
         draft.with_suffix('.editable.json').replace(out.with_suffix('.editable.json'))
     overlaps=(''.join(f'겹침 {n}\n' for n in overlap_notes(data))+''.join(f'배치 {n}\n' for n in detail_notes(data))
               +''.join(f'의도 {n}\n' for n in intent_notes(data,source))+''.join(f'자동 맞춤 {n}\n' for n in fit_notes(data))
+              +''.join(f'모션 점검 {n}\n' for n in _motion_notes(data))
               +''.join(f'{n}\n' for n in _template_notes(data,template))+''.join(f'{n}\n' for n in _runtime_notes(source))
               +''.join(f'대비 {n}\n' for n in contrast_notes(data)))
     from .html_fonts import missing

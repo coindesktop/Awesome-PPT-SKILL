@@ -43,7 +43,39 @@
   const href = h => { h = (h || '').trim(); return /^tel:/i.test(h) ? h : h.replace(/\s/g, '%20'); };  // a pasted address with spaces still opens
   const SHAPES = ['chevron','arrow','arrow-right','arrow-down','diamond','triangle','trapezoid','funnel','hexagon',
     'pie-25','pie-50','pie-75','star','star-half'];
-  const ANIMS = ['appear','fade','wipe','rise'], TRANSITIONS = ['fade','push','wipe','morph'];
+  const ANIMS = ['appear','fade','wipe','rise','fly','zoom','type'], EMPHS = ['pulse','grow','spin','teeter','dim'],
+    EXITS = ['fade','fly','zoom','wipe','disappear'], DIRS = ['left','right','up','down'],
+    TRANSITIONS = ['fade','push','wipe','cover','split','zoom','morph'];
+  // data-anim · data-emph · data-path · data-exit, each on its click ("2", "2+" after the previous, "0" as the slide opens)
+  const readMotion = (el, label, kind, errors) => {
+    const d = el.dataset, m = {}, STEP = /^\d+\+?$/, MS = /^\d+$/;
+    const one = (key, value, list, what) => {
+      if (value === undefined) return;
+      if (!list.includes(value)) errors.push(`${label}: ${what}은 ${list.join(', ')} 중 하나입니다.`);
+      m[key] = value;
+    };
+    one('anim', d.anim, ANIMS, 'data-anim'); one('emph', d.emph, EMPHS, 'data-emph'); one('exit', d.exit, EXITS, 'data-exit');
+    if (d.path !== undefined) {
+      if (!/^\s*M\s*-?[\d.]+[\s,]+-?[\d.]+[MLCZmlcz\d\s.,\-]*$/.test(d.path))
+        errors.push(`${label}: data-path는 "M0 0 L200 0"처럼 M0 0에서 시작하는 M·L·C 경로입니다(요소가 서 있는 자리 기준 px).`);
+      m.path = d.path;
+    }
+    if (!Object.keys(m).length) return null;
+    for (const [key, attr] of [['step','step'],['emphStep','emphStep'],['exitStep','exitStep'],['pathStep','pathStep']]) {
+      if (d[attr] === undefined) continue;
+      if (!STEP.test(d[attr])) errors.push(`${label}: data-${attr.replace(/[A-Z]/, c => '-' + c.toLowerCase())}은 1, 2처럼 숫자이고, 뒤에 +를 붙이면 앞 효과가 끝난 뒤 이어집니다(2+).`);
+      m[key] = d[attr];
+    }
+    for (const key of ['dur','delay','pathDur']) {
+      if (d[key] === undefined) continue;
+      if (!MS.test(d[key]) || +d[key] > 20000) errors.push(`${label}: data-${key.replace(/[A-Z]/, c => '-' + c.toLowerCase())}는 밀리초 숫자입니다(예: 600).`);
+      m[key] = +d[key];
+    }
+    if (d.dir !== undefined) { if (!DIRS.includes(d.dir)) errors.push(`${label}: data-dir은 ${DIRS.join(', ')} 중 하나입니다.`); m.dir = d.dir; }
+    if (d.by !== undefined) { if (!['word','letter'].includes(d.by)) errors.push(`${label}: data-by는 word 또는 letter입니다.`); m.by = d.by; }
+    if ((m.anim === 'type' || m.by) && kind !== 'text') errors.push(`${label}: 한 글자씩·한 단어씩은 글(data-pptx="text")에만 씁니다.`);
+    return m;
+  };
   // One CSS linear-gradient -> {angle in CSS degrees, stops [{pos 0-1, color}]}; anything else returns null.
   const gradient = value => {
     const m = /^linear-gradient\((.*)\)$/.exec(value || '');
@@ -281,19 +313,22 @@
         if (!LINK.test(href(el.dataset.href))) errors.push(`${label}: data-href는 https://, http://, mailto:, tel: 주소입니다.`);
         else entries[entries.length - 1].href = href(el.dataset.href);
       }
-      if (el.dataset.anim !== undefined && entries.length > before) {
-        if (!ANIMS.includes(el.dataset.anim)) errors.push(`${label}: data-anim은 ${ANIMS.join(', ')} 중 하나입니다.`);
-        if (el.dataset.step !== undefined && !/^\d+$/.test(el.dataset.step)) errors.push(`${label}: data-step은 1, 2처럼 숫자입니다.`);
-        Object.assign(entries[entries.length - 1], {anim: el.dataset.anim, step: el.dataset.step ?? null});
+      if (entries.length > before) {
+        const motion = readMotion(el, label, kind, errors);
+        if (motion) entries[entries.length - 1].motion = motion;
+        if (el.dataset.morph !== undefined) entries[entries.length - 1].morph = el.dataset.morph;
       }
     }
     if (slide.dataset.transition && !TRANSITIONS.includes(slide.dataset.transition))
       errors.push(`${prefix}: data-transition은 ${TRANSITIONS.join(', ')} 중 하나입니다.`);
+    if (slide.dataset.dir && !DIRS.includes(slide.dataset.dir)) errors.push(`${prefix}: 장의 data-dir은 ${DIRS.join(', ')} 중 하나입니다.`);
+    if (slide.dataset.advance !== undefined && !/^\d+(\.\d+)?$/.test(slide.dataset.advance))
+      errors.push(`${prefix}: data-advance는 저절로 넘어갈 때까지의 초입니다(예: 4).`);
     // The slide title PowerPoint knows (outline, accessibility checker, PDF bookmarks): data-title, else the first h1/h2.
     const title = entries.find(e => e.titleMark) || entries.find(e => e.heading);
     if (title) title.title = true;
     result.push({background:cssColor(getComputedStyle(slide).backgroundColor), layout:slide.dataset.layout || '',
-      transition:slide.dataset.transition || '',
+      transition:slide.dataset.transition || '', transitionDir:slide.dataset.dir || '', advance:slide.dataset.advance ?? null,
       notes:slide.querySelector('[data-notes]')?.textContent.trim() || '', entries});
   }
   return {slides:result, errors:[...new Set(errors)]};
