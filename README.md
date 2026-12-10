@@ -107,6 +107,9 @@ Claude Code에서 "이 CSV로 본부장 보고용 PPT 8장 만들어줘"처럼 �
 | 장식 도형 | `pptkit html deco blob\|wave\|dots\|halftone\|grid\|plus\|rings\|arc\|squiggle\|stripes\|sparkle\|confetti\|corner` | 덱 강조색으로 그리는 편집형 자유형(투명도 포함), 모든 점이 준 상자 안, 같은 명령은 같은 모양(`--seed`로 다른 모양) |
 | 스티커 | `pptkit html sticker burst "NEW"` · `bubble` · `ribbon` · `stamp` · `note` · `pill` (`--tilt`) | 별 딱지·말풍선·리본·도장·메모지·라벨, 글은 따로 편집, 도형과 글이 같은 중심으로 기울어짐 |
 | 앱 화면 | `pptkit html ui chat\|notify\|mail\|form\|post\|search\|dialog "…"` | 메신저 대화·푸시 알림·메일·신청 양식(오류 표시)·SNS 게시물·검색 결과·확인 창을 도형·글·아이콘으로, 번들 서체로 글 폭을 재서 말풍선·카드 크기를 맞춤, 브랜드 없는 일반형 |
+| 사용물 화면 | `pptkit html ui survey\|ticket\|receipt\|event\|kanban\|checklist "…"` | 설문지(척도·선택·서술)·QR 입장권·톱니 영수증·날짜 블록 일정 카드·칸반·진행률 체크리스트(취소선) |
+| 사진 모양 | `pptkit html frame arch\|circle\|pill\|squircle\|blob\|leaf\|hexagon\|diamond\|slant\|wave\|notch\|corner 사진 --deck d.html [--back 16]` | PowerPoint 그림도 같은 윤곽으로 잘림(그림 바꾸기 뒤에도 모양 유지), 덱 폴더 밖 사진은 복사, 뒤 테두리 |
+| 사진 색 맞춤 | `pptkit html tone 사진 --deck d.html --mode duotone\|mono\|tint` | 덱 강조색 듀오톤·흑백·색 입히기 사본(원본 유지), `frame --tone`으로 자르면서 |
 | 배경 그림 | `pptkit html backdrop mesh\|spotlight\|grain --deck deck.html [--dark]` | 덱 색 빛 번짐·스포트라이트·종이 결 PNG, 색 띠 방지 잡음, 평균색으로 그 위 글의 대비 점검 |
 | 회전 | 요소에 `transform:rotate(-8deg)` | PowerPoint 도형 회전으로(글·도형·그림·아이콘·벡터), 크기·기울임·감싸는 요소의 transform은 오류 |
 | 부품 목록 | `pptkit html assets [--sheet 폴더]` | 모든 부품의 종류와 예시 명령을 한 화면에, `--sheet`면 장식·스티커·화면·배경 견본 장표 PNG |

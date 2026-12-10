@@ -22,9 +22,9 @@
 
 | 표시 | 지원 내용 | 주의 |
 |---|---|---|
-| `data-pptx="text"` | text box. 서체·크기·굵기·색·정렬·줄간격·자간·padding | 내부는 span/b/strong/i/em/u/br만. 블록 단락은 별도 요소 `data-in="도형 id"`를 주면 글이 그 도형 안에 들어가 PowerPoint에서 도형과 함께 움직인다(세로 가운데) |
+| `data-pptx="text"` | text box. 서체·크기·굵기·색·정렬·줄간격·자간·padding, 밑줄(`u`)·취소선(`s`·`del`·`line-through`) | 내부는 span/b/strong/i/em/u/s/del/a/br만. 블록 단락은 별도 요소 `data-in="도형 id"`를 주면 글이 그 도형 안에 들어가 PowerPoint에서 도형과 함께 움직인다(세로 가운데) |
 | `data-pptx="shape"` | 단색 면, 실선 테두리, 같은 반경의 둥근 사각형, 원·타원, 바깥 그림자 하나, `data-shape` 기본 도형(chevron·arrow·arrow-right·arrow-down·diamond·triangle·trapezoid·funnel·hexagon·pie-25·pie-50·pie-75·star·star-half, 뾰족한 깊이는 CSS 변수 `--tip`) | 색면·테두리·`box-shadow`는 이 요소에. 자식 글자는 별도 text. `linear-gradient` 하나(각도·`to right` 등, 색은 rgba)는 그라데이션 채우기가 된다: 사진 위 제목은 사진 다음에 `linear-gradient(90deg, rgba(10,20,30,.88) 0%, rgba(10,20,30,0) 75%)` 덮개를 깔고 그 위에 흰 글을 둔다 |
-| `data-pptx="image"` | 로컬 img 또는 base64 이미지, object-fit:contain/cover/fill | 중앙 크롭을 native crop으로 반영. 다른 object-position은 미지원. 네 모서리가 같은 `border-radius`는 그림을 둥근 사각형으로, `50%`는 원으로 자른다(그림은 그대로). 이미지 속 글자는 편집 불가. `alt`는 대체 텍스트, `alt=""`는 장식 표시. 빌드는 사진을 화면 크기의 2배 해상도로 줄이고(JPEG 85·PNG 최적화) 휴대폰 사진의 회전 정보를 픽셀에 반영한다. 인쇄용 원본이 필요하면 `data-keep` |
+| `data-pptx="image"` | 로컬 img 또는 base64 이미지, object-fit:contain/cover/fill | 중앙 크롭을 native crop으로 반영. 다른 object-position은 미지원. 네 모서리가 같은 `border-radius`는 그림을 둥근 사각형으로, `50%`는 원으로 자른다(그림은 그대로). 이미지 속 글자는 편집 불가. `alt`는 대체 텍스트, `alt=""`는 장식 표시. 빌드는 사진을 화면 크기의 2배 해상도로 줄이고(JPEG 85·PNG 최적화) 휴대폰 사진의 회전 정보를 픽셀에 반영한다. 인쇄용 원본이 필요하면 `data-keep`. `clip-path: path('…')`(요소 px 기준)를 주면 PowerPoint 그림도 같은 윤곽으로 잘린다(`pptkit html frame`) |
 | `data-pptx="table"` | table → native table | `colspan`·`rowspan` 병합 셀 지원. 글자·색·폭·높이·padding·정렬·세로 정렬·테두리 반영 |
 | `data-pptx="icon"` | `<i data-pptx="icon" data-icon="users">` → 곡선이 살아 있는 벡터 도형 하나(Lucide 2,151개) | 크기는 width/height(정사각형으로 가운데 맞춤), 색은 CSS `color`, 선 굵기는 `data-stroke`(기본 2). `pptkit icons 매출`처럼 찾는다. 글 옆 아이콘은 장식으로 표시되고, 혼자 뜻을 전하면 `aria-label`을 쓴다. `data-weight="fill"`(채움)·`"duotone"`(20% 옅은 면 + 윤곽)을 주면 Phosphor 1,512개(MIT) 면 아이콘이 되고 PPT에서는 채운 자유형(듀오톤은 2개 그룹)이다. 이름은 `pptkit icons 원화 --weight fill`로 찾고, `pptkit html icon 매출 --weight duotone`은 SVG를 담은 조각을 출력한다 |
 | `data-pptx="map"` | 단계구분도 → 지역별 편집형 도형·이름·범례를 묶은 그룹. `korea-sido`(17개 시도), `seoul-gu`(서울 25개 자치구, geoBoundaries CC BY 3.0: 출처 표시) 또는 `world`(241개국, Equal Earth, 남극 제외) | data-source로 JSON 지정: `{"map":"korea-sido","values":{"서울":120,"영남권":40},"unit":"억 원","source":"…"}`. 시도는 서울·서울특별시·서울시·KR-11, 나라는 미국·US·USA·United States 모두 됨. 권역 이름은 소속 지역을 같은 값으로 칠함(지역 값이 우선): 수도권·충청권·호남권·영남권·동남권·대경권·비수도권 / 도심권·동북권·서북권·서남권·동남권·강남3구·한강 이남·한강 이북 / 아시아·유럽·북미·중남미·아프리카·오세아니아·아세안·EU·중동·G7·중화권. 지도 옆에 자리가 있으면 범례는 지도 밖 오른쪽에 선다. 세계 지도는 값이 있는 나라에만 이름을 달고, 자리가 없으면 범례에 맡긴다. 선택 키: `colors`[연한, 진한], `steps`(기본 5, 0이면 연속), `scale`(quantile 기본·equal), `labels`(both·name·value·none), `labelSize`, `legend:false`. 작은 시도 이름은 지시선과 함께 밖으로 나간다. 울릉도·독도는 오른쪽 위 상자, 서해5도 등 먼 섬은 생략 |
@@ -85,7 +85,7 @@ PPT의 폰트·축·라벨을 조정한다. 자동 제목은 끄고 별도의 �
 
 ## 중단하는 표현
 
-gradient·background image·filter·mask·clip-path·z-index·pseudo-element, 크기·기울임 transform과 감싸는 요소의 transform,
+gradient·background image·filter·mask·clip-path(이미지의 `path()`와 `data-shape` 도형 제외)·z-index·pseudo-element, 크기·기울임 transform과 감싸는 요소의 transform,
 shape 이외 요소의 box-shadow, inset·spread·여러 겹 그림자,
 직접 SVG/canvas/video/iframe, 표시 없는 본문은 오류로 처리한다.
 본문을 이미지로 바꾸지 않는다. 사진은 img, 관계도는 기본 도형, 복잡한 장식은 단순한 구도로 바꾼다.
@@ -276,13 +276,39 @@ pptkit html ui form "이름|홍길동" "이메일|~example@mail.com" "휴대폰|
 pptkit html ui post "본문" --author 스튜디오 --handle @studio --time "2시간 전" [--image 사진.png] --likes 1,204 --comments 88
 pptkit html ui search "제목|주소|설명" --query "검색어"
 pptkit html ui dialog "정말 삭제할까요?" "되돌릴 수 없어요." "[취소]" "[삭제]" [--icon triangle-alert]
+pptkit html ui survey "Q. 이해하기 쉬웠나요?" "1-5|전혀 아니다|매우 그렇다|4" "Q. 도움이 된 활동" "(o) 실습" "( ) 발표" "~적어 주세요" "[제출]" --title "만족도 조사"
+pptkit html ui ticket "일시|3월 4일(수) 19:00" "장소|본관 302호" --title "오픈 세미나" --code T-0042 [--label 초대권]
+pptkit html ui receipt "수강료|2|120,000원" "-조기 할인|-20,000원" "=합계|100,000원" "~감사합니다" --title "신청 내역" --date "3월 2일"
+pptkit html ui event "오픈 세미나" "노트북을 가져오세요" "[참석]" "[불참]" --date 2026-03-04 --time "오후 7:00" --place 302호 --people "김민준,이서연"
+pptkit html ui kanban "할 일|문구 정리 #기획; 문자 초안 @이서연" "진행 중|설문 확정 #교육" "완료|대관 계약"
+pptkit html ui checklist "## 행사 전" "[x] 장소 확정 @운영팀" "[ ] 문자 보내기 ~3/3" --title "행사 준비"
 ```
+
+설문의 척도 칸은 2~11개이고 마지막 숫자가 고른 칸이다. 입장권은 `--code`가 있으면 떼는 쪽에 QR과 번호를 둔다.
+영수증의 `-`로 시작하는 품목은 할인(강조색), `=`는 합계 줄, `~`는 아래 문구다. 일정 카드의 요일은 연도가 있는 날짜에서 계산한다.
+칸반 카드의 `#태그`는 꼬리표, `@이름`은 담당 머리글자다. 체크리스트의 끝난 일은 취소선과 회색 글이 된다.
 
 받는 사람이 실제로 보는 화면(안내 메시지, 알림, 신청서, 홍보 게시물)을 도형·글·Lucide 아이콘으로 그린다.
 스크린숏이 아니어서 PowerPoint에서 문구를 바로 고칠 수 있고, 특정 메신저·SNS의 상표나 화면을 흉내 내지 않는다.
 글 폭은 번들 Pretendard로 재서 말풍선·카드를 글에 맞춘다(한글은 띄어쓰기에서 줄바꿈).
 알림·검색 설명은 두 줄을 넘으면 …로 줄인다. 화면이 글을 다 담지 못하면 멈추고 필요한 높이를 알려 준다.
 휴대폰 틀 안에 넣으려면 `pptkit html device phone`의 화면 자리에 `ui chat --bare`를 같은 크기로 둔다.
+
+## 사진 모양·색 맞춤
+
+```bash
+pptkit html frame arch 사진.jpg --deck deck.html --left 80 --top 120 --width 320 [--back 16]   # 아치, 뒤에 옅은 테두리
+pptkit html frame circle|pill|squircle|blob|leaf|hexagon|diamond|slant|wave|notch|corner 사진.jpg --deck deck.html
+pptkit html frame circle 사진.jpg --deck deck.html --tone duotone       # 자르면서 덱 색으로
+pptkit html tone 사진.jpg --deck deck.html --mode duotone|mono|tint [--strength 0.6]
+```
+
+frame은 상자 크기에 맞춘 윤곽을 `clip-path: path('…')`로 출력하고, 빌드는 PowerPoint 그림을 같은 윤곽으로 자른다.
+그림은 그림으로 남아서 그림 바꾸기를 해도 모양이 유지되고 자르기도 된다. 덱 폴더 밖의 사진은 `deck.assets/photos/`로 복사된다.
+사진의 해상도가 상자보다 낮으면 첫 줄 주석이 알린다. 모양 사진은 `object-fit:cover`로 쓰고 `border-radius`와 함께 쓰지 않는다.
+tone은 원본을 그대로 두고 덱 색 사본을 `deck.assets/photos/`에 만든다. duotone은 강조색의 어두운 색과 밝은 색 두 가지,
+mono는 대비를 조금 높인 흑백, tint는 강조색을 옅게 덮은 사진이다. 출처가 다른 사진을 한 덱에 쓸 때 한 묶음처럼 보이게 한다.
+제품·음식처럼 색이 정보인 사진에는 쓰지 않는다.
 
 ## 배경 그림
 

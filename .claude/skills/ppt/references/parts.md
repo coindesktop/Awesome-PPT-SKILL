@@ -35,6 +35,9 @@
 | 빈 여백·사진 뒤의 장식 | `pptkit html deco blob\|wave\|dots\|halftone\|grid\|plus\|rings\|arc\|squiggle\|stripes\|sparkle\|confetti\|corner` | 장식은 한 장에 한두 개, 내용보다 앞(DOM 위쪽)에. confetti·sparkle은 축하·성과 장표에만 |
 | 딱지·말풍선·리본·도장·메모지·라벨 | `pptkit html sticker burst "NEW"`, `bubble "한마디" --tail br`, `ribbon`, `stamp "승인"`, `note`, `pill "진행 중"` (`--tilt` 기울기) | 가볍게 만들 때 쓰는 요소다. 보고서에는 pill(상태 표시)만 |
 | 사용자가 받는 메시지·알림·메일·신청서·게시물·검색 결과·확인 창 | `pptkit html ui chat\|notify\|mail\|form\|post\|search\|dialog "…"` | 실제 문구로 채운다. 특정 앱의 상표·화면을 흉내 내지 않는다. 휴대폰 틀은 `device phone` + `ui chat --bare` |
+| 설문지·입장권·영수증·일정 안내·칸반·체크리스트 | `pptkit html ui survey\|ticket\|receipt\|event\|kanban\|checklist "…"` | 사용자가 실제로 채우거나 받는 문서를 보여 줄 때. 가짜 수치로 칸을 채우지 않는다 |
+| 사진을 아치·원·덩어리 등 모양으로 | `pptkit html frame arch\|circle\|blob\|… 사진.jpg --deck deck.html [--back 16] [--tone duotone]` | 한 장에 한 가지 모양. 인물·공간 사진에 어울린다 |
+| 출처가 다른 사진을 한 묶음처럼 | `pptkit html tone 사진.jpg --deck deck.html --mode duotone\|mono\|tint` | 원본은 그대로 남는다. 제품·음식처럼 색이 정보인 사진에는 쓰지 않는다 |
 | 표지·간지의 부드러운 색 배경 | `pptkit html backdrop mesh\|spotlight\|grain --deck deck.html [--dark]` | 장표 맨 앞에. 글 색을 배경에 맞추고 대비 줄을 고친다 |
 | 기울인 스티커·메모·사진 | 요소 자체에 `transform:rotate(-6deg)` → PowerPoint 회전 | 감싸는 div가 아니라 요소마다. 크기 조절·기울임 transform은 안 된다 |
 | 직접 그린 곡선·장식 | `<i data-pptx="vector"><svg viewBox><path/></svg></i>` | svg 안에는 path만 |

@@ -2,8 +2,9 @@
 
 Without --sheet, one screen of text: every part by what it is for, with its kinds and the command, so choosing a
 part costs one call instead of reading the references. With --sheet, a sample deck of the drawn parts (decorations,
-stickers, app screens, backdrops, marks) in the deck's accent, previewed to PNG and a contact sheet, so the user
-can point at what they want. Everything in it is generated here: no network, no photo, no brand.
+stickers, app screens, photo frames, backdrops, marks) in the deck's accent, previewed to PNG and a contact sheet,
+so the user can point at what they want. Everything in it is generated here or ships with the starter (the one
+sample photo): no network, no brand.
 """
 from pathlib import Path
 
@@ -12,6 +13,8 @@ def catalog():
     from . import sketch
     from .html_backdrop import KINDS as BACKDROPS
     from .html_deco import DECO, STICKERS
+    from .html_frame import MODES as TONES
+    from .html_frame import SHAPES as FRAMES_
     from .html_diagrams import KINDS as DIAGRAMS
     from .html_frameworks import KINDS as FRAMEWORKS
     from .html_panels import PATTERNS
@@ -28,11 +31,14 @@ def catalog():
         ('장식', [('deco', ' '.join(DECO), 'pptkit html deco blob --width 400 --height 400')]),
         ('스티커', [('sticker', ' '.join(STICKERS), 'pptkit html sticker burst "NEW"')]),
         ('강조', [('mark', ' '.join(sketch.KINDS), 'pptkit html mark circle')]),
-        ('화면', [('ui', ' '.join(SCREENS), 'pptkit html ui chat "나: 안녕하세요" "상담사: 네!"'),
+        ('화면·사용물', [('ui', ' '.join(SCREENS), 'pptkit html ui chat "나: 안녕하세요" "상담사: 네!"'),
                 ('device', ' '.join(FRAMES), 'pptkit html device phone --screen 화면.png'),
                 ('shot', '웹 페이지 캡처', 'pptkit html shot https://…')]),
         ('배경', [('backdrop', ' '.join(BACKDROPS), 'pptkit html backdrop mesh --deck d.html'),
                 ('photo', 'CC0 사진 검색', 'pptkit html photo 회의 --deck d.html')]),
+        ('사진', [('frame', ' '.join(FRAMES_), 'pptkit html frame arch 사진.jpg --deck d.html --back 16'),
+                ('tone', ' '.join(TONES), 'pptkit html tone 사진.jpg --deck d.html --mode duotone'),
+                ('gallery', '2~6장 자동 배치', 'pptkit html gallery a.jpg b.jpg c.jpg')]),
         ('도식', [('diagram', ' '.join(DIAGRAMS), 'pptkit html diagram process "조사|현황" "설계|안"'),
                 ('flow·gantt·org·calendar', '업무 흐름·일정·조직·월간', 'pptkit html gantt 일정.csv'),
                 ('infographic', 'pictogram harvey rating progress', 'pptkit html infographic pictogram 7/10'),
@@ -46,7 +52,7 @@ def catalog():
     out = ['pptkit html 부품: 모두 PowerPoint에서 편집되는 도형·글·그림이 됩니다. 색을 안 주면 덱의 강조색을 씁니다.']
     for group, parts in rows:
         out.append(f'[{group}] ' + ' / '.join(f'{name}: {kinds} ⇒ {example}' for name, kinds, example in parts))
-    out.append('견본 장표로 보기: pptkit html assets --sheet 폴더 (장식·스티커·화면·배경을 덱 색으로 그려 PNG로)')
+    out.append('견본 장표로 보기: pptkit html assets --sheet 폴더 (장식·스티커·화면·사진 모양·배경을 덱 색으로 그려 PNG로)')
     return '\n'.join(out)
 
 
@@ -101,6 +107,33 @@ def _slides(deck, accent):
                         '이렇게 바꿨더니 하루 40분 줄었다|blog.example.org/post/12|음성으로 기록하고 팀이 함께 확인하는 방식으로 바꾼 뒤의 변화',
                         '이용 안내(PDF)|example.org/guide|기록 항목과 작성 예시'], 540, 120, 660, accent=accent, query='기록 서비스')
         + _title('화면 ui (3)', 'post · search'))
+    slides.append(
+        ui('survey', ['Q. 오늘 내용은 이해하기 쉬웠나요?', '1-5|전혀 아니다|매우 그렇다|4', 'Q. 가장 도움이 된 활동은?', '(o) 직접 해 보기',
+                      '( ) 사례 발표', '~더 듣고 싶은 내용을 적어 주세요', '[제출하기]'], 64, 110, 460, accent=accent, title='만족도 조사')
+        + ui('checklist', ['## 행사 전', '[x] 장소 확정 @운영팀', '[x] 신청서 열기 ~3/2', '[ ] 안내 문자 보내기 ~3/3', '## 당일',
+                           '[ ] 명찰 준비', '[ ] 설문 QR 출력'], 580, 110, 400, accent=accent, title='행사 준비')
+        + _title('사용물 ui (4)', 'survey · checklist: 받는 사람이 채우거나 확인하는 것'))
+    slides.append(
+        ui('ticket', ['일시|3월 4일(수) 19:00', '장소|본관 302호', '좌석|자유석', '입장|18:30부터'], 64, 120, 560, accent=accent,
+           title='봄 학기 오픈 세미나', code='TICKET-0042')
+        + ui('receipt', ['수강료(4주)|2|120,000원', '교재|15,000원', '-조기 신청 할인|-20,000원', '=합계|115,000원', '~감사합니다'],
+             680, 120, 340, accent=accent, title='신청 내역', date='3월 2일 14:21')
+        + ui('event', ['오픈 세미나', '노트북을 가져오세요', '[참석]', '[미정]'], 64, 400, 560, accent=accent, date='2026-03-04',
+             time='오후 7:00 – 9:00', place='본관 302호', people='김민준,이서연,박지훈,최유나')
+        + _title('사용물 ui (5)', 'ticket · receipt · event'))
+    slides.append(ui('kanban', ['할 일|신청 페이지 문구 #기획; 안내 문자 초안 #운영 @이서연', '진행 중|설문 문항 확정 #교육 @김민준',
+                                '검토|홍보 포스터 시안 #디자인', '완료|대관 계약 #운영; 강사 섭외 @최유나'], 64, 120, 1152, 500, accent=accent)
+                  + _title('사용물 ui (6)', 'kanban: 단계별 할 일'))
+    from .html_frame import frame
+    photo = deck.with_name(deck.stem + '.assets') / 'assets' / 'editorial-architecture.png'
+    shots = []
+    for i, shape in enumerate(('arch', 'circle', 'blob', 'leaf', 'hexagon', 'notch')):
+        x = 64 + i * 194
+        shots.append(frame(shape, photo, deck, x, 130, 170, 220, tone_mode='duotone' if i % 2 else None, color=accent).split('\n', 1)[1]
+                     + _label(x, 360, 170, shape + (' · duotone' if i % 2 else '')))
+    slides.append(_title('사진 frame · tone', '사진을 모양으로 자르고(PowerPoint에서도 같은 모양) 덱 색으로 맞추기') + ''.join(shots)
+                  + _label(64, 420, 1100, '모양: arch circle pill squircle blob leaf hexagon diamond slant wave notch corner · 색: duotone mono tint',
+                           15, '#4E5968', False))
     thumbs = []
     for i, (kind, dark) in enumerate((('mesh', False), ('spotlight', True), ('grain', False))):
         x = 64 + i * 392

@@ -528,6 +528,8 @@ def _font(font, style):
     font.name = style['font']
     font.size = Pt(style['size']*0.75)
     font.bold, font.italic, font.underline = style['bold'], style['italic'], style['underline']
+    if style.get('strike'):  # <s>, <del>, text-decoration: line-through
+        font._rPr.set('strike','sngStrike')
     font._rPr.set('spc',str(round(style.get('tracking',0)*75)))
     _fill(font.fill, style['color'])
     # Explicit East Asian font avoids a different theme font for Korean characters: the first family in the CSS
@@ -958,6 +960,9 @@ def _image(slide, entry):
             gd.set('name', 'adj')
             gd.set('fmla', f"val {min(50000, round(entry['radius'] / min(box['w'], box['h']) * 100000))}")
             geom.find('{http://schemas.openxmlformats.org/drawingml/2006/main}avLst').append(gd)
+    if entry.get('mask'):  # clip-path: path(): the picture keeps its pixels and is cut to the outline
+        from . import icons
+        icons.outline(picture._element.spPr, entry['mask'], (0, 0, entry['box']['w'], entry['box']['h']))
     if entry.get('alt') is not None:
         _describe(picture, entry['alt'].strip())
     if entry['fit']=='cover':
@@ -1720,7 +1725,7 @@ def _template_notes(data, template):
 
 COLOURED = {'framework': 'accent', 'panels': 'accent', 'facts': 'accent', 'portfolio': 'accent', 'flow': 'accent', 'diagram': 'accent',
             'org': 'accent', 'calendar': 'accent', 'icon': 'color', 'deco': 'color', 'sticker': 'color', 'ui': 'accent',
-            'backdrop': 'color', 'assets': 'accent'}
+            'backdrop': 'color', 'assets': 'accent', 'frame': 'color', 'tone': 'color'}
 
 
 def run(args):
@@ -1898,8 +1903,15 @@ def _run(args):
     if action=='ui':
         from .html_ui import ui
         opts={k:getattr(args,k) for k in ('title','bare','subject','sender','to','date','author','handle','time','image',
-                                          'likes','comments','query','icon')}
+                                          'likes','comments','query','icon','code','label','place','people')}
         return ui(args.kind,args.items,args.left,args.top,args.width,args.height,args.accent,**opts)
+    if action=='frame':
+        from .html_frame import frame
+        return frame(args.shape,args.src,args.deck,args.left,args.top,args.width,args.height,args.alt,args.seed,args.corner,
+                     args.back,args.color,args.tone)
+    if action=='tone':
+        from .html_frame import tone
+        return tone(args.src,args.deck,args.mode,args.color,args.strength,args.left,args.top,args.width,args.height,args.alt)
     if action=='backdrop':
         from .html_backdrop import backdrop
         return backdrop(args.kind,args.deck,args.color,args.dark,args.seed,args.left,args.top,args.width,args.height)

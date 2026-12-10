@@ -238,6 +238,16 @@ def _slides(deck):
     c += ui('chat', ['상담사: 신청이 접수됐어요. @오전 9:41', '나: 감사합니다!'], 900, 220, 320, 330, acc).split('\n', 1)[1]
     s.append((c, '도장(-12°)·별 딱지(-8°)·메모지(-6°)가 기울어 있고, 각 글이 도형 가운데에서 함께 기울었는가(도형을 돌리면 글은 따로 선택된다). '
                  '가운데 아래 덩어리 두 겹이 비쳐 보이고, 점 무늬가 둥근 점으로 보이는가. 대화 화면의 말풍선 안에 글이 한 줄로 들어가는가.'))
+    # 18. pictures cut to an outline (still pictures), a toned copy, struck-through text
+    from .html_frame import frame
+    photo = deck.with_name(deck.stem + '.assets') / 'assets' / 'editorial-architecture.png'
+    c = _head(18, 'PHOTO SHAPES', '모양으로 자른 사진·덱 색 사진·취소선')
+    c += ''.join(frame(k, photo, deck, x, 190, 220, 300, back=14 if k == 'arch' else None, color=acc,
+                       tone_mode='duotone' if k == 'circle' else None).split('\n', 1)[1]
+                 for k, x in (('arch', 64), ('circle', 330), ('blob', 596)))
+    c += ui('checklist', ['[x] 끝난 일에는 취소선', '[ ] 남은 일은 그대로'], 880, 200, 340, accent=acc, title='체크리스트').split('\n', 1)[1]
+    s.append((c, '왼쪽부터 아치(뒤에 옅은 테두리)·원(초록 계열 두 색)·덩어리 모양으로 사진이 잘렸는가. 사진을 선택하고 '
+                 '마우스 오른쪽 > 그림 바꾸기로 다른 사진을 넣어도 모양이 그대로인가. 체크리스트의 끝난 일에 취소선이 그어졌는가.'))
     return s
 
 
@@ -279,5 +289,5 @@ def selftest(out_dir='pptkit-selftest', render=True):
     msg.append(status(pptx))
     msg.append('PowerPoint에서 2장 상자를 끌어 화살표가 따라오는지, 7장 QR이 휴대폰으로 읽히는지, 13장 글자가 네모로 '
                '깨지지 않는지, 14장 링크가 열리는지, 15장 영상이 재생되는지, 16장 모션이 순서대로 움직이는지, '
-               '17장 스티커가 글과 함께 기울었는지는 직접 확인해야 합니다.')
+               '17장 스티커가 글과 함께 기울었는지, 18장 사진 모양이 그림 바꾸기 뒤에도 남는지는 직접 확인해야 합니다.')
     return '\n'.join(msg)

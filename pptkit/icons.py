@@ -372,17 +372,9 @@ def add_path(slide, d, left, top, size, color, label, box=24):
     return shape
 
 
-def add_vector(shapes, d, left, top, width, height, view, label, fill=None, fill_alpha=1.0, stroke=None, stroke_alpha=1.0,
-               weight=0.0, cap='round', join='round', dash=False):
-    """One SVG path as a freeform: `view` is the viewBox (x, y, w, h) that maps onto the shape's box, `weight` the
-    stroke width in EMU. Open strokes keep no fill (fill="none" on the path), closed areas fill."""
-    from pptx.enum.shapes import MSO_SHAPE
-    shape = shapes.add_shape(MSO_SHAPE.RECTANGLE, int(left), int(top), max(int(width), 1), max(int(height), 1))
-    sp = shape._element
-    style = sp.find(f'{P}style')
-    if style is not None:
-        sp.remove(style)
-    spPr = sp.spPr
+def outline(spPr, d, view, filled=True):
+    """Replace the shape's preset geometry with the SVG path `d`, `view` (x, y, w, h) mapping onto its box. A picture
+    given an outline is cropped to it and stays a picture (Change Picture keeps the shape)."""
     geom = spPr.find(f'{A}prstGeom')
     cust = etree.Element(f'{A}custGeom')
     for tag in ('avLst', 'gdLst', 'ahLst', 'cxnLst'):
@@ -390,7 +382,7 @@ def add_vector(shapes, d, left, top, width, height, view, label, fill=None, fill
     etree.SubElement(cust, f'{A}rect', l='l', t='t', r='r', b='b')
     vx, vy, vw, vh = view
     path = etree.SubElement(etree.SubElement(cust, f'{A}pathLst'), f'{A}path', w=str(round(vw * SCALE)), h=str(round(vh * SCALE)))
-    if fill is None:
+    if not filled:
         path.set('fill', 'none')
     for op in _path(d):
         if op[0] == 'M':
@@ -405,6 +397,21 @@ def add_vector(shapes, d, left, top, width, height, view, label, fill=None, fill
             etree.SubElement(path, f'{A}close')
     geom.addprevious(cust)
     spPr.remove(geom)
+    return cust
+
+
+def add_vector(shapes, d, left, top, width, height, view, label, fill=None, fill_alpha=1.0, stroke=None, stroke_alpha=1.0,
+               weight=0.0, cap='round', join='round', dash=False):
+    """One SVG path as a freeform: `view` is the viewBox (x, y, w, h) that maps onto the shape's box, `weight` the
+    stroke width in EMU. Open strokes keep no fill (fill="none" on the path), closed areas fill."""
+    from pptx.enum.shapes import MSO_SHAPE
+    shape = shapes.add_shape(MSO_SHAPE.RECTANGLE, int(left), int(top), max(int(width), 1), max(int(height), 1))
+    sp = shape._element
+    style = sp.find(f'{P}style')
+    if style is not None:
+        sp.remove(style)
+    spPr = sp.spPr
+    outline(spPr, d, view, filled=fill is not None)
     for old in spPr.findall(f'{A}solidFill') + spPr.findall(f'{A}noFill') + spPr.findall(f'{A}ln'):
         spPr.remove(old)
     def colour(parent, hex_, alpha):

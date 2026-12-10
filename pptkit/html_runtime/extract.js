@@ -16,6 +16,7 @@
       font: s.fontFamily.split(',')[0].replaceAll('"', '').replaceAll("'", '').trim(),
       size: parseFloat(s.fontSize), bold: Number(s.fontWeight) >= 600,
       italic: s.fontStyle === 'italic', underline: s.textDecorationLine.includes('underline'),
+      strike: s.textDecorationLine.includes('line-through'),
       color: cssColor(s.color), align: s.textAlign,
       tracking: s.letterSpacing === 'normal' ? 0 : parseFloat(s.letterSpacing),
       lineHeight: s.lineHeight === 'normal' ? parseFloat(s.fontSize) * 1.2 : parseFloat(s.lineHeight),
@@ -123,7 +124,8 @@
       for (const [key, value] of Object.entries({transform:el === slide ? s.transform : 'none', filter:s.filter,  // a part's rotate() and a wrapper's transform are checked per part below
         backdropFilter:s.backdropFilter, boxShadow:el.dataset.pptx === 'shape' ? 'none' : s.boxShadow, textShadow:s.textShadow,
         backgroundImage:(el === slide && slide.dataset.layout) || (el.dataset.pptx === 'shape' && gradient(s.backgroundImage)) ? 'none' : s.backgroundImage,  // layout picture: preview only; shapes may hold one linear gradient
-        clipPath:SHAPES.includes(el.dataset.shape) ? 'none' : s.clipPath, maskImage:s.maskImage})) {
+        clipPath:SHAPES.includes(el.dataset.shape) || (el.dataset.pptx === 'image' && s.clipPath.startsWith('path(')) ? 'none' : s.clipPath,  // a picture cut to a path: read below
+        maskImage:s.maskImage})) {
         if (value && value !== 'none') errors.push(`${label}: ${key}은 편집형 변환 v1에서 지원하지 않습니다.`);
       }
       if (s.opacity !== '1' || s.mixBlendMode !== 'normal' || s.zIndex !== 'auto')
@@ -195,8 +197,8 @@
         if (s.textTransform !== 'none' || s.whiteSpace !== 'normal')
           errors.push(`${label}: text-transform/white-space 대신 본문과 <br>을 사용하세요.`);
         for (const child of el.querySelectorAll('*')) {
-          if (!['SPAN','B','STRONG','I','EM','U','BR','A'].includes(child.tagName))
-            errors.push(`${label}: 텍스트 안에는 인라인 요소와 <br>만 허용됩니다.`);
+          if (!['SPAN','B','STRONG','I','EM','U','S','DEL','BR','A'].includes(child.tagName))
+            errors.push(`${label}: 텍스트 안에는 인라인 요소(span·b·strong·i·em·u·s·del·a)와 <br>만 허용됩니다.`);
           if (child.tagName === 'A' && !LINK.test(href(child.getAttribute('href'))))
             errors.push(`${label}: 링크는 https://, http://, mailto:, tel: 주소만 PPT에서 열립니다.`);
         }
@@ -245,9 +247,13 @@
           errors.push(`${label}: 이미지 모서리는 네 곳 모두 같은 반경만 지원합니다.`);
         const rr = parseFloat(corners[0]) || 0;
         const radius = corners[0].includes('%') ? Math.min(box.w, box.h) * rr / 100 : rr;
+        // clip-path: path('…') in the image's own px: the picture is cut to that outline (pptkit html frame)
+        const cut = /^path\((?:[a-z-]+,\s*)?["']([^"']+)["']\)$/.exec(s.clipPath || '');
+        if (cut && rr) errors.push(`${label}: clip-path와 border-radius를 함께 쓰지 마세요(모양은 하나만).`);
+        if (cut && s.objectFit === 'contain') errors.push(`${label}: 모양으로 자른 사진은 object-fit:cover 또는 fill이어야 합니다.`);
         entries.push({kind,name,box,src:el.currentSrc,fit:s.objectFit,natural:[el.naturalWidth,el.naturalHeight],
           alt:el.getAttribute('alt'), radius, round:corners[0].includes('%') && rr >= 50, keep:el.hasAttribute('data-keep'),
-          ground:el.dataset.ground || ''});
+          ground:el.dataset.ground || '', mask:cut ? cut[1] : ''});
       } else if (kind === 'table') {
         if (el.tagName !== 'TABLE') errors.push(`${label}: table 태그를 사용하세요.`);
         // colspan/rowspan: place every cell on the grid it occupies, then merge natively.

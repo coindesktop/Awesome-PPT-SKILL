@@ -929,13 +929,14 @@ def test_selftest_deck_lists_what_to_check(tmp_path):
     from pptkit.html_selftest import selftest
     msg=selftest(tmp_path/'st',render=False)
     prs=Presentation(tmp_path/'st'/'selftest.pptx')
-    assert len(prs.slides)==17 and all(s.notes_slide.notes_text_frame.text.startswith('확인할 것:') for s in prs.slides)
+    assert len(prs.slides)==18 and all(s.notes_slide.notes_text_frame.text.startswith('확인할 것:') for s in prs.slides)
+    assert sum(1 for sh in prs.slides[17].shapes if sh.shape_type==MSO_SHAPE_TYPE.PICTURE and 'custGeom' in etree_str(sh._element))==3
     assert sorted(round(sh.rotation) for sh in prs.slides[16].shapes if sh.rotation)==[348,348,352,352,354,354]  # 17: turned stickers
     assert 'presetClass="path"' in etree_str(prs.slides[15]._element)  # the 16th slide shows the motions
     assert 'videoFile' in prs.slides[14].shapes._spTree.xml  # the 15th slide plays a clip
     assert not _schema_problems(tmp_path/'st'/'selftest.pptx')  # every part, against the ISO schema
     checklist=(tmp_path/'st'/'selftest-checklist.md').read_text(encoding='utf-8')
-    assert checklist.count('\n17. ')==1 and '색 막대가 3초' in checklist and '상자를 아래로 끌어' in checklist and 'PDF에서도' in checklist and '띄어쓰기에서' in checklist and '글꼴' in msg
+    assert checklist.count('\n18. ')==1 and '색 막대가 3초' in checklist and '상자를 아래로 끌어' in checklist and 'PDF에서도' in checklist and '띄어쓰기에서' in checklist and '글꼴' in msg
 
 
 def test_combo_and_area_charts(tmp_path):
@@ -2614,7 +2615,7 @@ def test_ui_screens_fit_their_words_and_stay_editable(tmp_path):
         'search': (['돌봄 기록 앱 비교|example.com/review|기록 시간을 줄이는 앱 다섯 가지를 실제로 써 보고 비교했습니다.'], {'query': '돌봄 기록 앱'}),
         'dialog': (['정말 삭제할까요?', '삭제한 기록은 되돌릴 수 없어요.', '[취소]', '[삭제]'], {'icon': 'triangle-alert'}),
     }
-    assert set(screens) == set(KINDS)
+    assert set(screens) | {'survey', 'ticket', 'receipt', 'event', 'kanban', 'checklist'} == set(KINDS)  # the rest: test_working_artifact_screens
     slides = []
     for kind, (items, opts) in screens.items():
         part = ui(kind, items, 64, 40, accent='#3D5AFE', **opts)
@@ -2671,3 +2672,101 @@ def test_render_removes_libreoffice_space_between_korean_and_latin(tmp_path):
         content, styles = z.read('content.xml').decode(), z.read('styles.xml').decode()
     assert 'ideograph-alpha' not in content and content.count('text-autospace="none"') == 2
     assert styles.count('text-autospace="none"') == 1
+
+
+# ---------- 0.13.0: photo frames, toned photos, more working artifacts, strike-through ----------
+
+def test_frame_cuts_the_picture_to_the_same_outline_in_powerpoint(tmp_path):
+    from pptkit.html_frame import SHAPES, frame, outline
+    for shape in SHAPES:
+        d = outline(shape, 300, 200, seed=1)
+        pts = _points(f' d="{d}"')
+        assert all(-0.01 <= x <= 300.01 and -0.01 <= y <= 200.01 for x, y in pts), shape
+    source = _part_deck(tmp_path, '')
+    photo = source.with_name(source.stem + '.assets') / 'assets' / 'editorial-architecture.png'
+    outside = tmp_path.parent / f'{tmp_path.name}-elsewhere' / 'p.png'  # not under the deck's folder: copied in
+    outside.parent.mkdir(exist_ok=True)
+    shutil.copy(photo, outside)
+    tag = frame('arch', outside, source, 100, 120, 300, 400, alt='계단', back=16, color='#2F6F9F')
+    assert 'parts.assets/photos/p.png' in tag and (source.with_name('parts.assets') / 'photos' / 'p.png').is_file()  # copied in
+    assert tag.count('data-pptx="vector"') == 1 and "clip-path:path('M" in tag
+    body = tag + frame('blob', 'parts.assets/assets/editorial-architecture.png', source, 520, 120, 300, 300, seed=2).split('\n', 1)[1]
+    data = html_deck._measure(_part_deck(tmp_path, body))
+    pics = [e for e in data['slides'][0]['entries'] if e['kind'] == 'image']
+    assert len(pics) == 2 and all(p['mask'].startswith('M') for p in pics)
+    out = tmp_path / 'f.pptx'
+    html_deck._assemble(data, out)
+    A = '{http://schemas.openxmlformats.org/drawingml/2006/main}'
+    shapes = [s for s in Presentation(out).slides[0].shapes if s.shape_type == MSO_SHAPE_TYPE.PICTURE]
+    assert len(shapes) == 2
+    for pic in shapes:
+        geom = pic._element.spPr.find(A + 'custGeom')
+        assert geom is not None and pic._element.spPr.find(A + 'prstGeom') is None
+        assert geom.find(f'{A}pathLst/{A}path/{A}cubicBezTo') is not None  # the curve itself, not a polygon
+    assert shapes[0]._element.nvPicPr.cNvPr.get('descr') == '계단'
+    for bad, msg in (('border-radius:12px', 'border-radius'), ('object-fit:contain', 'cover 또는 fill')):
+        markup = frame('circle', 'parts.assets/assets/editorial-architecture.png', source, 0, 0, 200).split('\n', 1)[1]
+        markup = markup.replace('object-fit:cover', bad if 'contain' in bad else f'object-fit:cover;{bad}')
+        with pytest.raises(ValueError, match=msg):
+            html_deck._measure(_part_deck(tmp_path, markup))
+    with pytest.raises(ValueError, match='사진 모양'):
+        frame('heart', outside)
+
+
+def test_tone_writes_a_copy_in_the_deck_colours(tmp_path):
+    from pptkit.html_frame import tone, toned
+    src = tmp_path / 'p.png'
+    Image.new('RGB', (40, 20), (200, 120, 40)).save(src)
+    grad = Image.linear_gradient('L').resize((64, 32)).convert('RGB')
+    grad.save(tmp_path / 'g.png')
+    out = toned(tmp_path / 'g.png', tmp_path / 'out', 'duotone', '#2F6F9F')
+    with Image.open(out) as im:
+        dark, light = im.getpixel((2, 1)), im.getpixel((2, 30))
+    assert dark[2] > dark[0] and light[2] >= light[0] and sum(light) > sum(dark) + 300  # the accent's blue, dark to light
+    mono = toned(src, tmp_path / 'out', 'mono', '#2F6F9F')
+    with Image.open(mono) as im:
+        r, g, b = im.getpixel((5, 5))
+    assert r == g == b
+    assert toned(src, tmp_path / 'out', 'tint', '#2F6F9F') != toned(src, tmp_path / 'out', 'tint', '#E64D2D')
+    deck = tmp_path / 'd.html'
+    deck.write_text('', encoding='utf-8')
+    tag = tone(src, deck, 'duotone', '#2F6F9F', width=400)
+    assert 'd.assets/photos/p-duotone-' in tag and 'height:200px' in tag and src.read_bytes() == (tmp_path / 'p.png').read_bytes()
+    with pytest.raises(ValueError, match='--mode'):
+        toned(src, tmp_path / 'out', 'sepia')
+
+
+def test_working_artifact_screens_and_strike_through(tmp_path):
+    from pptkit.html_ui import _date, ui
+    assert _date('2026-03-04') == ('3월', '4', '수') and _date('3월 4일(화)') == ('3월', '4', '화') and _date('3/4')[2] == ''
+    parts = [
+        ui('survey', ['안내 문장', 'Q. 이해하기 쉬웠나요?', '1-5|전혀 아니다|매우 그렇다|4', 'Q. 도움이 된 활동', '(o) 실습', '( ) 발표',
+                      '[x] 자료', '~적어 주세요', '[제출]'], 64, 40, 520, accent='#2F6F9F', title='만족도 조사'),
+        ui('ticket', ['일시|3월 4일(수) 19:00', '장소|본관 302호', '좌석|자유석'], 64, 40, 560, accent='#2F6F9F', title='오픈 세미나', code='T-0042')
+        + ui('receipt', ['수강료|2|120,000원', '-조기 할인|-20,000원', '=합계|100,000원', '~감사합니다'], 700, 40, 340, accent='#2F6F9F', title='신청 내역'),
+        ui('event', ['오픈 세미나', '노트북을 가져오세요', '[참석]', '[불참]'], 64, 40, 520, accent='#2F6F9F', date='2026-03-04',
+           time='오후 7:00', place='302호', people='김민준,이서연,박지훈'),
+        ui('kanban', ['할 일|문구 정리 #기획; 문자 초안 @이서연', '진행 중|설문 확정 #교육 @김민준', '완료|대관 계약'], 64, 40, 1152, 400, accent='#2F6F9F'),
+        ui('checklist', ['## 행사 전', '[x] 장소 확정 @운영팀', '[ ] 문자 보내기 ~3/3'], 64, 40, 420, accent='#2F6F9F', title='준비'),
+    ]
+    data = html_deck._measure(_part_deck(tmp_path, *parts))
+    assert html_deck.contrast_notes(data) == []
+    survey = data['slides'][0]['entries']
+    said = [''.join(r['text'] for r in e['runs']) for e in survey if e['kind'] == 'text']
+    assert '1. 이해하기 쉬웠나요?' in said and '2. 도움이 된 활동' in said and '전혀 아니다' in said
+    receipt = [''.join(r['text'] for r in e['runs']) for e in data['slides'][1]['entries'] if e['kind'] == 'text']
+    assert '×2' in receipt and '조기 할인' in receipt and '-20,000원' in receipt
+    assert any(e['kind'] == 'qr' for e in data['slides'][1]['entries'])
+    struck = [r for e in data['slides'][4]['entries'] if e['kind'] == 'text' for r in e['runs'] if r.get('strike')]
+    assert [r['text'] for r in struck] == ['장소 확정']
+    out = tmp_path / 'w.pptx'
+    html_deck._assemble(data, out)
+    A = '{http://schemas.openxmlformats.org/drawingml/2006/main}'
+    runs = [r for sh in Presentation(out).slides[4].shapes if sh.has_text_frame for p in sh.text_frame.paragraphs for r in p.runs]
+    assert [r.text for r in runs if r._r.find(A + 'rPr').get('strike') == 'sngStrike'] == ['장소 확정']
+    with pytest.raises(ValueError, match='높이'):
+        ui('kanban', ['할 일|' + '; '.join(f'카드 {i}' for i in range(12))], height=300)
+    with pytest.raises(ValueError, match='--date'):
+        ui('event', ['제목'])
+    with pytest.raises(ValueError, match='checklist 항목'):
+        ui('checklist', ['그냥 글'])
