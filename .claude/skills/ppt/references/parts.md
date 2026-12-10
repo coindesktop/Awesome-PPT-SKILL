@@ -31,6 +31,12 @@
 | Pretendard 말고 다른 한글 글꼴 | `pptkit html fonts --list` → `pptkit html fonts --add 고운바탕 --deck deck.html`, head에 `deck.assets/fonts/fonts.css` 링크 | 본문은 Pretendard로 두고 제목·인용·손글씨 한마디에만 쓴다. PPT를 여는 PC마다 `fonts --install --deck deck.html` 필요 |
 | 사진 위 제목(표지·간지) | 사진 `img` 다음에 `linear-gradient` 덮개 shape, 그 위에 흰 글 | 덮개가 글 쪽만 어둡게. 대비 줄이 나오면 덮개를 진하게 |
 | 숫자·문장 하나 짚기 | `pptkit html mark circle\|underline\|highlight\|arrow\|box\|check\|cross` | 한 장에 한두 개. 형광펜은 글보다 앞(DOM 위쪽)에 |
+| 어떤 부품이 있는지 한눈에 | `pptkit html assets`(종류와 예시 명령), `--sheet 폴더`면 장식·스티커·화면·배경 견본 장표 PNG | 사용자에게 고르게 할 때 견본 장표를 보여 준다 |
+| 빈 여백·사진 뒤의 장식 | `pptkit html deco blob\|wave\|dots\|halftone\|grid\|plus\|rings\|arc\|squiggle\|stripes\|sparkle\|confetti\|corner` | 장식은 한 장에 한두 개, 내용보다 앞(DOM 위쪽)에. confetti·sparkle은 축하·성과 장표에만 |
+| 딱지·말풍선·리본·도장·메모지·라벨 | `pptkit html sticker burst "NEW"`, `bubble "한마디" --tail br`, `ribbon`, `stamp "승인"`, `note`, `pill "진행 중"` (`--tilt` 기울기) | 가볍게 만들 때 쓰는 요소다. 보고서에는 pill(상태 표시)만 |
+| 사용자가 받는 메시지·알림·메일·신청서·게시물·검색 결과·확인 창 | `pptkit html ui chat\|notify\|mail\|form\|post\|search\|dialog "…"` | 실제 문구로 채운다. 특정 앱의 상표·화면을 흉내 내지 않는다. 휴대폰 틀은 `device phone` + `ui chat --bare` |
+| 표지·간지의 부드러운 색 배경 | `pptkit html backdrop mesh\|spotlight\|grain --deck deck.html [--dark]` | 장표 맨 앞에. 글 색을 배경에 맞추고 대비 줄을 고친다 |
+| 기울인 스티커·메모·사진 | 요소 자체에 `transform:rotate(-6deg)` → PowerPoint 회전 | 감싸는 div가 아니라 요소마다. 크기 조절·기울임 transform은 안 된다 |
 | 직접 그린 곡선·장식 | `<i data-pptx="vector"><svg viewBox><path/></svg></i>` | svg 안에는 path만 |
 | 설문·신청·자료 주소 | `pptkit html qr https://… --label "설문 참여"` | 흰 판이 있어 어두운 배경에서도 읽힌다 |
 | 연동 서비스·기술 스택 로고 | `pptkit html brand 카카오톡 노션` | 사실 표시에만. 고객사 로고는 동의가 있을 때만 |

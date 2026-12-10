@@ -120,7 +120,7 @@
       const s = getComputedStyle(el), rect = el.getBoundingClientRect();
       if (!rect.width || !rect.height || s.display === 'none' || s.visibility === 'hidden') continue;
       const label = `${prefix} ${el.id || el.tagName.toLowerCase()}`;
-      for (const [key, value] of Object.entries({transform:s.transform, filter:s.filter,
+      for (const [key, value] of Object.entries({transform:el === slide ? s.transform : 'none', filter:s.filter,  // a part's rotate() and a wrapper's transform are checked per part below
         backdropFilter:s.backdropFilter, boxShadow:el.dataset.pptx === 'shape' ? 'none' : s.boxShadow, textShadow:s.textShadow,
         backgroundImage:(el === slide && slide.dataset.layout) || (el.dataset.pptx === 'shape' && gradient(s.backgroundImage)) ? 'none' : s.backgroundImage,  // layout picture: preview only; shapes may hold one linear gradient
         clipPath:SHAPES.includes(el.dataset.shape) ? 'none' : s.clipPath, maskImage:s.maskImage})) {
@@ -156,7 +156,7 @@
         continue;
       }
       if (!rect.width || !rect.height || s.visibility === 'hidden' || s.display === 'none') continue;
-      const box = {x:rect.left-base.left, y:rect.top-base.top, w:rect.width, h:rect.height};
+      let box = {x:rect.left-base.left, y:rect.top-base.top, w:rect.width, h:rect.height};
       const name = el.id || `${kind}-${entries.length+1}`;
       const label = `${prefix} ${name}`;
       if (kind !== 'text' && s.position === 'static' && (el.style.left || el.style.top)) {
@@ -168,6 +168,27 @@
       // Korean glyph ink may extend a few pixels beyond its CSS line box.
       if (el.scrollWidth > el.clientWidth + 2 || el.scrollHeight > el.clientHeight + 4)
         errors.push(`${label}: 내용이 요소 크기를 넘습니다. 글을 줄이거나 영역을 키우세요.`);
+      // transform: rotate(...) on the element becomes the shape's rotation; its box is the unturned one, centred
+      // where the browser drew it (the middle of a turned box's bounds is its own middle, whatever the origin)
+      let rotate = 0;
+      for (let p = el.parentElement; p && p !== slide; p = p.parentElement)
+        if (getComputedStyle(p).transform !== 'none') {
+          errors.push(`${label}: 감싸는 요소의 transform은 PPT로 옮겨지지 않습니다. 회전은 data-pptx 요소마다 지정하세요.`);
+          break;
+        }
+      if (s.transform && s.transform !== 'none') {
+        const m = /^matrix\(([^)]+)\)$/.exec(s.transform), v = m ? m[1].split(',').map(Number) : null;
+        if (!v || Math.abs(Math.hypot(v[0], v[1]) - 1) > 0.01 || Math.abs(Math.hypot(v[2], v[3]) - 1) > 0.01
+            || Math.abs(v[0] * v[2] + v[1] * v[3]) > 0.01) {
+          errors.push(`${label}: transform은 회전(rotate)과 이동만 지원합니다. 크기·기울임은 요소 크기에 반영하세요.`);
+        } else if (Math.abs(Math.atan2(v[1], v[0])) > 0.001) {
+          if (['table','chart','map','connector','video'].includes(kind))
+            errors.push(`${label}: ${kind}는 회전할 수 없습니다.`);
+          rotate = Math.round(Math.atan2(v[1], v[0]) * 18000 / Math.PI) / 100;
+          const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
+          box = {x:cx - el.offsetWidth / 2, y:cy - el.offsetHeight / 2, w:el.offsetWidth, h:el.offsetHeight};
+        }
+      }
       if (kind === 'text') {
         if (!['left','start','center','right','end'].includes(s.textAlign))
           errors.push(`${label}: text-align은 left, center, right를 사용하세요.`);
@@ -188,7 +209,7 @@
           h:Math.max(...lines.map(r=>r.bottom))-Math.min(...lines.map(r=>r.top))} : box;
         entries.push({kind,name,box,ink,style:textStyle(el),runs:runs(el),padding,
           heading:/^H[12]$/.test(el.tagName), titleMark:el.hasAttribute('data-title'), into:el.dataset.in || null,
-          singleLine:!el.querySelector('br') && rect.height-padding[0]-padding[2] <= textStyle(el).lineHeight+1});
+          singleLine:!el.querySelector('br') && box.h-padding[0]-padding[2] <= textStyle(el).lineHeight+1});
       } else if (kind === 'shape') {
         const sides = ['Top','Right','Bottom','Left'].map(side => ({width:parseFloat(s[`border${side}Width`]),
           color:cssColor(s[`border${side}Color`]), style:s[`border${side}Style`]}));
@@ -225,7 +246,8 @@
         const rr = parseFloat(corners[0]) || 0;
         const radius = corners[0].includes('%') ? Math.min(box.w, box.h) * rr / 100 : rr;
         entries.push({kind,name,box,src:el.currentSrc,fit:s.objectFit,natural:[el.naturalWidth,el.naturalHeight],
-          alt:el.getAttribute('alt'), radius, round:corners[0].includes('%') && rr >= 50, keep:el.hasAttribute('data-keep')});
+          alt:el.getAttribute('alt'), radius, round:corners[0].includes('%') && rr >= 50, keep:el.hasAttribute('data-keep'),
+          ground:el.dataset.ground || ''});
       } else if (kind === 'table') {
         if (el.tagName !== 'TABLE') errors.push(`${label}: table 태그를 사용하세요.`);
         // colspan/rowspan: place every cell on the grid it occupies, then merge natively.
@@ -278,7 +300,7 @@
             width:parseFloat(ps.strokeWidth) || 0, cap:ps.strokeLinecap, join:ps.strokeLinejoin, dash:ps.strokeDasharray !== 'none'};
         }) : [];
         entries.push({kind,name,box,view:vb ? [vb.x, vb.y, vb.width, vb.height] : null,paths,
-          alt:el.getAttribute('aria-label') || '', mark:el.dataset.mark || ''});
+          alt:el.getAttribute('aria-label') || '', mark:el.dataset.mark || '', ground:el.dataset.ground || ''});
       } else if (kind === 'qr') {
         if (!el.dataset.qr) errors.push(`${label}: data-qr="주소나 글"이 필요합니다(pptkit html qr).`);
         entries.push({kind,name,box,qr:el.dataset.qr || '',error:el.dataset.error || 'm',color:cssColor(s.color),
@@ -313,6 +335,7 @@
         if (!LINK.test(href(el.dataset.href))) errors.push(`${label}: data-href는 https://, http://, mailto:, tel: 주소입니다.`);
         else entries[entries.length - 1].href = href(el.dataset.href);
       }
+      if (entries.length > before && rotate) entries[entries.length - 1].rotate = rotate;
       if (entries.length > before) {
         const motion = readMotion(el, label, kind, errors);
         if (motion) entries[entries.length - 1].motion = motion;

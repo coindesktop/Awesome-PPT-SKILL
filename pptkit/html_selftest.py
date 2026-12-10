@@ -227,6 +227,17 @@ def _slides(deck):
     s.append((c, '슬라이드 쇼에서 클릭할 때마다 ①부터 ⑧까지 번호 순서대로 움직이는가(③은 클릭 한 번에 두 장이 차례로). '
                  '④는 한 글자씩 나타나는가. ⑦의 점이 곡선을 따라 오른쪽으로 가서 멈추는가. '
                  '애니메이션 창(애니메이션 > 애니메이션 창)의 효과 이름이 날아오기·확대/축소·밝기 변화·나타내기·펄스·투명·이동 경로·밝기 변화로 보이는가.'))
+    # 17. drawn assets: turned stickers (shape and text about one centre), see-through decorations, an app screen
+    from .html_deco import deco, sticker
+    from .html_ui import ui
+    c = _head(17, 'ASSETS', '기울인 스티커·투명한 장식·앱 화면')
+    c += deco('blob', 560, 420, 300, 250, acc, layers=2).split('\n', 1)[1] + deco('dots', 64, 560, 300, 110, acc).split('\n', 1)[1]
+    c += ''.join(p.split('\n', 1)[1] for p in (sticker('stamp', '승인', 120, 200, color='#D92D20'), sticker('burst', 'NEW', 330, 190, color=acc),
+                                              sticker('note', '메모지 글은 종이와 함께 기울어집니다', 500, 190, width=240, tilt=-6),
+                                              sticker('bubble', '말풍선 꼬리는 오른쪽 아래', 120, 400, color=acc, tail='br')))
+    c += ui('chat', ['상담사: 신청이 접수됐어요. @오전 9:41', '나: 감사합니다!'], 900, 220, 320, 330, acc).split('\n', 1)[1]
+    s.append((c, '도장(-12°)·별 딱지(-8°)·메모지(-6°)가 기울어 있고, 각 글이 도형 가운데에서 함께 기울었는가(도형을 돌리면 글은 따로 선택된다). '
+                 '가운데 아래 덩어리 두 겹이 비쳐 보이고, 점 무늬가 둥근 점으로 보이는가. 대화 화면의 말풍선 안에 글이 한 줄로 들어가는가.'))
     return s
 
 
@@ -267,5 +278,6 @@ def selftest(out_dir='pptkit-selftest', render=True):
     from .html_fonts import status
     msg.append(status(pptx))
     msg.append('PowerPoint에서 2장 상자를 끌어 화살표가 따라오는지, 7장 QR이 휴대폰으로 읽히는지, 13장 글자가 네모로 '
-               '깨지지 않는지, 14장 링크가 열리는지, 15장 영상이 재생되는지, 16장 모션이 순서대로 움직이는지는 직접 확인해야 합니다.')
+               '깨지지 않는지, 14장 링크가 열리는지, 15장 영상이 재생되는지, 16장 모션이 순서대로 움직이는지, '
+               '17장 스티커가 글과 함께 기울었는지는 직접 확인해야 합니다.')
     return '\n'.join(msg)

@@ -104,6 +104,12 @@ Claude Code에서 "이 CSV로 본부장 보고용 PPT 8장 만들어줘"처럼 �
 | 한글 글꼴 | `pptkit html fonts --list` / `--add 고운바탕 주아 --deck deck.html` / `--install --deck deck.html` | Google Fonts의 OFL 한글 글꼴 12종(명조·고딕·제목·둥근·손글씨), 쓸 때만 내려받아 @font-face와 라이선스까지, PowerPoint가 찾는 정확한 글꼴 이름으로 기록 |
 | 사진 | `pptkit html photo 서울 야경 --deck deck.html [--pick 3]` | Openverse(키 없음)의 CC0·퍼블릭 도메인 사진, 한국어 검색어 번역, 번호 붙은 후보 이미지, 고른 사진만 내려받고 `photos/CREDITS.md`에 출처 기록, `--by`면 CC BY와 출처 줄 |
 | 손그림 표시 | `pptkit html mark circle\|underline\|highlight\|arrow\|box\|check\|cross` / HTML `data-pptx="vector"` | 동그라미·밑줄·형광펜·화살표를 손으로 그린 선처럼, PPT에서는 색·굵기를 바꾸는 자유형. SVG path는 무엇이든 자유형으로 |
+| 장식 도형 | `pptkit html deco blob\|wave\|dots\|halftone\|grid\|plus\|rings\|arc\|squiggle\|stripes\|sparkle\|confetti\|corner` | 덱 강조색으로 그리는 편집형 자유형(투명도 포함), 모든 점이 준 상자 안, 같은 명령은 같은 모양(`--seed`로 다른 모양) |
+| 스티커 | `pptkit html sticker burst "NEW"` · `bubble` · `ribbon` · `stamp` · `note` · `pill` (`--tilt`) | 별 딱지·말풍선·리본·도장·메모지·라벨, 글은 따로 편집, 도형과 글이 같은 중심으로 기울어짐 |
+| 앱 화면 | `pptkit html ui chat\|notify\|mail\|form\|post\|search\|dialog "…"` | 메신저 대화·푸시 알림·메일·신청 양식(오류 표시)·SNS 게시물·검색 결과·확인 창을 도형·글·아이콘으로, 번들 서체로 글 폭을 재서 말풍선·카드 크기를 맞춤, 브랜드 없는 일반형 |
+| 배경 그림 | `pptkit html backdrop mesh\|spotlight\|grain --deck deck.html [--dark]` | 덱 색 빛 번짐·스포트라이트·종이 결 PNG, 색 띠 방지 잡음, 평균색으로 그 위 글의 대비 점검 |
+| 회전 | 요소에 `transform:rotate(-8deg)` | PowerPoint 도형 회전으로(글·도형·그림·아이콘·벡터), 크기·기울임·감싸는 요소의 transform은 오류 |
+| 부품 목록 | `pptkit html assets [--sheet 폴더]` | 모든 부품의 종류와 예시 명령을 한 화면에, `--sheet`면 장식·스티커·화면·배경 견본 장표 PNG |
 | QR 코드 | `pptkit html qr https://... --label "설문 참여"` | 설문·신청 주소를 QR 벡터 도형 하나로(색 변경 가능), 흰 여백 판과 설명 글, PPT 렌더에서 모든 모듈 일치 검증 |
 | 인포그래픽 | `pptkit html infographic pictogram 7/10` / `harvey 0 50 100` / `rating 4.5` / `progress 72` | 사람 아이콘 배열(10명 중 7명), 하비 볼, 반 개 단위 별점, 달성률 막대를 편집형 도형으로 |
 | 일정·조직도 | `pptkit html gantt plan.csv` / `pptkit html org team.csv` | CSV로 추진 일정(간트)·추진 체계를 편집형 도형으로, 구분별 색·마일스톤·오늘 선 |

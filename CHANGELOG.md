@@ -2,6 +2,44 @@
 
 버전은 `pptkit --version`으로 확인합니다. 버전 번호는 `pptkit/__init__.py` 한 곳에서만 관리합니다.
 
+## 0.12.0 (2026-12-10)
+
+장표에 바로 붙일 수 있는 에셋을 늘렸습니다. 장식 도형·스티커·앱 화면·배경 그림을 덱 색으로 만들어 주고,
+모두 PowerPoint에서 편집됩니다. 스티커를 기울일 수 있도록 요소 회전도 PowerPoint로 옮깁니다.
+
+### 새로 생긴 것
+
+- **`pptkit html deco`**: 장식 도형 13종입니다. blob(유기적 덩어리)·wave(물결 띠)·dots·halftone·grid·plus·stripes(무늬)·
+  rings·arc(모서리 사분원)·squiggle·sparkle(✦)·confetti(색종이)·corner(꺾쇠)를 덱 강조색과 그 옅은 색으로 그립니다.
+  PowerPoint에서는 채움·선·투명도를 바꿀 수 있는 자유형이고, 모든 점이 준 상자 안에 있어 HTML과 PPT의 모양이 같습니다.
+  같은 명령은 같은 모양을 내고, `--seed`로 다른 모양을 고릅니다.
+- **`pptkit html sticker`**: burst(별 딱지)·bubble(말풍선, 꼬리 방향 6가지)·ribbon(리본 띠)·stamp(도장)·note(메모지)·pill(상태 라벨).
+  글 상자가 따로 편집되고, 딱지·도장·메모지는 조금 기울어진 채로 나옵니다(`--tilt`).
+- **`pptkit html ui`**: 앱 화면 7종입니다. chat(메신저 대화, 날짜·시간·이름 표시)·notify(푸시 알림)·mail·form(입력 칸·안내 문구·오류·체크·버튼)·
+  post(SNS 게시물)·search(검색 결과)·dialog(확인 창)을 도형·글·Lucide 아이콘으로 그립니다.
+  번들 Pretendard로 글 폭을 재서 말풍선과 카드를 글에 맞추고, 특정 앱의 상표나 화면을 흉내 내지 않습니다.
+- **`pptkit html backdrop`**: mesh(빛 번짐)·spotlight(가운데가 밝은 바탕)·grain(종이 결) 배경을 덱 색 PNG로 만들어 `deck.assets/backdrops/`에 저장합니다.
+  투영할 때 색 띠가 지지 않게 옅은 잡음을 섞습니다.
+- **`pptkit html assets`**: 쓸 수 있는 부품을 종류와 예시 명령으로 한 화면에 보여 줍니다.
+  `--sheet 폴더`를 주면 장식·스티커·화면·배경을 덱 색으로 그린 견본 장표를 PNG로 만듭니다.
+- **회전**: 요소 자체에 준 `transform: rotate()`가 PowerPoint 도형의 회전이 됩니다(글·도형·그림·아이콘·벡터·QR·로고).
+  크기·기울임 transform과 감싸는 요소의 transform은 PowerPoint로 옮겨지지 않으므로 오류로 알립니다.
+- **대비 점검**: blob·스티커·배경 그림은 `data-ground`에 바탕색을 적어 두고, 대비 점검이 그 위의 글을 그 색에 대고 잽니다.
+  지금까지는 그림 위의 글을 재지 않았습니다.
+- `pptkit html selftest`에 17장 "에셋"을 추가했습니다. PowerPoint에서 스티커가 글과 함께 기울었는지 확인합니다.
+
+### 고친 것
+
+- **렌더**: Windows가 아닌 PC의 LibreOffice 렌더가 한글과 영문·숫자 사이에 자동으로 띄우던 간격을 없앴습니다.
+  "MVP는 70~80%"가 HTML처럼 붙어 보여서, 렌더로 줄바꿈을 판단할 때 생기던 차이가 줄었습니다.
+
+### 0.11.0에서 옮겨 오기
+
+1. `uv tool install --force "pptkit[html] @ git+https://github.com/coindesktop/Awesome-PPT-SKILL"`
+2. `pptkit install-skill`
+
+기존 덱은 그대로 빌드됩니다. 새 부품과 회전은 덱 파일을 바꾸지 않아도 씁니다.
+
 ## 0.11.0 (2026-12-09)
 
 장표에 모션을 더했습니다. 무엇이 언제, 어떻게 움직일지를 HTML에 적으면 PowerPoint의 애니메이션으로 옮겨지고,

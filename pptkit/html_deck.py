@@ -402,6 +402,9 @@ def contrast_notes(data):
             b = e['box']
             if not (b['x'] <= cx <= b['x'] + b['w'] and b['y'] <= cy <= b['y'] + b['h']):
                 continue
+            if e.get('ground'):  # a sticker, a blob or a generated backdrop says what colour lies under text on it
+                hexa, _, alpha = e['ground'].lstrip('#').partition('/')
+                return _blend({'hex': hexa.lower(), 'alpha': float(alpha or 1)}, under(entries, entries.index(e), box, slide_bg) or slide_bg)
             if e['kind'] == 'image':
                 return None
             if e['kind'] == 'shape' and e['fill'].get('alpha', 0) > 0:
@@ -1495,6 +1498,8 @@ def _assemble(data, output, template=None):
                 made = {'shape':_shape,'image':_image,'table':_table,'chart':_chart,'icon':_icon,'map':_map,
                         'brand':_brand,'connector':_connector,'qr':_qr,'vector':_vector,'video':_video}[entry['kind']](slide,entry)
             if entry['kind']=='shape': named[entry['name']] = made
+            if entry.get('rotate') and made is not None and not (entry['kind']=='text' and entry.get('into')):
+                made.rotation = entry['rotate'] % 360  # CSS rotate(): clockwise degrees about the centre, as PowerPoint
             if entry.get('href') and made is not None:  # data-href: clicking the shape opens the link
                 made.click_action.hyperlink.address = entry['href']
             if entry['kind']=='connector': pending.append((made, entry))
@@ -1596,6 +1601,19 @@ def _console(raw):
     return raw.decode('utf-8',errors='replace')
 
 
+def _no_autospace(src,dst):
+    """An ODP copy whose paragraphs do not add LibreOffice's space between Asian and Western text."""
+    import zipfile
+    with zipfile.ZipFile(src) as zin, zipfile.ZipFile(dst,'w') as zout:
+        for item in zin.infolist():
+            data=zin.read(item.filename)
+            if item.filename in ('content.xml','styles.xml'):
+                x=data.decode('utf-8').replace('style:text-autospace="ideograph-alpha"','style:text-autospace="none"')
+                x=re.sub(r'<style:paragraph-properties(?![^>]*text-autospace)','<style:paragraph-properties style:text-autospace="none"',x)
+                data=x.encode('utf-8')
+            zout.writestr(item,data,compress_type=zipfile.ZIP_STORED if item.filename=='mimetype' else zipfile.ZIP_DEFLATED)
+
+
 def render_pptx(source,out,fonts=None,pdf=None):
     """PNG per slide + contact sheet; with `pdf`, also the deck as a PDF for handing out (same renderer)."""
     source,out=Path(source).resolve(),Path(out).resolve()
@@ -1628,8 +1646,20 @@ def render_pptx(source,out,fonts=None,pdf=None):
             if missing:
                 notes.append('서체 없음: '+', '.join(missing)+' → 이 렌더는 대체 서체로 그려져 줄바꿈·폭이 실제와 다를 수 있습니다. '
                              '서체 파일 폴더를 --fonts로 주거나 설치하세요.')
-            result=subprocess.run([soffice,f'-env:UserInstallation={Path(td).as_uri()}/profile','--headless','--convert-to','pdf','--outdir',td,str(source)],capture_output=True,timeout=180,env=env)
+            run=lambda fmt,path: subprocess.run([soffice,f'-env:UserInstallation={Path(td).as_uri()}/profile','--headless','--convert-to',fmt,
+                                                  '--outdir',td,str(path)],capture_output=True,timeout=180,env=env)
+            # LibreOffice spaces Hangul apart from Latin letters and punctuation ("AI 가", "합니다 ."); PowerPoint does not.
+            # Render a copy with that spacing off, so line breaks and widths in the picture are the slide's own.
             made=Path(td)/f'{source.stem}.pdf'
+            result=run('odp',source)
+            odp=Path(td)/f'{source.stem}.odp'
+            if not result.returncode and odp.exists():
+                plain=Path(td)/'render'/f'{source.stem}.odp'
+                plain.parent.mkdir()
+                _no_autospace(odp,plain)
+                result=run('pdf',plain)
+            else:
+                result=run('pdf',source)
             if result.returncode or not made.exists(): raise RuntimeError('LibreOffice PDF 변환에 실패했습니다.')
             import pymupdf
             with pymupdf.open(made) as doc:
@@ -1689,7 +1719,8 @@ def _template_notes(data, template):
 
 
 COLOURED = {'framework': 'accent', 'panels': 'accent', 'facts': 'accent', 'portfolio': 'accent', 'flow': 'accent', 'diagram': 'accent',
-            'org': 'accent', 'calendar': 'accent', 'icon': 'color'}
+            'org': 'accent', 'calendar': 'accent', 'icon': 'color', 'deco': 'color', 'sticker': 'color', 'ui': 'accent',
+            'backdrop': 'color', 'assets': 'accent'}
 
 
 def run(args):
@@ -1851,6 +1882,27 @@ def _run(args):
     if action=='mark':
         from .sketch import mark
         return mark(args.kind,args.left,args.top,args.width,args.height,args.color,args.stroke,args.seed,args.to,args.double)
+    if action=='assets':
+        from .html_catalog import catalog, sheet
+        if not args.sheet:
+            return catalog()
+        return f'견본 장표 → {sheet(args.sheet, args.accent)}\n장식·스티커·화면·배경을 열어 보고 필요한 명령을 고르세요(pptkit html assets).'
+    if action=='deco':
+        from .html_deco import deco
+        return deco(args.kind,args.left,args.top,args.width,args.height,args.color,args.opacity,args.seed,args.count,
+                    args.layers,args.gap,args.size,args.stroke,args.corner,args.to,args.flip)
+    if action=='sticker':
+        from .html_deco import sticker
+        return sticker(args.kind,args.text,args.left,args.top,args.width,args.height,args.color,args.tilt,args.tail,
+                       args.size,args.fill,args.seed)
+    if action=='ui':
+        from .html_ui import ui
+        opts={k:getattr(args,k) for k in ('title','bare','subject','sender','to','date','author','handle','time','image',
+                                          'likes','comments','query','icon')}
+        return ui(args.kind,args.items,args.left,args.top,args.width,args.height,args.accent,**opts)
+    if action=='backdrop':
+        from .html_backdrop import backdrop
+        return backdrop(args.kind,args.deck,args.color,args.dark,args.seed,args.left,args.top,args.width,args.height)
     if action=='qr':
         from .html_parts import qr
         return qr(args.text,args.left,args.top,args.size,args.color,args.label,args.error,not args.no_plate)

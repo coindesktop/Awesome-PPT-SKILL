@@ -85,7 +85,7 @@ PPT의 폰트·축·라벨을 조정한다. 자동 제목은 끄고 별도의 �
 
 ## 중단하는 표현
 
-gradient·background image·filter·mask·clip-path·transform·z-index·pseudo-element,
+gradient·background image·filter·mask·clip-path·z-index·pseudo-element, 크기·기울임 transform과 감싸는 요소의 transform,
 shape 이외 요소의 box-shadow, inset·spread·여러 겹 그림자,
 직접 SVG/canvas/video/iframe, 표시 없는 본문은 오류로 처리한다.
 본문을 이미지로 바꾸지 않는다. 사진은 img, 관계도는 기본 도형, 복잡한 장식은 단순한 구도로 바꾼다.
@@ -241,6 +241,61 @@ pptkit html mark arrow --to up-right | box | check | cross   [--color "#1F3A68"]
 
 상자는 표시할 대상의 영역이다. 선은 끝이 흔들리고 살짝 휘며, 같은 명령은 같은 선을 낸다(`--seed`로 다른 손).
 출력은 `data-pptx="vector"`라 PowerPoint에서 선 색·굵기를 바로 바꾼다. 발표·교육 장표에서 한 장에 한두 개만 쓴다.
+
+## 회전
+
+`data-pptx` 요소 자체에 준 `transform: rotate(-8deg)`는 PowerPoint 도형의 회전이 된다(시계 방향, 가운데 기준).
+글·도형·그림·아이콘·벡터·QR·로고에 쓸 수 있고, 표·차트·지도·연결선·동영상은 회전하지 않는다.
+요소를 감싸는 div에 준 transform, `scale()`·`skew()`는 PowerPoint로 옮겨지지 않으므로 오류로 멈춘다.
+스티커와 메모지처럼 도형과 글을 함께 기울일 때는 두 요소의 상자 중심을 맞춘다(`pptkit html sticker`가 맞춰 출력한다).
+
+## 장식 도형·스티커
+
+```bash
+pptkit html deco blob --left 760 --top 120 --width 440 --height 440 [--layers 2]   # 사진·숫자 뒤 부드러운 면
+pptkit html deco wave --left 0 --top 560 --width 1280 --height 160 [--flip]        # 장표 아래(위) 물결
+pptkit html deco dots|halftone|grid|plus|stripes [--gap 24] [--to right]           # 여백 무늬
+pptkit html deco rings|arc|squiggle|sparkle|confetti|corner [--count 3] [--corner tr]
+pptkit html sticker burst "NEW" | bubble "이거 되나요?" --tail br | ribbon "BEST 2026" | stamp "승인" | note "질문은 마지막에" | pill "진행 중"
+```
+
+색을 주지 않으면 덱의 강조색을 쓰고, 겹 무늬는 그 색을 옅게 쓴다(색종이는 강조색과 이웃 색 3개).
+출력은 `data-pptx="vector"` 자유형이라 PowerPoint에서 채움·선·투명도를 바꿀 수 있다.
+모든 점이 준 상자 안에 있어 HTML과 PPT의 모양이 같다. 같은 명령은 같은 모양을 내고, `--seed`를 주면 다른 모양이 나온다.
+면 장식(blob·wave·dots 등)은 글·사진보다 앞(DOM 위쪽)에 둔다. 스티커는 도형과 글 상자가 따로 편집되고,
+딱지·도장·메모지는 기본으로 조금 기울어진다(`--tilt 0`이면 똑바로).
+blob과 스티커는 `data-ground`에 바탕색을 적어 두므로, 대비 점검이 그 위 글을 그 색에 대고 잰다.
+
+## 앱 화면
+
+```bash
+pptkit html ui chat "-- 오늘 --" "상담사: 접수가 완료됐어요. @오전 9:41" "나: 마감이 언제인가요?" [--title 상담] [--bare]
+pptkit html ui notify "예약 알림|내일 오전 10시 상담|준비물: 신분증|지금|calendar"
+pptkit html ui mail "본문 문단" "[버튼 글]" --subject "제목" --sender 운영팀 --to 홍길동 --date "3월 2일"
+pptkit html ui form "이름|홍길동" "이메일|~example@mail.com" "휴대폰|010-12|!번호를 끝까지 입력해 주세요" "[x] 동의" "[신청하기]" --title "참가 신청"
+pptkit html ui post "본문" --author 스튜디오 --handle @studio --time "2시간 전" [--image 사진.png] --likes 1,204 --comments 88
+pptkit html ui search "제목|주소|설명" --query "검색어"
+pptkit html ui dialog "정말 삭제할까요?" "되돌릴 수 없어요." "[취소]" "[삭제]" [--icon triangle-alert]
+```
+
+받는 사람이 실제로 보는 화면(안내 메시지, 알림, 신청서, 홍보 게시물)을 도형·글·Lucide 아이콘으로 그린다.
+스크린숏이 아니어서 PowerPoint에서 문구를 바로 고칠 수 있고, 특정 메신저·SNS의 상표나 화면을 흉내 내지 않는다.
+글 폭은 번들 Pretendard로 재서 말풍선·카드를 글에 맞춘다(한글은 띄어쓰기에서 줄바꿈).
+알림·검색 설명은 두 줄을 넘으면 …로 줄인다. 화면이 글을 다 담지 못하면 멈추고 필요한 높이를 알려 준다.
+휴대폰 틀 안에 넣으려면 `pptkit html device phone`의 화면 자리에 `ui chat --bare`를 같은 크기로 둔다.
+
+## 배경 그림
+
+```bash
+pptkit html backdrop mesh --deck deck.html          # 강조색과 이웃 색의 부드러운 빛: 표지·간지
+pptkit html backdrop spotlight --deck deck.html --dark   # 가운데가 밝은 어두운 바탕: 큰 숫자 하나
+pptkit html backdrop grain --deck deck.html         # 종이 결: 글 위주 장표
+```
+
+PowerPoint 도형으로는 그릴 수 없는 빛 번짐과 결을 덱 색 PNG(1280×720)로 만들어 `deck.assets/backdrops/`에 저장하고,
+장표 맨 앞에 둘 `<img alt="">`를 출력한다. 투영 시 색 띠가 지지 않게 옅은 잡음을 섞는다.
+두 가지 색 사이의 단순한 그라데이션은 편집 가능한 `linear-gradient` shape를 쓴다.
+이미지의 평균색을 `data-ground`로 붙여, 대비 점검이 그 위 글을 평균색에 대고 잰다(빛이 강한 곳은 눈으로 확인한다).
 
 ## 인포그래픽 부품
 

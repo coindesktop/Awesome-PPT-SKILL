@@ -929,12 +929,13 @@ def test_selftest_deck_lists_what_to_check(tmp_path):
     from pptkit.html_selftest import selftest
     msg=selftest(tmp_path/'st',render=False)
     prs=Presentation(tmp_path/'st'/'selftest.pptx')
-    assert len(prs.slides)==16 and all(s.notes_slide.notes_text_frame.text.startswith('확인할 것:') for s in prs.slides)
+    assert len(prs.slides)==17 and all(s.notes_slide.notes_text_frame.text.startswith('확인할 것:') for s in prs.slides)
+    assert sorted(round(sh.rotation) for sh in prs.slides[16].shapes if sh.rotation)==[348,348,352,352,354,354]  # 17: turned stickers
     assert 'presetClass="path"' in etree_str(prs.slides[15]._element)  # the 16th slide shows the motions
     assert 'videoFile' in prs.slides[14].shapes._spTree.xml  # the 15th slide plays a clip
     assert not _schema_problems(tmp_path/'st'/'selftest.pptx')  # every part, against the ISO schema
     checklist=(tmp_path/'st'/'selftest-checklist.md').read_text(encoding='utf-8')
-    assert checklist.count('\n16. ')==1 and '색 막대가 3초' in checklist and '상자를 아래로 끌어' in checklist and 'PDF에서도' in checklist and '띄어쓰기에서' in checklist and '글꼴' in msg
+    assert checklist.count('\n17. ')==1 and '색 막대가 3초' in checklist and '상자를 아래로 끌어' in checklist and 'PDF에서도' in checklist and '띄어쓰기에서' in checklist and '글꼴' in msg
 
 
 def test_combo_and_area_charts(tmp_path):
@@ -2511,3 +2512,162 @@ def test_motion_attributes_are_checked(tmp_path):
     with pytest.raises(ValueError, match='글\\(data-pptx="text"\\)에만'):
         html_deck._measure(html(tmp_path, '<div data-pptx="shape" data-anim="type" style="position:absolute;left:0;top:0;width:50px;'
                                           'height:50px;background:#000"></div>'))
+
+
+# ---------- 0.12.0: decorations, stickers, app screens, backdrops, rotation ----------
+
+def _part_deck(tmp_path, *slides):
+    """A deck with the bundled Pretendard (init), its slides replaced by `slides`."""
+    n = len(list(tmp_path.glob('parts*.html')))
+    source = tmp_path / (f'parts{n}.html' if n else 'parts.html')
+    html_deck.run(SimpleNamespace(html_action='init', out=source, design='strategy'))
+    text = source.read_text(encoding='utf-8')
+    source.write_text(text[:text.index('<section')] + ''.join(f'<section class="slide strategy">{s}</section>' for s in slides)
+                      + '</body></html>', encoding='utf-8')
+    return source
+
+
+def _points(markup):
+    """Every point (end and control) of every path in a vector part, from the converter's own parser."""
+    from pptkit import icons
+    pts = []
+    for d in re.findall(r' d="([^"]+)"', markup):
+        for op in icons._path(d):
+            pts += list(zip(op[1::2], op[2::2]))
+    return pts
+
+
+def test_deco_shapes_stay_inside_their_box_and_become_freeforms(tmp_path):
+    from pptkit.html_deco import DECO, deco
+    for kind in DECO:
+        a = deco(kind, 100, 100, 300, 200, '#3D5AFE')
+        assert a == deco(kind, 100, 100, 300, 200, '#3D5AFE')  # a rebuild draws the same shape
+        pts = _points(a)
+        assert pts, kind
+        stroke = max([float(v) for v in re.findall(r'stroke-width="([\d.]+)"', a)] or [0])
+        pad = 0.6 if kind in ('stripes', 'corner', 'arc') else 0.6 - stroke / 2  # lines that meet the box's edges; others stay half a weight in
+        assert all(-pad - 0.01 <= x <= 300 + pad + 0.01 and -pad - 0.01 <= y <= 200 + pad + 0.01 for x, y in pts), kind
+    assert deco('blob', 0, 0, 200, 200) != deco('blob', 0, 0, 200, 200, seed=3)
+    assert deco('wave', 0, 0, 400, 120, flip=True) != deco('wave', 0, 0, 400, 120)
+    assert len(re.findall(r'<path', deco('confetti', 0, 0, 400, 200, '#3D5AFE'))) >= 4  # one path per colour (fills, curls)
+    with pytest.raises(ValueError, match='장식 종류'):
+        deco('heart', 0, 0, 100, 100)
+    with pytest.raises(ValueError, match='너무 많습니다'):
+        deco('dots', 0, 0, 1280, 720, gap=6)
+    body = deco('blob', 700, 120, 400, 400, '#3D5AFE', layers=2) + deco('dots', 64, 500, 300, 120) + deco('rings', 400, 400, 200, 200)
+    data = html_deck._measure(_part_deck(tmp_path, body))
+    out = tmp_path / 'd.pptx'
+    html_deck._assemble(data, out)
+    A = '{http://schemas.openxmlformats.org/drawingml/2006/main}'
+    shapes = list(Presentation(out).slides[0].shapes)
+    blob = next(s for s in shapes if s.shape_type == MSO_SHAPE_TYPE.GROUP)  # two layers: a group of two freeforms
+    alphas = sorted(int(a.get('val')) for a in blob._element.iter(A + 'alpha'))
+    assert len(blob.shapes) == 2 and alphas == [10000, 18000]  # the back layer paler
+    assert abs(blob.width / 9525 - 400) < 1.5 and abs(blob.left / 9525 - 700) < 1.5
+
+
+def test_stickers_turn_with_their_text_and_pass_the_contrast_check(tmp_path):
+    from pptkit.html_deco import deco, sticker
+    stamp = sticker('stamp', '승인', 200, 200, color='#D92D20')
+    assert stamp.count('transform:rotate(-12deg)') == 2  # ring and word turn together
+    for kind in ('burst', 'bubble', 'ribbon', 'note', 'pill'):
+        assert 'data-pptx="text"' in sticker(kind, '새 기능', 0, 0)
+    with pytest.raises(ValueError, match='스티커 종류'):
+        sticker('heart', '가')
+    body = (stamp + sticker('burst', 'NEW', 500, 160, color='#1F3A68') + sticker('note', '질문은 마지막에 받습니다', 760, 200, tilt=4)
+            + sticker('bubble', '이거 다음 주에 되나요?', 120, 480, tail='tr')
+            + deco('blob', 600, 420, 300, 240, '#FFFFFF', opacity=1)
+            + '<p data-pptx="text" style="left:640px;top:520px;width:220px;font-size:24px;color:#F2F4F6">흰 바탕 위 흰 글</p>')
+    data = html_deck._measure(_part_deck(tmp_path, body))
+    entries = data['slides'][0]['entries']
+    turned = [e for e in entries if e.get('rotate')]
+    assert {round(e['rotate']) for e in turned} == {-12, -8, 4}
+    word = next(e for e in turned if e['kind'] == 'text' and e['runs'][0]['text'] == '승인')
+    assert abs(word['box']['w'] - float(re.search(r'<p[^>]*width:(\d+)px', stamp).group(1))) < 1  # the unturned box
+    notes = html_deck.contrast_notes(data)
+    assert len(notes) == 1 and '흰 바탕 위 흰 글' in notes[0]  # NEW on its burst and the stamp read; white on the white blob does not
+    out = tmp_path / 's.pptx'
+    html_deck._assemble(data, out)
+    rotations = sorted(round(s.rotation) for s in Presentation(out).slides[0].shapes if s.rotation)
+    assert rotations == [4, 4, 348, 348, 352, 352]
+    with pytest.raises(ValueError, match='회전\\(rotate\\)과 이동만'):
+        html_deck._measure(_part_deck(tmp_path, '<div data-pptx="shape" style="left:0;top:0;width:50px;height:50px;background:#000;'
+                                                 'transform:scale(1.5)"></div>'))
+    with pytest.raises(ValueError, match='감싸는 요소의 transform'):
+        html_deck._measure(_part_deck(tmp_path, '<div style="position:absolute;left:200px;top:200px;transform:rotate(5deg)">'
+                                                 '<p data-pptx="text" style="left:0;top:0;width:100px">가</p></div>'))
+
+
+def test_ui_screens_fit_their_words_and_stay_editable(tmp_path):
+    from pptkit.html_ui import KINDS, text_width, ui, wrap
+    lines, widest = wrap('가나다 라마바 사아자', 20, text_width('가나다 라마바', 20) + 1)
+    assert lines == ['가나다 라마바', '사아자'] and widest <= text_width('가나다 라마바', 20) + 1  # breaks at spaces (keep-all)
+    assert wrap('가' * 30, 20, 100)[0][0] == '가' * len(wrap('가' * 30, 20, 100)[0][0]) and len(wrap('가' * 30, 20, 100)[0]) > 3
+    screens = {
+        'chat': (['-- 오늘 --', '상담사: 안녕하세요! 접수가 완료됐어요. @오전 9:41', '상담사: 확인까지 하루 정도 걸립니다.',
+                  '나: 마감이 언제인가요? @오전 9:42', '상담사: 이번 주 금요일 오후 6시까지예요.'], {}),
+        'notify': (['예약|내일 오전 10시 상담|준비물: 신분증, 신청서 사본. 늦으면 대기 순서가 바뀔 수 있어요. 꼭 확인해 주세요.|지금|calendar'], {}),
+        'mail': (['안녕하세요, 신청해 주셔서 감사합니다.', '[참석 여부 알리기]'], {'subject': '첫 모임 안내', 'sender': '운영팀', 'date': '3월 2일'}),
+        'form': (['이름|홍길동', '이메일|~example@mail.com', '휴대폰|010-12|!번호를 끝까지 입력해 주세요', '[x] 개인정보 수집에 동의합니다', '[ ] 소식 받기', '[신청하기]'],
+                 {'title': '참가 신청'}),
+        'post': (['오늘 첫 시범 운영을 마쳤습니다.'], {'author': '스튜디오', 'handle': '@studio', 'likes': '1,204', 'comments': '88'}),
+        'search': (['돌봄 기록 앱 비교|example.com/review|기록 시간을 줄이는 앱 다섯 가지를 실제로 써 보고 비교했습니다.'], {'query': '돌봄 기록 앱'}),
+        'dialog': (['정말 삭제할까요?', '삭제한 기록은 되돌릴 수 없어요.', '[취소]', '[삭제]'], {'icon': 'triangle-alert'}),
+    }
+    assert set(screens) == set(KINDS)
+    slides = []
+    for kind, (items, opts) in screens.items():
+        part = ui(kind, items, 64, 40, accent='#3D5AFE', **opts)
+        assert part.startswith(f'<!-- ui {kind}') and '<img' not in part
+        slides.append(part)
+    data = html_deck._measure(_part_deck(tmp_path, *slides))  # no text box overflows its measured size
+    assert html_deck.contrast_notes(data) == []
+    chat = data['slides'][0]['entries']
+    said = [''.join(r['text'] for r in e['runs']) for e in chat if e['kind'] == 'text']
+    assert '마감이 언제인가요?' in said and said.count('상담사') == 3  # the header, then the name over each run of theirs
+    form = data['slides'][3]['entries']
+    assert any(e['kind'] == 'shape' and any(sd['width'] >= 2 and sd['color']['hex'] == 'e5484d' for sd in e['sides']) for e in form)
+    out = tmp_path / 'u.pptx'
+    report = html_deck._assemble(data, out)
+    assert report['native_text'] > 40 and report['images'] == 0
+    with pytest.raises(ValueError, match='화면을 넘습니다'):
+        ui('chat', [f'나: {i}번째 메시지입니다' for i in range(30)])
+    with pytest.raises(ValueError, match='--height'):
+        ui('dialog', ['제목', '내용', '[확인]'], height=80)
+
+
+def test_backdrop_is_a_png_in_the_deck_colours_with_a_ground_for_text(tmp_path):
+    from pptkit.html_backdrop import backdrop
+    source = _part_deck(tmp_path, '')
+    tag = backdrop('spotlight', source, '#3D5AFE', dark=True)
+    src = re.search(r'src="([^"]+)"', tag).group(1)
+    png = source.parent / src
+    assert src.startswith('parts.assets/backdrops/') and png.is_file()
+    with Image.open(png) as im:
+        assert im.size == (1280, 720)
+        edge, centre = im.getpixel((5, 5)), im.getpixel((640, 324))
+    assert sum(centre) > sum(edge) + 60  # a lit middle
+    assert backdrop('spotlight', source, '#3D5AFE', dark=True) == tag  # the same file again
+    body = tag + ('<h1 data-pptx="text" style="left:96px;top:260px;width:900px;font-size:60px;color:#FFFFFF">밝은 글</h1>'
+                  '<p data-pptx="text" style="left:96px;top:380px;width:900px;font-size:20px;color:#1B2430">어두운 글</p>')
+    data = html_deck._measure(_part_deck(tmp_path, body))
+    notes = html_deck.contrast_notes(data)
+    assert len(notes) == 1 and '어두운 글' in notes[0] and '밝은 글' not in notes[0]
+    with pytest.raises(ValueError, match='배경 종류'):
+        backdrop('plasma', source)
+
+
+def test_render_removes_libreoffice_space_between_korean_and_latin(tmp_path):
+    import zipfile
+    src, dst = tmp_path / 'a.odp', tmp_path / 'b.odp'
+    with zipfile.ZipFile(src, 'w') as z:
+        z.writestr('mimetype', 'application/vnd.oasis.opendocument.presentation')
+        z.writestr('content.xml', '<x><style:paragraph-properties style:text-autospace="ideograph-alpha" fo:a="1"/>'
+                                  '<style:paragraph-properties fo:b="2"/></x>')
+        z.writestr('styles.xml', '<x><style:paragraph-properties/></x>')
+    html_deck._no_autospace(src, dst)
+    with zipfile.ZipFile(dst) as z:
+        assert z.infolist()[0].filename == 'mimetype' and z.infolist()[0].compress_type == zipfile.ZIP_STORED
+        content, styles = z.read('content.xml').decode(), z.read('styles.xml').decode()
+    assert 'ideograph-alpha' not in content and content.count('text-autospace="none"') == 2
+    assert styles.count('text-autospace="none"') == 1

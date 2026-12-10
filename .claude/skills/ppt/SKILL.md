@@ -106,8 +106,9 @@ PPT를 여는 PC에는 덱과 같은 Pretendard가 있어야 한다. `build`가 
 [HTML 변환 규칙](references/html-contract.md)에 맞춰 `data-pptx`를 표시한다.
 
 본문·기본 도형·관계도는 편집 가능한 요소로 유지한다. 사진·일러스트·화면은 이미지로 넣는다.
-아이콘·도식·흐름도·일정·지도·QR·로고·사람·이모지·사진은 손으로 그리거나 임의로 구하지 말고 `pptkit html <부품>`이 출력한 조각을 쓴다.
-무엇을 언제 쓰는지는 [부품 고르기](references/parts.md)에서 고른다.
+아이콘·도식·흐름도·일정·지도·QR·로고·사람·이모지·사진·장식·스티커·앱 화면·배경은 손으로 그리거나 임의로 구하지 말고 `pptkit html <부품>`이 출력한 조각을 쓴다.
+무엇을 언제 쓰는지는 [부품 고르기](references/parts.md)에서 고른다. 전체 목록은 `pptkit html assets` 한 번으로 보고,
+사용자가 모양을 골라야 하면 `pptkit html assets --sheet 폴더`의 견본 장표를 보여 준다.
 수치는 사용자 자료 또는 `pptkit data/pivot/fetch` 결과에서 가져오고, 핵심 숫자는 `pivot --emit`이 출력한 조각을 붙인다
 (다음 분기 갱신은 `pptkit html refresh`). 빈 공간을 채우려고 수치를 만들지 않는다.
 출처·단위·기간을 표시한다. 목업과 검증용 가상 자료는 명확히 구분한다.
