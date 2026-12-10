@@ -14,8 +14,10 @@ HINT = re.compile(r'^\s*[(\[]?\s*약?\s*(?:(?P<m>\d+)\s*분)?\s*(?:(?P<s>\d+)\s*
 
 
 def spoken(text):
-    """What is said aloud: the notes without a leading time hint and [stage directions]."""
+    """What is said aloud: the notes without a leading time hint, [stage directions], and the [Q]/[A]/[메모] lines
+    (questions to expect and private reminders, see html_delivery)."""
     text = HINT.sub(lambda m: '' if (m.group('m') or m.group('s')) else m.group(0), text, count=1)
+    text = '\n'.join(l for l in text.splitlines() if not re.match(r'^\s*\[(?:Q|A|메모)\]', l, re.I))
     return re.sub(r'\[[^\]]*\]', ' ', text).strip()
 
 

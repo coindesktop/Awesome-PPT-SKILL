@@ -2941,3 +2941,100 @@ def test_titles_that_slip_a_few_pixels_are_flagged(tmp_path):
     notes = html_deck.consistency_notes(html_deck._measure(_part_deck(tmp_path, *slides)))
     assert len(notes) == 2 and notes[0].startswith('제목 위치 S4 18px 아래') and 'S7' not in notes[0]
     assert notes[1].startswith('제목 크기 S6 32px') and '30px' in notes[1]
+
+
+# ---------- 0.16.0: long tables continue, delivery coaching ----------
+
+def test_long_table_continues_on_new_slides_with_its_head(tmp_path):
+    rows = ''.join(f'<tr><td>지점 {i}</td><td style="text-align:right">{1000 + i}</td></tr>' for i in range(1, 29))
+    table = (f'<table data-pptx="table" data-split="630" style="left:64px;top:150px;width:800px;font-size:18px">'
+             f'<tr><th>지점</th><th>문의</th></tr>{rows}</table>')
+    num = lambda n: f'<p data-pptx="text" data-field="slide-number" style="left:1104px;top:676px;width:112px;font-size:14px">- {n} -</p>'
+    s1 = ('<h2 data-pptx="text" style="left:64px;top:56px;width:900px;font-size:30px">목차</h2>'
+          '<p data-pptx="text" style="left:64px;top:200px;width:600px;font-size:24px"><a href="#3">붙임 2</a></p>' + num(1))
+    s2 = ('<h2 data-pptx="text" style="left:64px;top:56px;width:900px;font-size:30px">지점 현황</h2>'
+          '<p data-pptx="text" style="left:900px;top:150px;width:300px;font-size:18px">옆 설명</p>'
+          '<p data-pptx="text" data-repeat style="left:64px;top:650px;width:600px;font-size:14px">※ 가상 자료</p>' + table + num(2))
+    s3 = '<h2 data-pptx="text" style="left:64px;top:56px;width:900px;font-size:30px">붙임 2</h2>' + num(3)
+    data = html_deck._measure(_part_deck(tmp_path, s1, s2, s3))
+    assert len(data['slides']) >= 5 and any('다음 장으로 넘겼습니다' in n for n in data['split'])
+    tables = [e for s in data['slides'] for e in s['entries'] if e['kind'] == 'table']
+    heads = [c['text'] for t in tables for c in t['cells'] if c['r'] == 0 and c['c'] == 0]
+    assert heads == ['지점'] * len(tables)  # the head row on every part
+    bodies = [[c['text'] for c in t['cells'] if c['c'] == 0 and c['r']] for t in tables]
+    assert sum(bodies, []) == [f'지점 {i}' for i in range(1, 29)] and min(map(len, bodies)) >= 3  # all rows once, no widow
+    cont = data['slides'][2]['entries']
+    texts = [''.join(r['text'] for r in e['runs']) for e in cont if e['kind'] == 'text']
+    assert '지점 현황 (계속)' in texts and '※ 가상 자료' in texts and '옆 설명' not in texts and '- 3 -' in texts
+    last = len(data['slides'])
+    toc = next(e for e in data['slides'][0]['entries'] if e['kind'] == 'text' and e['runs'][0].get('href'))
+    assert toc['runs'][0]['href'] == '#pptkit-slide-3' and data['slides'][last - 1]['id'] == 'pptkit-slide-3'  # #3 still lands on 붙임 2
+
+
+def _notes_deck(tmp_path, slides, design='report'):
+    """A deck whose slides are (title, body, notes)."""
+    def one(title, body, notes):
+        return (f'<h2 data-pptx="text" style="left:64px;top:56px;width:1100px;font-size:30px">{title}</h2>'
+                f'<p data-pptx="text" style="left:64px;top:200px;width:1100px;font-size:22px">{body}</p><aside data-notes>{notes}</aside>')
+    source = _part_deck(tmp_path, *[one(*s) for s in slides])
+    if design != 'strategy':
+        source.write_text(source.read_text(encoding='utf-8').replace('class="slide strategy"', f'class="slide {design}"'), encoding='utf-8')
+    return source
+
+
+BAD_NOTES = [('문의 처리 개선 계획', '상담 흐름 개편', '안녕하십니까. 고객경험팀입니다. 오늘은 문의 처리 개선 계획에 대해 발표하도록 하겠습니다.'),
+             ('문의는 늘었습니다', '월 문의 12,400건, 전년 대비 21% 증가. 처리 기간 평균 3.2일, 재문의 18%.',
+              '월 문의 12,400건, 전년 대비 21% 증가.\n처리 기간 평균 3.2일, 재문의 18%.\n상담 인력은 18명으로 동일함.\nMAU 대비 문의율도 4.1%로 올라간 것 같습니다.'),
+             ('창구를 묶습니다', '통합 접수', '일단 전화와 메일과 채팅이 지금은 각각 따로 접수되고 있어서 같은 고객을 여러 번 응대하는 일이 생기기 때문에 하나로 바꾸려고 합니다.'),
+             ('일정', '10월~1월', '10월부터 1월까지 시범 운영해요. 결과는 12월에 보고해요.'),
+             ('감사합니다', '', '감사합니다.')]
+
+
+def test_delivery_check_names_what_to_change_for_the_room(tmp_path):
+    from pptkit.html_delivery import TONES, check, delivery, load, spoken_sentences
+    source = _notes_deck(tmp_path, BAD_NOTES)
+    slides = load(source)
+    assert [s['design'] for s in slides][:1] == ['report'] and '월 문의 12,400건' in slides[1]['text']
+    kinds = lambda found: {(n, k) for n, k, _ in found}
+    report, _ = check(slides, 'report', minutes=3)
+    got = kinds(report)
+    for want in [(1, '오프닝'), (1, '표현'), (2, '화면 읽기'), (2, '문어체'), (2, '숫자'), (2, '약어'), (3, '긴 문장'),
+                 (4, '톤'), (5, '클로징'), (1, '핵심 없음'), (3, '전환 없음'), (0, '시간')]:
+        assert want in got, want
+    assert (5, '핵심 없음') not in got and (5, '전환 없음') not in got  # the closing slide has its own rule
+    talk, _ = check(slides, 'talk')
+    got = kinds(talk)
+    assert (1, '오프닝') in got and (4, '톤') not in got and (1, '핵심 없음') not in got  # 해요체 is fine in a talk
+    assert next(m for n, k, m in talk if k == '클로징').startswith('감사 인사로만')
+    good = _notes_deck(tmp_path, [
+        ('계획', '승인 요청', '(약 40초)\n[핵심] 결론부터 말씀드리면, 시범 운영 예산 1.2억 원 승인을 요청드립니다.\n'
+                              '창구를 하나로 묶으면 처리 기간을 절반으로 줄일 수 있습니다.\n[전환] 먼저 무엇이 막혀 있는지 보겠습니다.'),
+        ('현황', '월 문의 12,400건', '[핵심] 문의는 늘었는데, 받는 방식은 그대로입니다.\n같은 고객이 전화하고, 또 채팅합니다.\n[쉼]\n'
+                                  '[Q] 인력을 늘리면 되지 않나요?\n[A] 늘려도 중복 응대가 남습니다.\n이번 달 안에 예산 승인을 부탁드립니다.')])
+    assert check(load(good), 'report')[0] == []
+    assert spoken_sentences('(약 1분)\n[핵심] 말합니다.\n[Q] 묻습니다?\n[A] 답합니다.\n[메모] 혼자 봅니다.') == ['말합니다.']
+    text = delivery(source, minutes=3)
+    assert text.startswith('딜리버리 점검 · 톤 report') and 'S1·S2·S3·S4 핵심 없음' in text and '- 결론과 요청을' in text
+    assert delivery(source, 'pitch', guide_only=True).startswith('톤 pitch · 피칭')
+    assert set(TONES) == {'report', 'talk', 'lecture', 'pitch', 'review', 'meeting'}
+    from pptkit.html_script import spoken
+    assert spoken('[핵심] 하나.\n[Q] 둘?\n[A] 셋.') == '하나.'  # the script's timing leaves the Q/A out too
+
+
+def test_presenter_notes_are_formatted_and_the_prompter_is_written(tmp_path):
+    from pptkit.html_delivery import prompter
+    notes = '(약 1분)\n[핵심] 받는 방식은 그대로입니다.\n같은 고객이 세 번 묻습니다.\n[쉼]\n[Q] 인력을 늘리면요?\n[A] 중복이 남습니다.\n[전환] 그럼 어떻게 묶을까요?'
+    source = _notes_deck(tmp_path, [('현황', '월 문의', notes), ('방안', '창구 통합', '[핵심] 하나로 묶습니다.')])
+    out = tmp_path / 'n.pptx'
+    html_deck._assemble(html_deck._measure(source), out)
+    paras = Presentation(out).slides[0].notes_slide.notes_text_frame.paragraphs
+    assert [p.text for p in paras] == notes.splitlines()
+    style = {p.text.split(']')[0] + ']': p.runs[0].font for p in paras if p.text.startswith('[')}
+    assert style['[핵심]'].bold and style['[Q]'].size.pt == 11 and str(style['[전환]'].color.rgb) == '1F4E9C'
+    assert paras[2].runs[0].font.size.pt == 14
+    msg = prompter(source)
+    page = (tmp_path / 'parts.prompter.html').read_text(encoding='utf-8')
+    assert '프롬프터 → ' in msg and '2장' in msg
+    assert '<p class="key">받는 방식은 그대로입니다.</p>' in page and '<p class="bridge">→ 그럼 어떻게 묶을까요?</p>' in page
+    assert '<p class="qa"><b>Q</b>' in page and '⏸' in page and '(약 1분)' not in page and '누적 1분' in page
+    assert 'slide-01.png' in page and (tmp_path / 'parts.html-preview' / 'slide-02.png').is_file()

@@ -458,6 +458,18 @@ def main(argv=None):
     hp.add_argument("--size", type=float, default=20, help="the ○ size in px (□ is 2 larger, - 1 smaller)")
     hp.add_argument("--accent", help="□ mark and **강조**; default: the deck's accent")
     hp.add_argument("--deck", help="the deck .html whose accent this part takes")
+    hp = hs.add_parser("delivery", help="발표 노트(발표자 보기·프롬프터)의 톤·내용 점검: 화면 읽기·긴 문장·문어체·전환·오프닝·클로징·시간")
+    hp.add_argument("input", help="deck.html or deck.pptx")
+    hp.add_argument("--tone", choices=["report", "talk", "lecture", "pitch", "review", "meeting"],
+                    help="보고·결재 / 강연 / 교육 / 피칭 / 심사·면접 / 회의 공유 (default: from the deck's design)")
+    hp.add_argument("--minutes", type=float, help="the time slot")
+    hp.add_argument("-o", "--out", help="also write the findings as markdown")
+    hp.add_argument("--guide", action="store_true", help="only the tone guide (read it before writing the notes)")
+    hp = hs.add_parser("prompter", help="리허설용 프롬프터: 장 그림 + 큰 글씨 노트(핵심·전환·쉼 표시) + 누적 시간 → HTML/PDF")
+    hp.add_argument("input", help="deck.html or deck.pptx")
+    hp.add_argument("-o", "--out", help="default: <deck>.prompter.html")
+    hp.add_argument("--pdf", action="store_true", help="also a landscape A4 PDF (print or tablet)")
+    hp.add_argument("--tone", choices=["report", "talk", "lecture", "pitch", "review", "meeting"], help="sets the speaking pace")
     hp = hs.add_parser("deco", help="장식 도형(덱 색): blob·wave·dots·halftone·grid·plus·rings·arc·squiggle·stripes·sparkle·confetti·corner -> PPT 자유형")
     hp.add_argument("kind", choices=["blob", "wave", "dots", "halftone", "grid", "plus", "rings", "arc", "squiggle", "stripes",
                                      "sparkle", "confetti", "corner"])

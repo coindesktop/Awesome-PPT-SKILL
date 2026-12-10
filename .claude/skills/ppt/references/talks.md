@@ -83,3 +83,5 @@ pptkit plan talk/experience          # 장마다 물을 인터뷰 질문
 - 영상은 PPTX 안에 들어가 파일이 커진다. 100MB가 넘으면 줄인다: `ffmpeg -i demo.mp4 -crf 28 -preset slow demo-small.mp4`.
 - 링크와 QR은 슬라이드 쇼에서 열리는지 확인한다. 인터넷이 없어도 진행할 수 있는지도 본다.
 - 리허설에서는 대본 시간, 영상 길이, 질문 시간을 더해 주어진 시간 안에 들어오는지 확인한다.
+
+노트의 말투·문장 길이·전환·오프닝·클로징은 [딜리버리](delivery.md)의 `talk` 기준으로 쓰고 `pptkit html delivery deck.html --tone talk`로 점검한다.

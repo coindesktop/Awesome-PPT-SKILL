@@ -116,6 +116,7 @@ def _measure(source, previews=None):
             page.evaluate("async () => { await document.fonts.ready; if(window.pptkitReady) await window.pptkitReady; await Promise.all([...document.images].map(i => i.decode().catch(() => {}))); }")
             if page.evaluate("() => !!document.querySelector('[data-shape]')"):  # preset shapes look the same without system.css
                 page.add_style_tag(content=SHAPES_CSS)
+            split = page.evaluate((HERE / "split.js").read_text(encoding="utf-8"))  # long tables continue on new slides
             _draw_icons(page)  # decks that did not load icons.js still preview their icons
             _draw_qr(page)
             _draw_maps(page)
@@ -123,6 +124,7 @@ def _measure(source, previews=None):
             fitted = page.evaluate(FIT_JS)  # text that overflows its box: smaller type instead of a stop, reported
             result = page.evaluate((HERE / "extract.js").read_text(encoding="utf-8"))
             result["fitted"] = fitted
+            result["split"] = split
             if previews:
                 previews = Path(previews)
                 previews.mkdir(parents=True, exist_ok=True)
@@ -1840,6 +1842,28 @@ def _chart_korean(chart, font_name):
     lang.set('val', 'ko-KR')
 
 
+def _notes(slide, notes):
+    """The speaker notes as PowerPoint's presenter view shows them: a paragraph a line, 14pt; [핵심] bold, [전환] blue,
+    [Q]/[A]/[메모] small and grey (prepared, not said). The text stays what was written, cues included."""
+    tf = slide.notes_slide.notes_text_frame
+    tf.text = ''
+    lines = [l.strip() for l in (notes or '').splitlines() if l.strip()]
+    for k, line in enumerate(lines):
+        p = tf.paragraphs[0] if k == 0 else tf.add_paragraph()
+        r = p.add_run()
+        r.text = line
+        cue = re.match(r'^\[([^\]]+)\]', line)
+        cue = cue.group(1).strip() if cue else ''
+        r.font.size = Pt(11 if cue in ('Q', 'A', '메모') else 14)
+        if cue == '핵심':
+            r.font.bold = True
+        elif cue == '전환':
+            r.font.color.rgb = RGBColor(0x1F, 0x4E, 0x9C)
+        elif cue in ('Q', 'A', '메모'):
+            r.font.color.rgb = RGBColor(0x5B, 0x65, 0x73)
+        p.space_after = Pt(4)
+
+
 def _jumps(slides, records):
     """#3 / #id links: PowerPoint's jump-to-slide action on the shape or the run (the slide show and the PDF follow it)."""
     ids = {r.get('id'): i for i, r in enumerate(records) if r.get('id')}
@@ -1933,7 +1957,7 @@ def _assemble(data, output, template=None):
         from . import html_motion
         html_motion.transition(slide, record.get('transition'), record.get('transitionDir'), record.get('advance'))
         clicks += html_motion.timing(slide, moving)
-        slide.notes_slide.notes_text_frame.text = record['notes']
+        _notes(slide, record['notes'])
         for jump in _JUMPS:
             jump.setdefault('slide', slide)
         made_slides.append(slide)
@@ -2311,6 +2335,12 @@ def _run(args):
         if not args.sheet:
             return catalog()
         return f'견본 장표 → {sheet(args.sheet, args.accent)}\n장식·스티커·화면·배경을 열어 보고 필요한 명령을 고르세요(pptkit html assets).'
+    if action=='delivery':
+        from .html_delivery import delivery
+        return delivery(args.input,args.tone,args.minutes,args.out,args.guide)
+    if action=='prompter':
+        from .html_delivery import prompter
+        return prompter(args.input,args.out,args.pdf,args.tone)
     if action=='bullets':
         from .html_bullets import bullets
         items=args.items
@@ -2389,6 +2419,7 @@ def _run(args):
         data=_measure(source,out)
         notes=layout_notes(data)
         return (f'HTML 구조 검사 통과: {len(data["slides"])}장 → {out}\n'
+                + ''.join(f'표 나눔 {n}\n' for n in data.get('split', []))
                 + ''.join(f'겹침 {n}\n' for n in overlap_notes(data))
                 + ''.join(f'배치 {n}\n' for n in detail_notes(data))
                 + ''.join(f'자동 맞춤 {n}\n' for n in fit_notes(data))
@@ -2413,7 +2444,7 @@ def _run(args):
         kept=settle(out,draft,state,force)  # stops here if an edit made in PowerPoint is not in the HTML yet
         draft.replace(out)
         draft.with_suffix('.editable.json').replace(out.with_suffix('.editable.json'))
-    overlaps=(''.join(f'겹침 {n}\n' for n in overlap_notes(data))+''.join(f'배치 {n}\n' for n in detail_notes(data))
+    overlaps=(''.join(f'표 나눔 {n}\n' for n in data.get('split', []))+''.join(f'겹침 {n}\n' for n in overlap_notes(data))+''.join(f'배치 {n}\n' for n in detail_notes(data))
               +''.join(f'의도 {n}\n' for n in intent_notes(data,source))+''.join(f'자동 맞춤 {n}\n' for n in fit_notes(data))
               +''.join(f'모션 점검 {n}\n' for n in _motion_notes(data))
               +''.join(f'일관성 {n}\n' for n in consistency_notes(data))

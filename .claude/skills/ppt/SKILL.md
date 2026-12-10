@@ -23,6 +23,9 @@ description: >-
   나온 글·숫자·위치·장표 변경을 HTML에 옮긴 뒤 다시 빌드한다. `build`는 새 결과에 그 변경이 모두 들어 있을 때만
   기존 PPT를 덮어쓰고, 빠진 항목이 있으면 그 항목만 보여 주고 멈춘다. 사용자가 버려도 된다고 한 경우에만 `--force`를 쓴다.
   바뀐 숫자가 자료(`pivot` 결과)와 다르거나 `↳ 바뀌기 전 숫자가 그대로 있는 곳` 줄이 나오면, 옮기기 전에 사용자에게 확인한다.
+- **발표 노트·대본·말투 조정(딜리버리):** [딜리버리](references/delivery.md)를 읽고 톤(`report`·`talk`·`lecture`·`pitch`·`review`·`meeting`)을
+  정한다. `pptkit html delivery deck.html|deck.pptx --tone …`의 지적을 고치고, `pptkit html prompter deck.html --pdf`로 리허설 자료를 만든다.
+  장표 디자인은 바꾸지 않는다.
 - **외부 PPT 일부 수정:** `pptkit map` → `pptkit read` → `pptkit patch`. [편집 문법](references/editing.md).
   기존 구도를 보존하고 수정한 장표를 렌더해 확인한다.
 

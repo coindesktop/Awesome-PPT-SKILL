@@ -108,6 +108,8 @@ Claude Code에서 "이 CSV로 본부장 보고용 PPT 8장 만들어줘"처럼 �
 | 스티커 | `pptkit html sticker burst "NEW"` · `bubble` · `ribbon` · `stamp` · `note` · `pill` (`--tilt`) | 별 딱지·말풍선·리본·도장·메모지·라벨, 글은 따로 편집, 도형과 글이 같은 중심으로 기울어짐 |
 | 앱 화면 | `pptkit html ui chat\|notify\|mail\|form\|post\|search\|dialog "…"` | 메신저 대화·푸시 알림·메일·신청 양식(오류 표시)·SNS 게시물·검색 결과·확인 창을 도형·글·아이콘으로, 번들 서체로 글 폭을 재서 말풍선·카드 크기를 맞춤, 브랜드 없는 일반형 |
 | 개조식 문단 | `pptkit html bullets "□ 판단" "  ○ 근거" "    - 세부" "※ 주석"` | 기호에 매달린 줄바꿈, 줄을 직접 나눠 HTML·PPT 줄 일치, `**강조**`, 높이 초과 시 필요한 높이 안내. `--design report` 견본 6장 |
+| 딜리버리(발표 노트) | `pptkit html delivery deck.html\|deck.pptx --tone report\|talk\|lecture\|pitch\|review\|meeting` · `pptkit html prompter deck.html --pdf` | 톤 6종 기준으로 노트 점검(화면 읽기·긴 문장·문어체·추측·숫자 과다·약어·핵심·전환·오프닝·클로징·시간), PPT 발표자 보기 노트 서식([핵심] 굵게·[전환]·Q/A 회색), 장 그림과 큰 글씨 노트·누적 시간의 리허설 프롬프터, [작성 기준](.claude/skills/ppt/references/delivery.md) |
+| 긴 표 나누기 | 표에 `data-split="630"`, 남길 요소에 `data-repeat` | 넘친 행을 이어지는 장으로(머리글 반복·"(계속)"·마지막 장 3행 이상·쪽 번호와 장 이동 유지) |
 | 덱 마감 | `data-field="slide-number"` · `href="#part-2"` · `<section data-section="…">` | PowerPoint 쪽 번호 필드(장을 옮겨도 맞음), 목차에서 장으로 이동(PDF 포함), PowerPoint 구역, 제목이 장마다 6~40px 어긋나면 `일관성` 줄 |
 | 목표선 | 차트 JSON `"target": {"value":100,"label":"목표 100"}` | column·line·combo 위 점선 계열(데이터 편집 가능), 이름표는 값과 겹치지 않는 칸 위, 범례 제외 |
 | 산점도·버블·레이더·원형 | 차트 JSON `"type":"scatter\|bubble\|radar\|pie"`, `pivot --val x열,y열[,크기열] --emit chart --type scatter` | PowerPoint 네이티브(데이터 편집 가능), 점 이름표, `"cross":[x,y]` 사분면 축, 축 범위·간격을 미리보기와 똑같이 계산, `html refresh`로 점 갱신 |
