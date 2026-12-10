@@ -163,3 +163,35 @@
   --rule-color:var(--line);
   --table-cell-pad:var(--space-2);
 }
+.report{
+  --surface:var(--color-white);
+  --ink:#1B2430;
+  --muted:#5B6573;
+  --accent:#1F4E9C;
+  --accent-ink:#1F4E9C;
+  --bright:#1F4E9C;
+  --on-accent:var(--color-white);
+  --line:#D3D9E3;
+  --panel:#F1F4F9;
+  --font:var(--font-sans);
+  --margin:var(--space-8);
+  --gutter:var(--space-3);
+  --body-size:20px;
+  --title-size:30px;
+  --display-size:52px;
+  --cover-title-size:var(--display-size);
+  --cover-title-leading:1.12;
+  --cover-title-tracking:-2.5px;
+  --section-title-size:var(--title-size);
+  --section-title-leading:1.18;
+  --section-title-tracking:-1.5px;
+  --body-leading:1.42;
+  --body-tracking:-0.35px;
+  --label-size:var(--size-label);
+  --label-tracking:1px;
+  --metric-size:var(--size-metric);
+  --metric-tracking:-4px;
+  --caption-size:var(--size-caption);
+  --rule-color:var(--line);
+  --table-cell-pad:var(--space-2);
+}

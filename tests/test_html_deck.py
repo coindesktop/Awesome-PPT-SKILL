@@ -112,7 +112,7 @@ def test_chart_category_reading_order_preserves_source_and_workbook(tmp_path,kin
         assert chart.value_axis.crosses==XL_AXIS_CROSSES.AUTOMATIC
 
 
-@pytest.mark.parametrize('design',['editorial','product','strategy'])
+@pytest.mark.parametrize('design',['editorial','product','strategy','report'])
 def test_portable_studio_init_can_export_without_source_tree(tmp_path,design):
     source=tmp_path/'한글 경로 100%'/(design+' 견본.html')
     args=SimpleNamespace(html_action='init',out=source,design=design)
@@ -929,14 +929,15 @@ def test_selftest_deck_lists_what_to_check(tmp_path):
     from pptkit.html_selftest import selftest
     msg=selftest(tmp_path/'st',render=False)
     prs=Presentation(tmp_path/'st'/'selftest.pptx')
-    assert len(prs.slides)==18 and all(s.notes_slide.notes_text_frame.text.startswith('확인할 것:') for s in prs.slides)
+    assert len(prs.slides)==19 and all(s.notes_slide.notes_text_frame.text.startswith('확인할 것:') for s in prs.slides)
     assert sum(1 for sh in prs.slides[17].shapes if sh.shape_type==MSO_SHAPE_TYPE.PICTURE and 'custGeom' in etree_str(sh._element))==3
+    assert sorted(str(sh.chart.chart_type).split()[0] for sh in prs.slides[18].shapes if sh.has_chart)==['BUBBLE','PIE','RADAR_FILLED','XY_SCATTER']
     assert sorted(round(sh.rotation) for sh in prs.slides[16].shapes if sh.rotation)==[348,348,352,352,354,354]  # 17: turned stickers
     assert 'presetClass="path"' in etree_str(prs.slides[15]._element)  # the 16th slide shows the motions
     assert 'videoFile' in prs.slides[14].shapes._spTree.xml  # the 15th slide plays a clip
     assert not _schema_problems(tmp_path/'st'/'selftest.pptx')  # every part, against the ISO schema
     checklist=(tmp_path/'st'/'selftest-checklist.md').read_text(encoding='utf-8')
-    assert checklist.count('\n18. ')==1 and '색 막대가 3초' in checklist and '상자를 아래로 끌어' in checklist and 'PDF에서도' in checklist and '띄어쓰기에서' in checklist and '글꼴' in msg
+    assert checklist.count('\n19. ')==1 and '색 막대가 3초' in checklist and '상자를 아래로 끌어' in checklist and 'PDF에서도' in checklist and '띄어쓰기에서' in checklist and '글꼴' in msg
 
 
 def test_combo_and_area_charts(tmp_path):
@@ -2770,3 +2771,77 @@ def test_working_artifact_screens_and_strike_through(tmp_path):
         ui('event', ['제목'])
     with pytest.raises(ValueError, match='checklist 항목'):
         ui('checklist', ['그냥 글'])
+
+
+# ---------- 0.14.0: scatter, bubble, radar, pie ----------
+
+def test_scatter_bubble_radar_and_pie_are_native_charts(tmp_path):
+    from pptx.enum.chart import XL_TICK_LABEL_POSITION
+    def chart(cid, x, spec):
+        return (f'<div data-pptx="chart" data-source="{cid}" style="left:{x}px;top:80px;width:380px;height:300px"></div>'
+                f'<script type="application/json" id="{cid}">{json.dumps(spec, ensure_ascii=False)}</script>')
+    sc = {'type': 'scatter', 'source': '가상', 'xLabel': '성장률(%)', 'yLabel': '점유율', 'cross': [10, 1.0],
+          'series': [{'name': '사업부', 'points': [[4, 1.6], [14, 1.4], [16, 0.5]], 'labels': ['가전', '모바일', '클라우드']}]}
+    bb = {'type': 'bubble', 'source': '가상', 'series': [{'name': '자사', 'points': [[12, 4.2, 320], [30, 2.1, 540]]},
+                                                       {'name': '경쟁사', 'points': [[22, 3.4, 410]]}]}
+    rd = {'type': 'radar', 'source': '가상', 'categories': ['품질', '가격', '속도', '지원'], 'maxValue': 5, 'fill': True,
+          'series': [{'name': '자사', 'values': [4.5, 3.2, 4.0, 3.8]}, {'name': '경쟁사', 'values': [3.6, 4.4, 3.1, 3.0]}]}
+    pie = {'type': 'pie', 'source': '가상', 'categories': ['국내', '해외'], 'series': [{'name': '매출', 'values': [70, 30]}]}
+    body = chart('a', 0, sc) + chart('b', 420, bb) + chart('c', 840, rd) + chart('d', 0, pie).replace('top:80px', 'top:400px')
+    data = html_deck._measure(html_deck_chart_page(tmp_path, body))
+    out = tmp_path / 'c.pptx'
+    html_deck._assemble(data, out)
+    charts = [s for s in Presentation(out).slides[0].shapes if s.has_chart]
+    assert [c.chart.chart_type for c in charts] == [XL_CHART_TYPE.XY_SCATTER, XL_CHART_TYPE.BUBBLE, XL_CHART_TYPE.RADAR_FILLED, XL_CHART_TYPE.PIE]
+    scatter = charts[0].chart
+    x, y = scatter.category_axis, scatter.value_axis
+    assert (x.minimum_scale, x.maximum_scale, x.major_unit) == (0, 20, 5) and (y.minimum_scale, y.maximum_scale) == (0, 2)
+    assert y.crosses_at == 1.0 and x.crosses_at == 10  # the axes meet at the cross: four quadrants
+    assert x.tick_label_position == XL_TICK_LABEL_POSITION.LOW and not y.has_major_gridlines
+    labels = [p.data_label.text_frame.text for p in scatter.series[0].points]
+    assert labels == ['가전', '모바일', '클라우드'] and x.axis_title.text_frame.text == '성장률(%)'
+    xml = charts[1].chart._chartSpace.xml
+    assert 'bubbleScale val="100"' in xml and '<a:alpha val="75000"/>' in xml and len(charts[1].chart.series) == 2
+    assert '<a:alpha val="22000"/>' in charts[2].chart._chartSpace.xml and charts[2].chart.value_axis.maximum_scale == 5
+    assert charts[3].chart.has_legend and charts[3].chart.plots[0].data_labels.show_percentage
+    assert html_deck._nice(8, 30, True) == (0, 35, 5) and html_deck._nice(2.1, 5.0, True) == (1.5, 5.5, 0.5)
+    for bad, msg in (({**sc, 'series': [{'name': 'x', 'points': [[1]]}]}, r'\[x, y\]'),
+                     ({**rd, 'categories': ['a', 'b'], 'series': [{'name': 'x', 'values': [1, 2]}]}, '3개 이상'),
+                     ({**sc, 'cross': [1]}, 'cross')):
+        with pytest.raises(ValueError, match=msg):
+            html_deck._assemble(html_deck._measure(html_deck_chart_page(tmp_path, chart('e', 0, bad))), tmp_path / 'x.pptx')
+
+
+def html_deck_chart_page(tmp_path, body):
+    """A page with the bundled chart scripts, for chart tests."""
+    assets = tmp_path / 'charts.assets'
+    if not assets.exists():
+        shutil.copytree(html_deck.HERE / 'system', assets, ignore=shutil.ignore_patterns('examples', 'showcase', 'components', 'assets'))
+    source = tmp_path / 'charts.html'
+    source.write_text('<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="charts.assets/tokens.css">'
+                      '<link rel="stylesheet" href="charts.assets/system.css"><section class="slide strategy">' + body + '</section>'
+                      '<script src="charts.assets/chart.umd.js"></script><script src="charts.assets/charts.js"></script>', encoding='utf-8')
+    return source
+
+
+def test_report_bullets_hang_under_their_text_and_keep_their_lines(tmp_path):
+    from pptkit.html_bullets import bullets, parse
+    assert parse(['□ 배경', '  ○ 근거', '    - 세부', '※ 주석', '판단', '  * 근거', '    * 세부', '      * 더']) == [
+        (1, '□', '배경'), (2, '○', '근거'), (3, '-', '세부'), (0, '※', '주석'), (1, '□', '판단'), (2, '○', '근거'), (3, '-', '세부'), (4, '·', '더')]
+    long = '전화·메일·채팅이 따로 접수되어 같은 고객을 평균 1.6회 중복 응대하고 있어 처리 기간이 길어지고 재문의가 늘어나는 악순환이 생김'
+    part = bullets(['□ 문의량은 늘었지만 인력은 그대로임', '  ○ 월 문의 **12,400건**(전년 대비 +21%)', f'    - {long}', '※ 가상 수치'],
+                   64, 200, 700, 400, 20, '#1F4E9C')
+    assert part.startswith('<!-- bullets 4문단') and '<b style="color:#1F4E9C">12,400건</b>' in part
+    data = html_deck._measure(_part_deck(tmp_path, part))  # every line fits its box: no overflow
+    texts = [e for e in data['slides'][0]['entries'] if e['kind'] == 'text']
+    marks, bodies = texts[0::2], texts[1::2]
+    assert [''.join(r['text'] for r in m['runs']) for m in marks] == ['□', '○', '-', '※']
+    assert all(b['box']['x'] > m['box']['x'] for m, b in zip(marks, bodies))  # the text hangs right of its mark
+    third = bodies[2]
+    assert ''.join(r['text'] for r in third['runs']).count('\n') >= 1 and third['box']['h'] >= 2 * 28  # wrapped at our breaks
+    assert bodies[3]['box']['y'] >= third['box']['y'] + third['box']['h']  # the note starts under the long line
+    assert next(r for r in bodies[1]['runs'] if '12,400' in r['text'])['bold']
+    with pytest.raises(ValueError, match='--height'):
+        bullets(['□ ' + long] * 12, 64, 200, 500, 200)
+    with pytest.raises(ValueError, match='넣을 줄'):
+        bullets(['   '])

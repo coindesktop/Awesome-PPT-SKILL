@@ -31,6 +31,8 @@
 | Pretendard 말고 다른 한글 글꼴 | `pptkit html fonts --list` → `pptkit html fonts --add 고운바탕 --deck deck.html`, head에 `deck.assets/fonts/fonts.css` 링크 | 본문은 Pretendard로 두고 제목·인용·손글씨 한마디에만 쓴다. PPT를 여는 PC마다 `fonts --install --deck deck.html` 필요 |
 | 사진 위 제목(표지·간지) | 사진 `img` 다음에 `linear-gradient` 덮개 shape, 그 위에 흰 글 | 덮개가 글 쪽만 어둡게. 대비 줄이 나오면 덮개를 진하게 |
 | 숫자·문장 하나 짚기 | `pptkit html mark circle\|underline\|highlight\|arrow\|box\|check\|cross` | 한 장에 한두 개. 형광펜은 글보다 앞(DOM 위쪽)에 |
+| 한국식 보고서의 □ ○ - 개조식 문단 | `pptkit html bullets "□ 판단" "  ○ 근거" "    - 세부" "※ 주석"` (`--design report` 견본) | 한 줄에 한 뜻. 숫자는 `**강조**`. □가 셋을 넘으면 장을 나눈다 |
+| 두 지표의 위치·규모·균형 | 차트 `type`: `scatter`(사분면 `cross`), `bubble`(크기), `radar`(평가 축), `pie` | 점마다 `labels`로 이름을 단다. 점이 2~3개면 `diagram matrix` |
 | 어떤 부품이 있는지 한눈에 | `pptkit html assets`(종류와 예시 명령), `--sheet 폴더`면 장식·스티커·화면·배경 견본 장표 PNG | 사용자에게 고르게 할 때 견본 장표를 보여 준다 |
 | 빈 여백·사진 뒤의 장식 | `pptkit html deco blob\|wave\|dots\|halftone\|grid\|plus\|rings\|arc\|squiggle\|stripes\|sparkle\|confetti\|corner` | 장식은 한 장에 한두 개, 내용보다 앞(DOM 위쪽)에. confetti·sparkle은 축하·성과 장표에만 |
 | 딱지·말풍선·리본·도장·메모지·라벨 | `pptkit html sticker burst "NEW"`, `bubble "한마디" --tail br`, `ribbon`, `stamp "승인"`, `note`, `pill "진행 중"` (`--tilt` 기울기) | 가볍게 만들 때 쓰는 요소다. 보고서에는 pill(상태 표시)만 |

@@ -1,5 +1,6 @@
 // The same JSON is consumed by Chart.js for preview and python-pptx for export.
-// Types: column, bar, line, stacked-column, stacked-bar, percent-column, percent-bar, doughnut, combo, area, stacked-area.
+// Types: column, bar, line, stacked-column, stacked-bar, percent-column, percent-bar, doughnut, pie, combo, area, stacked-area,
+// waterfall, scatter, bubble (points [x,y] / [x,y,size], "labels", "cross":[x,y]), radar (categories are the spokes).
 // combo: series with "as":"line" are lines, on a right-hand axis when one says "axis":"right".
 // Canvas text does not wait for a web font nobody has asked for yet: load the chart fonts, then draw.
 const pptkitChartFonts=[...new Set([...document.querySelectorAll('[data-pptx="chart"]')].map(el=>{
@@ -22,6 +23,60 @@ const pptkitWaterfall=spec=>{
 const pptkitFormat=code=>{const first=code.split(';')[0], pre=(first.match(/^"([^"]*)"/)||[,''])[1],
   post=(first.match(/"([^"]*)"$/)||[,''])[1], d=((first.match(/0\.(0+)/)||[,''])[1]).length, comma=first.includes(',');
   return v=>pre+(comma?v.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d}):v.toFixed(d))+(post!==pre||!pre?post:'');};
+// scatter / bubble: the axes, labels beside the points, and (with "cross") the two axes through one point, as the
+// PowerPoint export draws them. A bubble's area follows its size; the largest is a quarter of the plot's short side.
+// The axis bounds and step of html_deck._nice: 4 to 6 round steps, from 0 when the data sit well above it.
+const pptkitNice=(lo,hi,pad)=>{if(lo>=0&&lo<0.4*hi)lo=0;const span=(hi-lo)||Math.abs(hi)||1;
+  let step=10**Math.floor(Math.log10(span/5));for(const m of [1,2,2.5,5,10]){if(span/(step*m)<=6){step*=m;break;}}
+  let low=Math.floor(lo/step)*step,high=Math.ceil(hi/step)*step;
+  if(pad){low=(lo!==0||low<0)?low-step:low;high+=step;}if(high===low)high=low+step;
+  return [Math.round(low*1e10)/1e10,Math.round(high*1e10)/1e10,step];};
+const pptkitXY=(canvas,spec,colors,hex,ticks,format)=>{
+  const bubble=spec.type==='bubble', cross=spec.cross;
+  const biggest=Math.max(1e-9,...spec.series.flatMap(s=>s.points.map(p=>p[2]||0)));
+  const box=canvas.parentElement.getBoundingClientRect(), side=Math.max(60,Math.min(box.width-90,box.height-110));
+  const bound=k=>{const v=spec.series.flatMap(s=>s.points.map(p=>p[k])).concat(cross?[cross[k]]:[]);
+    const [lo,hi,step]=pptkitNice(Math.min(...v),Math.max(...v),bubble);const n='xy'[k];
+    const d=step<1?Math.max(0,-Math.floor(Math.log10(step)+1e-9)):0;
+    return {min:spec[n+'Min']??lo,max:spec[n+'Max']??hi,step:spec[n+'Step']??step,code:spec[n+'Format']||('#,##0'+(d?'.'+'0'.repeat(d):''))};};
+  const bx=bound(0),by=bound(1);
+  const alpha=(c,a)=>{const h=String(c).replace('#','');return `rgba(${[0,2,4].map(k=>parseInt(h.slice(k,k+2),16)).join(',')},${a})`;};
+  const datasets=spec.series.map((s,k)=>{const c=hex(s.color)||colors[k%colors.length];
+    return {label:s.name,pptkitLabels:s.labels||[],
+      data:s.points.map(p=>({x:p[0],y:p[1],r:bubble?Math.sqrt((p[2]||0)/biggest)*side*0.125*(spec.bubbleScale||100)/100:undefined})),
+      backgroundColor:bubble?alpha(c,spec.bubbleOpacity??0.75):c,borderColor:hex(spec.surface)||'#FFFFFF',borderWidth:bubble?1:1.5,
+      pointRadius:(spec.markerSize||10)*0.67,pointHoverRadius:(spec.markerSize||10)*0.67};});
+  const axis=(b,label,grid)=>({type:'linear',min:b.min,max:b.max,
+    ticks:{...ticks,stepSize:b.step,callback:v=>format(b.code)(v)},grid:{display:grid,color:spec.gridColor||'#DBE3DD',drawTicks:false},
+    border:{display:false},title:{display:!!label,text:label,color:ticks.color,font:ticks.font}});
+  const labels={id:'pptkitPointLabels',afterDatasetsDraw(chart){const g=chart.ctx;g.save();
+    g.font=`${ticks.font.size}px ${ticks.font.family}`;g.fillStyle=ticks.color;g.textBaseline='middle';
+    chart.data.datasets.forEach((ds,di)=>chart.getDatasetMeta(di).data.forEach((el,i)=>{const t=ds.pptkitLabels[i];if(!t)return;
+      const r=el.options.radius||6;
+      if(bubble&&spec.labelsInside){g.textAlign='center';g.fillText(t,el.x,el.y);}else{g.textAlign='left';g.fillText(t,el.x+r+6,el.y);}}));
+    g.restore();}};
+  const quad={id:'pptkitCross',beforeDatasetsDraw(chart){if(!cross)return;const g=chart.ctx,a=chart.chartArea;
+    const x=chart.scales.x.getPixelForValue(cross[0]),y=chart.scales.y.getPixelForValue(cross[1]);
+    g.save();g.strokeStyle=hex(spec.crossColor)||'#9AA5B1';g.lineWidth=1.33;g.beginPath();
+    g.moveTo(x,a.top);g.lineTo(x,a.bottom);g.moveTo(a.left,y);g.lineTo(a.right,y);g.stroke();g.restore();}};
+  new Chart(canvas,{type:bubble?'bubble':'scatter',data:{datasets},options:{animation:false,responsive:true,maintainAspectRatio:false,
+    plugins:{legend:{display:spec.series.length>1,position:spec.legend||'bottom',labels:{color:ticks.color,font:ticks.font,usePointStyle:true,boxWidth:8,padding:20}},
+      tooltip:{enabled:false}},layout:{padding:{top:16,right:24}},
+    scales:{x:axis(bx,spec.xLabel,false),y:axis(by,spec.yLabel,!cross)}},
+    plugins:[labels,quad]});
+};
+// radar: the spokes are the categories; lines with points, or shaded areas with "fill".
+const pptkitRadar=(canvas,spec,colors,hex,ticks)=>{
+  const alpha=(c,a)=>{const h=String(c).replace('#','');return `rgba(${[0,2,4].map(k=>parseInt(h.slice(k,k+2),16)).join(',')},${a})`;};
+  new Chart(canvas,{type:'radar',data:{labels:spec.categories,datasets:spec.series.map((s,k)=>{const c=hex(s.color)||colors[k%colors.length];
+    return {label:s.name,data:s.values,borderColor:c,borderWidth:3,backgroundColor:spec.fill?alpha(c,spec.fillOpacity??0.22):'rgba(0,0,0,0)',
+      fill:!!spec.fill,pointRadius:spec.fill?0:4,pointBackgroundColor:c,pointBorderColor:hex(spec.surface)||'#FFFFFF'};})},
+    options:{animation:false,responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:spec.series.length>1,position:spec.legend||'bottom',labels:{color:ticks.color,font:ticks.font,usePointStyle:true,boxWidth:8,padding:20}},
+        tooltip:{enabled:false}},
+      scales:{r:{min:spec.minValue??0,max:spec.maxValue,ticks:{...ticks,stepSize:spec.majorUnit,backdropColor:'rgba(0,0,0,0)'},
+        pointLabels:{color:ticks.color,font:ticks.font},grid:{color:spec.gridColor||'#DBE3DD'},angleLines:{color:spec.gridColor||'#DBE3DD'}}}}});
+};
 window.pptkitReady=Promise.all(pptkitChartFonts.flatMap(f=>[`16px "${f}"`,`700 16px "${f}"`].map(q=>document.fonts.load(q).catch(()=>[]))))
   .then(()=>document.fonts.ready).then(()=>{
   const palette=['#315EF5','#F28C28','#13A89E','#8E5CD9','#C9CED6'];
@@ -29,13 +84,15 @@ window.pptkitReady=Promise.all(pptkitChartFonts.flatMap(f=>[`16px "${f}"`,`700 1
     let spec=JSON.parse(document.getElementById(el.dataset.source).textContent);
     if(spec.type==='waterfall')spec=pptkitWaterfall(spec);
     const canvas=document.createElement('canvas');el.appendChild(canvas);
-    const type=spec.type, line=type==='line', donut=type==='doughnut', combo=type==='combo', area=type.endsWith('area');
+    const type=spec.type, line=type==='line', donut=type==='doughnut'||type==='pie', combo=type==='combo', area=type.endsWith('area');
     const asLine=s=>combo&&(s.as==='line'||s.line===true), right=combo&&spec.series.some(s=>asLine(s)&&(s.axis==='right'||s.axis==='secondary'));
     const horizontal=type.endsWith('bar'), stacked=/^(stacked|percent)/.test(type), percent=type.startsWith('percent');
     const colors=(spec.colors||palette).map(c=>c.startsWith('#')?c:'#'+c);
     const hex=c=>c&&!String(c).startsWith('#')?'#'+c:c;
-    const totals=spec.categories.map((_,i)=>spec.series.reduce((t,s)=>t+s.values[i],0)||1);
     const ticks={font:{family:spec.font||'Pretendard',size:spec.fontSize||16},color:spec.labelColor||'#61716B',padding:10};
+    if(type==='scatter'||type==='bubble'){pptkitXY(canvas,spec,colors,hex,ticks,pptkitFormat);continue;}
+    if(type==='radar'){pptkitRadar(canvas,spec,colors,hex,ticks);continue;}
+    const totals=spec.categories.map((_,i)=>spec.series.reduce((t,s)=>t+s.values[i],0)||1);
     // Value labels drawn the way the PowerPoint export places them, so the HTML review shows what the deck shows.
     const fmtCode=spec.labelFormat||(percent?'0"%"':spec.numberFormat||'#,##0');
     const decimals=((fmtCode.match(/0\.(0+)/)||[,''])[1]).length;
@@ -76,7 +133,7 @@ window.pptkitReady=Promise.all(pptkitChartFonts.flatMap(f=>[`16px "${f}"`,`700 1
       const s=spec.series[0];
       new Chart(canvas,{type:'doughnut',data:{labels:spec.categories,datasets:[{data:s.values,
         backgroundColor:(s.colors||colors).map(hex),borderColor:hex(spec.surface)||'#FFFFFF',borderWidth:2}]},
-        options:{animation:false,responsive:true,maintainAspectRatio:false,cutout:(spec.hole||60)+'%',
+        options:{animation:false,responsive:true,maintainAspectRatio:false,cutout:type==='pie'?0:(spec.hole||60)+'%',
           plugins:{legend,tooltip:{enabled:false}}},plugins:[valueLabels]});
       continue;
     }

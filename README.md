@@ -5,7 +5,7 @@
 - 새 자료는 HTML/CSS로 구도를 만들고 브라우저에서 확인한 뒤 PPT로 변환합니다. 텍스트·기본 도형·표·지원 차트는 네이티브 객체로 남습니다. 전체 장표 이미지로의 자동 대체는 없습니다.
 - 사진·제품 화면은 로컬 원본 에셋으로 사용합니다. 설명·라벨·수치는 별도 편집형 요소로 유지합니다. 반복 보고는 기존 `deck.md` 경로를 계속 사용할 수 있습니다.
 - 덱 구성은 지어내지 않습니다. 목적(피칭, 고객 제안, 보고, 기획안, 교육)을 묻고, 검증된 구성안(VC 시드, Sequoia, 트랙션 우선, 데모데이, 정부지원사업 PSST 등)을 보여 주고, 사용자가 고른 구성으로 만듭니다.
-- 새 자료에는 **PPTKIT Studio**의 세 방향을 적용합니다. 편집형·제품형·전략형은 색뿐 아니라 타이포 비율·정보 밀도·구도·에셋 사용법이 다릅니다. 실제 HTML 견본 18장과 토큰·서체·차트 도구를 함께 제공합니다. [디자인 시스템](DESIGN.md)
+- 새 자료에는 **PPTKIT Studio**의 세 방향을 적용합니다. 편집형·제품형·전략형은 색뿐 아니라 타이포 비율·정보 밀도·구도·에셋 사용법이 다릅니다. 한국식 개조식 보고서(`report`)와 포트폴리오 시작 파일도 있습니다. 실제 HTML 견본과 토큰·서체·차트 도구를 함께 제공합니다. [디자인 시스템](DESIGN.md)
 - 서비스·교육 제안은 **이용자가 실제로 받거나 쓰는 것**부터 찾습니다. 안내지·기록지·검토지·실행 조건표의 편집형 예제 3장을 추가로 제공하며, 운영안의 인원·물량·예산·담당을 맞추는 기준도 스킬에 포함합니다.
 
 **[세 방향의 실제 PPT 견본 보기 →](docs/studio.md)**
@@ -107,6 +107,8 @@ Claude Code에서 "이 CSV로 본부장 보고용 PPT 8장 만들어줘"처럼 �
 | 장식 도형 | `pptkit html deco blob\|wave\|dots\|halftone\|grid\|plus\|rings\|arc\|squiggle\|stripes\|sparkle\|confetti\|corner` | 덱 강조색으로 그리는 편집형 자유형(투명도 포함), 모든 점이 준 상자 안, 같은 명령은 같은 모양(`--seed`로 다른 모양) |
 | 스티커 | `pptkit html sticker burst "NEW"` · `bubble` · `ribbon` · `stamp` · `note` · `pill` (`--tilt`) | 별 딱지·말풍선·리본·도장·메모지·라벨, 글은 따로 편집, 도형과 글이 같은 중심으로 기울어짐 |
 | 앱 화면 | `pptkit html ui chat\|notify\|mail\|form\|post\|search\|dialog "…"` | 메신저 대화·푸시 알림·메일·신청 양식(오류 표시)·SNS 게시물·검색 결과·확인 창을 도형·글·아이콘으로, 번들 서체로 글 폭을 재서 말풍선·카드 크기를 맞춤, 브랜드 없는 일반형 |
+| 개조식 문단 | `pptkit html bullets "□ 판단" "  ○ 근거" "    - 세부" "※ 주석"` | 기호에 매달린 줄바꿈, 줄을 직접 나눠 HTML·PPT 줄 일치, `**강조**`, 높이 초과 시 필요한 높이 안내. `--design report` 견본 6장 |
+| 산점도·버블·레이더·원형 | 차트 JSON `"type":"scatter\|bubble\|radar\|pie"` | PowerPoint 네이티브(데이터 편집 가능), 점 이름표, `"cross":[x,y]` 사분면 축, 축 범위·간격을 미리보기와 똑같이 계산 |
 | 사용물 화면 | `pptkit html ui survey\|ticket\|receipt\|event\|kanban\|checklist "…"` | 설문지(척도·선택·서술)·QR 입장권·톱니 영수증·날짜 블록 일정 카드·칸반·진행률 체크리스트(취소선) |
 | 사진 모양 | `pptkit html frame arch\|circle\|pill\|squircle\|blob\|leaf\|hexagon\|diamond\|slant\|wave\|notch\|corner 사진 --deck d.html [--back 16]` | PowerPoint 그림도 같은 윤곽으로 잘림(그림 바꾸기 뒤에도 모양 유지), 덱 폴더 밖 사진은 복사, 뒤 테두리 |
 | 사진 색 맞춤 | `pptkit html tone 사진 --deck d.html --mode duotone\|mono\|tint` | 덱 강조색 듀오톤·흑백·색 입히기 사본(원본 유지), `frame --tone`으로 자르면서 |

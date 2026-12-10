@@ -227,6 +227,103 @@ def strategy():
     return slides
 
 
+def report():
+    """The `pptkit html init --design report` starter: a Korean internal report (개조식). A section label and title
+    over an accent rule, one governing message per slide in a shaded box, □ ○ - paragraphs from pptkit html bullets,
+    dense tables with units, a footnote line, and a closing request box. The team, numbers and plan are fictional."""
+    from pptkit.html_bullets import bullets
+    acc='#1F4E9C'
+    src='디자인 검증용 가상 자료'
+    def head(label,title,n,source=src):
+        return (t(label,64,30,900,'label accent')+t(title,64,56,1152,'title',tag='h2')+r(64,108,1152,2,'var(--accent)')
+                +t('※ '+source,64,676,1040,'caption muted')+t(f'- {n} -',1104,676,112,'caption muted','text-align:right'))
+    def message(text,y=128):
+        return (r(64,y,1152,62,'var(--panel)')+r(64,y,6,62,'var(--accent)')
+                +t(text,92,y+17,1100,'detail','font-weight:700'))
+    def grid(x,y,w,widths,rows,num=(),highlight=None,fills=None):
+        cols=''.join(f'<col style="width:{v}%">' for v in widths)
+        body=''
+        for i,row in enumerate(rows):
+            tag='th' if i==0 else 'td'
+            cells=''
+            for j,v in enumerate(row):
+                style=[]
+                if j in num: style.append('text-align:right')
+                if i and fills and fills.get((i,j)): style.append(f'background:{fills[(i,j)]}')
+                if i and j==0: style.append('font-weight:700')
+                cells+=f'<{tag}'+(f' style="{";".join(style)}"' if style else '')+f'>{v}</{tag}>'
+            body+=f'<tr class="{"highlight" if i==highlight else ""}">{cells}</tr>'
+        return f'<table data-pptx="table" style="left:{x}px;top:{y}px;width:{w}px"><colgroup>{cols}</colgroup>{body}</table>'
+    slides=[]
+    # 1. cover
+    c=r(0,0,1280,10,'var(--accent)')
+    c+=r(1096,54,120,36,'var(--surface)','border:1.5px solid var(--accent);border-radius:18px')+t('검토용',1096,61,120,'label accent','text-align:center;letter-spacing:0')
+    c+=t('2026년 하반기 · 고객경험',64,200,800,'label accent')
+    c+=t('고객 문의 처리<br>개선 계획(안)',60,238,900,'cover',tag='h1')
+    c+=t('접수 창구 통합과 시범 운영 승인 요청',64,392,900,'detail muted')
+    c+=r(64,496,1152,1,'var(--line)')
+    c+=t('2026. 9.',64,524,300,'detail','font-weight:700')+t('고객경험팀',64,560,300,'detail muted')
+    c+=t('※ '+src+'(팀·수치·계획은 예시)',64,676,1100,'caption muted')
+    slides.append(slide('report',c,'보고서형 표지. 제목에는 무엇을 하려는지(개선 계획)와 단계(안)를 쓰고, 날짜와 작성 부서를 아래에 둔다.'))
+    # 2. contents
+    c=head('CONTENTS','목차',2)
+    items=[('Ⅰ','추진 배경','문의는 늘었지만 처리 방식은 그대로'),('Ⅱ','현황 및 문제점','채널별 문의·처리 기간'),
+           ('Ⅲ','개선 방안','창구 통합·자동 상향·답변 모음'),('Ⅳ','추진 일정 및 건의 사항','10월~1월 시범 운영, 승인 요청')]
+    for i,(num,title,desc) in enumerate(items):
+        y=160+i*112
+        c+=t(num,64,y,80,'subhead accent')+t(title,150,y+4,520,'subhead')+t(desc,700,y+12,516,'detail muted')
+        c+=r(64,y+80,1152,1,'var(--line)')
+    slides.append(slide('report',c,'목차. 로마 숫자 장 번호와 장 제목, 오른쪽에 그 장의 요지 한 줄.'))
+    # 3. background
+    c=head('Ⅰ. 추진 배경','문의는 늘었지만 처리 방식은 3년째 같습니다',3,'자료: 상담 시스템 기록(2026. 1.~6.) · '+src)
+    c+=message('접수 창구가 셋으로 나뉘어 같은 고객을 여러 번 응대하고, 처리 기간이 길어져 재문의가 늘고 있음')
+    c+=bullets(['□ 문의량은 늘었지만 인력과 처리 방식은 그대로임',
+                '  ○ 월 문의 **12,400건**(전년 대비 +21%), 상담 인력 18명은 동일',
+                '    - 전화·메일·채팅이 따로 접수되어 같은 고객을 평균 1.6회 중복 응대',
+                '  ○ 처리 기간 평균 **3.2일**, 재문의 비율 18%(전년 대비 +5%p)',
+                '□ 처리 지연이 이탈로 이어지는 신호가 보임',
+                '  ○ 처리 3일 초과 고객의 다음 분기 재구매율 **-9%p**',
+                '  ○ 상담 만족도 3.6점(5점 만점)으로 2분기 연속 하락',
+                '※ 재구매율은 같은 기간 처리 3일 이하 고객과 비교한 값'],64,232,1152,420,23,acc).split('\n',1)[1]
+    slides.append(slide('report',c,'개조식 본문: pptkit html bullets. □는 판단, ○는 근거, -는 세부. 한 줄에 한 뜻, 숫자는 **로 강조.'))
+    # 4. status
+    c=head('Ⅱ. 현황 및 문제점','채팅 문의가 절반을 넘었고, 처리도 가장 오래 걸립니다',4,'자료: 상담 시스템 기록(2026. 1.~6.) · '+src)
+    c+=message('채팅 비중 54%, 평균 처리 3.6일: 늘어난 문의가 가장 느린 창구로 몰리고 있음')
+    c+=t('(단위: 건, %, 일)',64,214,560,'caption muted','text-align:right')
+    c+=grid(64,240,560,[28,24,20,28],[['채널','월 문의','비중','평균 처리'],['전화','3,100','25','1.8'],['메일','2,600','21','3.9'],
+            ['채팅','6,700','54','3.6'],['합계','12,400','100','3.2']],num=(1,2,3),highlight=3)
+    c+=t('월별 문의 건수(천 건)',680,214,536,'label muted')
+    c+=chart('report-volume',664,240,552,300,['1월','2월','3월','4월','5월','6월'],[9.8,10.4,11.1,11.6,12.0,12.4],kind='column',color=acc,maxvalue=15,unit=5)
+    c+=bullets(['○ 6개월 사이 문의 **+27%**, 증가분의 대부분이 채팅','○ 메일은 건수는 적지만 처리 기간이 가장 김(3.9일)'],64,560,1152,90,18,acc).split('\n',1)[1]
+    slides.append(slide('report',c,'현황: 표에는 단위를 오른쪽 위에, 강조 행은 하나. 차트와 표의 숫자는 같은 자료에서. 아래에 읽는 법 두 줄.'))
+    # 5. plan
+    c=head('Ⅲ. 개선 방안','창구를 하나로 묶고, 3일이 넘는 문의는 자동으로 올립니다',5)
+    c+=message('세 가지 과제로 평균 처리 기간을 3.2일에서 1.5일로 줄이는 것이 목표임')
+    c+=grid(64,222,1152,[18,52,15,15],[['과제','주요 내용','담당','시기'],
+            ['① 접수 창구 통합','○ 전화·메일·채팅을 한 화면에서 접수<br>○ 고객별 이전 문의 이력을 함께 표시','상담운영파트','10월'],
+            ['② 자동 상향','○ 접수 후 3일이 지나면 담당 파트장에게 자동 알림<br>○ 상향 건은 주간 회의에서 원인 분류','상담운영파트','11월'],
+            ['③ 답변 모음 정비','○ 자주 묻는 질문 120건을 표준 답변으로 정리<br>○ 채팅 첫 응답에 표준 답변 추천','고객지원파트','11~12월']])
+    c+=r(64,500,1152,64,'var(--panel)')+t('목표',88,521,100,'label accent')
+    c+=t('평균 처리 3.2일 → 1.5일 · 재문의 18% → 10% · 상담 만족도 3.6 → 4.0점',170,518,1030,'detail','font-weight:700')
+    slides.append(slide('report',c,'개선 방안: 과제·내용·담당·시기를 한 표에. 목표는 측정할 수 있는 숫자로 표 아래 한 줄.'))
+    # 6. schedule and request
+    c=head('Ⅳ. 추진 일정 및 건의 사항','10월부터 4개월 시범 운영 후 확대 여부를 정합니다',6)
+    on='#C9D6EE'
+    c+=grid(64,140,700,[34,16.5,16.5,16.5,16.5],[['과제','10월','11월','12월','1월'],['① 접수 창구 통합','','','',''],
+            ['② 자동 상향','','','',''],['③ 답변 모음 정비','','','',''],['중간·결과 보고','','중간','','결과']],
+            fills={(1,1):on,(1,2):on,(1,3):on,(1,4):on,(2,2):on,(2,3):on,(2,4):on,(3,2):on,(3,3):on})
+    c+=t('기대 효과',64,416,300,'label accent')+r(64,446,700,1,'var(--line)')
+    c+=bullets(['○ 중복 응대가 줄어 상담원 1인당 하루 처리 **+6건**','○ 3일 넘는 문의를 주간 단위로 원인별 관리',
+                '○ 1월 결과로 전사 확대 여부를 숫자로 판단'],64,464,700,180,20,acc).split('\n',1)[1]
+    c+=r(812,140,404,330,'var(--panel)','border:2px solid var(--accent)')
+    c+=t('건의 사항',840,164,340,'subhead accent','font-size:26px!important')
+    c+=bullets(['○ 시범 운영 예산 **1.2억 원** 승인','  - 통합 접수 도구 사용료 0.8억 원','  - 상담원 교육 0.4억 원',
+                '○ 상담 인력 2명 재배치 협조','○ 12월 중간 보고 일정 확정'],840,222,350,230,20,acc).split('\n',1)[1]
+    c+=t('※ 예산 세부 내역은 붙임 1 참조',812,486,404,'caption muted')
+    slides.append(slide('report',c,'마무리: 왼쪽은 언제 무엇을, 오른쪽 상자는 결정권자에게 요청하는 것. 요청은 금액·인원·날짜로.'))
+    return slides
+
+
 def working_artifacts():
     """Reusable native objects, with proposed forms visibly distinguished from facts."""
     slides=[]
@@ -727,7 +824,7 @@ def portfolio_deck():
 
 def main():
     compile_tokens()
-    modes={'editorial':editorial(),'product':product(),'strategy':strategy(),'portfolio':portfolio_deck()}
+    modes={'editorial':editorial(),'product':product(),'strategy':strategy(),'report':report(),'portfolio':portfolio_deck()}
     for name,slides in modes.items():
         (SYSTEM/'examples'/f'{name}.html').write_text(document(name,slides),encoding='utf-8')
     components=SYSTEM/'components'

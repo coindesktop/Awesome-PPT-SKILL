@@ -23,7 +23,15 @@
     {"id":"review-worksheet","example_file":"components/working-artifacts.html","example_slide":2,"use":"원문·판단 기준·수정란으로 교육 실습 설명","slots":"왼쪽 학습 행동 + 오른쪽 크게 보이는 검토지","overflow":"실습별로 장표 분리","native":"text + shape"},
     {"id":"operating-gate","example_file":"components/working-artifacts.html","example_slide":3,"use":"운영 전 확인할 조건과 미충족 시 조치","slots":"결론 + 조건·확인 자료·조치의 3열 표","overflow":"핵심 조건만 본문, 상세 조건은 부록","native":"table + text"}
   ],
-  "strategy":[
+    "report":[
+    {"id":"report-cover","specimen_slide":1,"use":"보고서 표지","slots":"부서·시기 라벨 + 제목 2줄((안) 표기) + 부제 한 줄, 아래 날짜·작성 부서, 오른쪽 위 검토 단계","overflow":"제목은 무엇을 하려는지 한 줄로, 배경 설명은 부제로"},
+    {"id":"report-contents","specimen_slide":2,"use":"목차","slots":"로마 숫자 장 번호 + 장 제목 + 장 요지 한 줄, 4~6개","overflow":"장이 6개를 넘으면 부록으로 분리"},
+    {"id":"governing-bullets","specimen_slide":3,"use":"추진 배경·문제 정의(개조식)","slots":"거버닝 메시지 상자 + pptkit html bullets(□ 판단, ○ 근거, - 세부, ※ 주석)","overflow":"□가 셋을 넘으면 장을 나누고, 한 줄에 한 뜻으로 줄임"},
+    {"id":"table-chart-evidence","specimen_slide":4,"use":"현황 수치","slots":"거버닝 메시지 + 왼쪽 단위 표기 표(강조 행 하나) + 오른쪽 네이티브 차트 + 아래 읽는 법 두 줄","overflow":"표가 7행을 넘으면 붙임으로, 본문에는 요약 표"},
+    {"id":"task-table","specimen_slide":5,"use":"개선 방안·과제","slots":"거버닝 메시지 + 과제·주요 내용·담당·시기 표 + 측정 가능한 목표 상자","overflow":"과제가 다섯을 넘으면 우선순위 3개만 본문에"},
+    {"id":"schedule-request","specimen_slide":6,"use":"추진 일정·기대 효과·건의 사항","slots":"왼쪽 월별 일정표와 기대 효과, 오른쪽 테두리 상자에 요청(금액·인원·날짜)","overflow":"예산 세부는 붙임으로 보내고 총액만 남김"}
+  ],
+"strategy":[
     {"id":"review-cover","specimen_slide":1,"use":"기간별 검토","slots":"결론형 제목 + 기간 + 검토 범위","overflow":"요약은 다음 장"},
     {"id":"executive-strip","specimen_slide":2,"use":"핵심 요약","slots":"지표 3개 + 해석 3행","overflow":"지표를 우선순위로 선택"},
     {"id":"trend-analysis","specimen_slide":3,"use":"기간별 변화","slots":"넓은 차트 + 마지막 값·해석","overflow":"계열이 많으면 비교 질문별로 분리"},

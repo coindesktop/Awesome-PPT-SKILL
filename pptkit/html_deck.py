@@ -1132,13 +1132,17 @@ CHART_TYPES = {
     'stacked-column':XL_CHART_TYPE.COLUMN_STACKED, 'stacked-bar':XL_CHART_TYPE.BAR_STACKED,
     'percent-column':XL_CHART_TYPE.COLUMN_STACKED_100, 'percent-bar':XL_CHART_TYPE.BAR_STACKED_100,
     'doughnut':XL_CHART_TYPE.DOUGHNUT, 'combo':XL_CHART_TYPE.COLUMN_CLUSTERED, 'area':XL_CHART_TYPE.AREA,
-    'stacked-area':XL_CHART_TYPE.AREA_STACKED, 'waterfall':XL_CHART_TYPE.COLUMN_STACKED,
+    'stacked-area':XL_CHART_TYPE.AREA_STACKED, 'waterfall':XL_CHART_TYPE.COLUMN_STACKED, 'pie':XL_CHART_TYPE.PIE,
+    'scatter':XL_CHART_TYPE.XY_SCATTER, 'bubble':XL_CHART_TYPE.BUBBLE, 'radar':XL_CHART_TYPE.RADAR_MARKERS,
 }
+ROUND = ('doughnut', 'pie')  # charts of one series in slices: no axes, a colour per point
+XY = ('scatter', 'bubble')   # points placed by two numbers (three for a bubble), no categories
 
 
 CHART_NAMES = {'column':'세로 막대','bar':'가로 막대','line':'꺾은선','stacked-column':'누적 세로 막대',
                'stacked-bar':'누적 가로 막대','percent-column':'100% 누적 세로 막대','percent-bar':'100% 누적 가로 막대',
-               'doughnut':'도넛','combo':'막대·꺾은선 혼합','area':'영역','stacked-area':'누적 영역','waterfall':'증감(폭포)'}
+               'doughnut':'도넛','combo':'막대·꺾은선 혼합','area':'영역','stacked-area':'누적 영역','waterfall':'증감(폭포)',
+               'pie':'원형','scatter':'산점도','bubble':'버블','radar':'방사형'}
 
 
 def _chart_errors(result):
@@ -1168,7 +1172,7 @@ def _chart_errors(result):
             if spec.get('type') not in CHART_TYPES:
                 errors.append(f"S{n} {e['name']}: 차트 type '{spec.get('type')}'은 지원하지 않습니다. "
                               + ', '.join(CHART_TYPES) + ' 중 하나를 쓰세요.')
-            missing = [k for k in ('categories', 'series', 'source') if not spec.get(k)]
+            missing = [k for k in (('series', 'source') if spec.get('type') in XY else ('categories', 'series', 'source')) if not spec.get(k)]
             if missing:
                 errors.append(f"S{n} {e['name']}: 차트에 {', '.join(missing)}가 필요합니다.")
     return errors
@@ -1284,6 +1288,10 @@ def _combo(chart, series, spec):
 
 def _chart(slide, entry):
     spec = entry['data']
+    if spec.get('type') in XY:
+        return _xy_chart(slide, entry, spec)
+    if spec.get('type') == 'radar':
+        return _radar_chart(slide, entry, spec)
     if spec.get('type') == 'waterfall':
         if not spec.get('series') or len(spec['series']) != 1:
             raise ValueError('waterfall 차트는 계열 하나(증감 값)만 씁니다.')
@@ -1294,8 +1302,8 @@ def _chart(slide, entry):
     cats,series = spec.get('categories'),spec.get('series')
     if not cats or not series or not spec.get('source'):
         raise ValueError('차트에는 categories, series, source가 필요합니다.')
-    if kind=='doughnut' and len(series)!=1:
-        raise ValueError('doughnut 차트는 계열 하나만 사용합니다. 여러 구성은 percent-bar로 비교하세요.')
+    if kind in ROUND and len(series)!=1:
+        raise ValueError(f'{kind} 차트는 계열 하나만 사용합니다. 여러 구성은 percent-bar로 비교하세요.')
     if kind=='combo' and (all(_as_line(s_) for s_ in series) or not any(_as_line(s_) for s_ in series)):
         raise ValueError('combo 차트는 막대 계열과 "as":"line" 계열이 함께 있어야 합니다.')
     data = CategoryChartData()
@@ -1309,8 +1317,8 @@ def _chart(slide, entry):
         if s.get('colors') is not None and len(s['colors']) != len(cats):
             raise ValueError('series.colors는 category 수와 같은 색 배열이어야 합니다.')
         data.add_series(s['name'],s['values'])
-    if kind=='doughnut' and any(v<0 for v in series[0]['values']):
-        raise ValueError('doughnut 값은 0 이상이어야 합니다.')
+    if kind in ROUND and any(v<0 for v in series[0]['values']):
+        raise ValueError(f'{kind} 값은 0 이상이어야 합니다.')
     frame = slide.shapes.add_chart(CHART_TYPES[kind],*_geometry(entry['box']),data)
     frame.name = entry.get('name','chart')
     right_axis = None
@@ -1327,7 +1335,7 @@ def _chart(slide, entry):
         auto_title = OxmlElement('c:autoTitleDeleted')
         chart._chartSpace.chart.insert(0, auto_title)
     auto_title.set('val', '1')
-    chart.has_legend = (len(series)>1 or kind=='doughnut') and not spec.get('waterfall')
+    chart.has_legend = (len(series)>1 or kind in ROUND) and not spec.get('waterfall')
     font_name, font_size = spec.get('font','Pretendard'), Pt(spec.get('fontSize',16)*0.75)  # charts.js draws Pretendard too
     chart.font.name, chart.font.size = font_name, font_size
     label_color=_hex(spec.get('labelColor'),'64716B')
@@ -1337,7 +1345,7 @@ def _chart(slide, entry):
     label_format = spec.get('labelFormat') or ('0"%"' if kind.startswith('percent') else number_format)
     if spec.get('valueSuffix'):
         label_format += '"' + str(spec['valueSuffix']).replace('"','') + '"'
-    if kind!='doughnut':
+    if kind not in ROUND:
         for axis in [chart.category_axis,chart.value_axis]:
             axis.tick_labels.font.name=font_name
             axis.tick_labels.font.size=font_size
@@ -1375,7 +1383,7 @@ def _chart(slide, entry):
         if stacked and not kind.endswith('area'):
             chart.plots[0].overlap = 100
             chart.plots[0].gap_width = spec.get('gapWidth', 60)
-    else:
+    elif kind=='doughnut':
         plot_el = chart.plots[0]._element
         hole = plot_el.find('{http://schemas.openxmlformats.org/drawingml/2006/chart}holeSize')
         if hole is None:
@@ -1410,13 +1418,13 @@ def _chart(slide, entry):
         else:
             native.format.fill.solid()
             native.format.fill.fore_color.rgb = _hex(color,'315EF5')
-            native.format.line.color.rgb = _hex(color,'315EF5') if kind!='doughnut' else _hex(spec.get('surface'),'FFFFFF')
-        point_colors = record.get('colors') or (palette if kind=='doughnut' else None)
+            native.format.line.color.rgb = _hex(color,'315EF5') if kind not in ROUND else _hex(spec.get('surface'),'FFFFFF')
+        point_colors = record.get('colors') or (palette if kind in ROUND else None)
         if point_colors:  # one highlighted bar, or the slices of a doughnut
             for n,point in enumerate(native.points):
                 c=point_colors[n % len(point_colors)]
                 point.format.fill.solid(); point.format.fill.fore_color.rgb=_hex(c,'315EF5')
-                if kind=='doughnut':
+                if kind in ROUND:
                     point.format.line.color.rgb=_hex(spec.get('surface'),'FFFFFF'); point.format.line.width=Pt(1.5)
         fills.append(point_colors or [color]*len(cats))
     plot = chart.plots[0]
@@ -1426,7 +1434,7 @@ def _chart(slide, entry):
         labels.font.size=font_size
         labels.font.color.rgb=label_color
         labels.number_format, labels.number_format_is_linked = label_format, False
-        if kind=='doughnut':
+        if kind in ROUND:
             labels.show_value, labels.show_percentage = not spec.get('showPercent',True), spec.get('showPercent',True)
             labels.number_format = '0%' if spec.get('showPercent',True) else label_format
             labels.position = XL_LABEL_POSITION.OUTSIDE_END if spec.get('labelsOutside') else XL_LABEL_POSITION.CENTER
@@ -1450,14 +1458,224 @@ def _chart(slide, entry):
                              'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:solidFill><a:srgbClr val="'
                              + str(_hex(spec.get('surface'), 'FFFFFF')) + '"/></a:solidFill></c:spPr>')
             line_labels._element.find(_C + 'txPr').addprevious(back)
-        if kind=='doughnut' or (stacked and not kind.endswith('area')):  # labels on the fill: a readable ink per segment
-            pct = spec.get('showPercent',True) if kind=='doughnut' else None
+        if kind in ROUND or (stacked and not kind.endswith('area')):  # labels on the fill: a readable ink per segment
+            pct = spec.get('showPercent',True) if kind in ROUND else None
             for native,colors,record in zip(chart.series,fills,series):
                 if record.get('role')=='base':
                     continue
                 for n,point in enumerate(native.points):
                     _point_label(point,_ink_on(colors[n % len(colors)]),font_size,
                                  '0%' if pct else record.get('labelFormat') or label_format, pct)
+    _chart_korean(chart, font_name)
+    return frame
+
+
+def _chart_base(frame, spec, entry, alt):
+    """What every native chart shares: name, alt text, no invented title, fonts, label colour."""
+    frame.name = entry.get('name', 'chart')
+    _describe(frame, spec.get('alt') or alt)
+    chart = frame.chart
+    chart.has_title = False
+    auto_title = chart._chartSpace.chart.find(_C + 'autoTitleDeleted')
+    if auto_title is None:
+        auto_title = OxmlElement('c:autoTitleDeleted')
+        chart._chartSpace.chart.insert(0, auto_title)
+    auto_title.set('val', '1')
+    font_name, font_size = spec.get('font', 'Pretendard'), Pt(spec.get('fontSize', 16) * 0.75)
+    chart.font.name, chart.font.size = font_name, font_size
+    label_color = _hex(spec.get('labelColor'), '64716B')
+    chart.font.color.rgb = label_color
+    return chart, font_name, font_size, label_color
+
+
+def _alpha(fill_format, alpha):
+    """A see-through solid fill (python-pptx has no transparency setter)."""
+    clr = fill_format._xPr.find(f'.//{{{_A}}}srgbClr')
+    if clr is not None and alpha < 1:
+        a = OxmlElement('a:alpha'); a.set('val', str(round(alpha * 100000)))
+        clr.append(a)
+
+
+def _axis_style(axis, font_name, font_size, label_color, fmt=None, title=None, low=None, high=None, grid=None):
+    axis.tick_labels.font.name, axis.tick_labels.font.size = font_name, font_size
+    axis.tick_labels.font.color.rgb = label_color
+    axis.major_tick_mark = axis.minor_tick_mark = XL_TICK_MARK.NONE
+    axis.format.line.fill.background()
+    if fmt:
+        axis.tick_labels.number_format, axis.tick_labels.number_format_is_linked = fmt, False
+    if low is not None:
+        axis.minimum_scale = low
+    if high is not None:
+        axis.maximum_scale = high
+    axis.has_major_gridlines = grid is not None
+    if grid is not None:
+        axis.major_gridlines.format.line.color.rgb = grid
+        axis.major_gridlines.format.line.width = Pt(0.5)
+    if title:
+        axis.has_title = True
+        tf = axis.axis_title.text_frame
+        tf.text = str(title)
+        run = tf.paragraphs[0].runs[0]
+        run.font.name, run.font.size, run.font.bold = font_name, font_size, False
+        run.font.color.rgb = label_color
+
+
+def _nice(lo, hi, pad=False):
+    """(min, max, step) of an axis that holds lo..hi in 4 to 6 round steps, from 0 when the data sit well above it;
+    `pad` adds a step each side (bubbles near the edge). charts.js pptkitNice is the same rule."""
+    if lo >= 0 and lo < 0.4 * hi:
+        lo = 0
+    span = (hi - lo) or abs(hi) or 1
+    step = 10 ** math.floor(math.log10(span / 5))
+    for m in (1, 2, 2.5, 5, 10):
+        if span / (step * m) <= 6:
+            step *= m
+            break
+    low, high = math.floor(lo / step) * step, math.ceil(hi / step) * step
+    if pad:
+        low, high = (low - step if lo != 0 or low < 0 else low), high + step
+    if high == low:
+        high = low + step
+    return round(low, 10), round(high, 10), step
+
+
+def _xy_chart(slide, entry, spec):
+    """scatter: "series":[{"name","points":[[x,y],…],"labels":[…]}]; bubble: points [x,y,size] (size by area).
+    "cross":[x,y] draws the two axes through that point: a 2×2 positioning map with the numbers at the edges."""
+    from pptx.chart.data import BubbleChartData, XyChartData
+    from pptx.enum.chart import XL_MARKER_STYLE, XL_TICK_LABEL_POSITION
+    kind, series = spec['type'], spec.get('series') or []
+    if not series or not spec.get('source'):
+        raise ValueError(f'{kind} 차트에는 series와 source가 필요합니다.')
+    need = 3 if kind == 'bubble' else 2
+    data = BubbleChartData() if kind == 'bubble' else XyChartData()
+    for s_ in series:
+        pts = s_.get('points') or []
+        ok = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+        if not pts or any(not isinstance(p, (list, tuple)) or len(p) != need or not all(ok(v) for v in p) for p in pts):
+            raise ValueError(f'{kind}의 points는 ' + ('[x, y, 크기]' if need == 3 else '[x, y]') + ' 숫자 묶음의 목록입니다.')
+        if kind == 'bubble' and any(p[2] < 0 for p in pts):
+            raise ValueError('bubble 크기는 0 이상이어야 합니다.')
+        if s_.get('labels') is not None and len(s_['labels']) != len(pts):
+            raise ValueError('series.labels는 points와 개수가 같아야 합니다.')
+        native = data.add_series(str(s_.get('name', '')))
+        for p in pts:
+            native.add_data_point(*p)
+    frame = slide.shapes.add_chart(CHART_TYPES[kind], *_geometry(entry['box']), data)
+    names = [str(l) for s_ in series for l in (s_.get('labels') or [])]
+    chart, font_name, font_size, label_color = _chart_base(
+        frame, spec, entry, f"{CHART_NAMES[kind]} 차트: 가로 {spec.get('xLabel', 'x')}, 세로 {spec.get('yLabel', 'y')}"
+        + (f" ({', '.join(names[:8])}{' 등' if len(names) > 8 else ''})" if names else '') + f" · 자료 {spec['source']}")
+    chart.has_legend = len(series) > 1
+    if chart.has_legend:
+        chart.legend.position = {'right': XL_LEGEND_POSITION.RIGHT, 'top': XL_LEGEND_POSITION.TOP}.get(spec.get('legend'), XL_LEGEND_POSITION.BOTTOM)
+        chart.legend.include_in_layout = False
+        chart.legend.font.name, chart.legend.font.size = font_name, font_size
+    grid = _hex(spec.get('gridColor'), 'E1E5E0')
+    cross = spec.get('cross')
+    if cross is not None and (not isinstance(cross, list) or len(cross) != 2
+                              or not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in cross)):
+        raise ValueError('cross는 [x, y] 두 숫자입니다(두 축이 만나는 점).')
+    x_axis, y_axis = chart.category_axis, chart.value_axis
+    for axis, k, gridline in ((x_axis, 0, None), (y_axis, 1, None if cross else grid)):
+        name = 'xy'[k]
+        vals = [p[k] for s_ in series for p in s_['points']] + ([cross[k]] if cross else [])
+        low, high, step = _nice(min(vals), max(vals), kind == 'bubble')  # the same bounds charts.js draws
+        low = spec.get(f'{name}Min', low)
+        high = spec.get(f'{name}Max', high)
+        decimals = max(0, -math.floor(math.log10(step) + 1e-9)) if step < 1 else 0
+        fmt = spec.get(f'{name}Format') or ('#,##0' + ('.' + '0' * decimals if decimals else ''))
+        _axis_style(axis, font_name, font_size, label_color, fmt, spec.get(f'{name}Label'), low, high, gridline)
+        axis.major_unit = spec.get(f'{name}Step', step)
+    if cross:  # the axes through (x, y): four quadrants; the numbers stay at the low edges
+        x_axis.crosses_at, y_axis.crosses_at = cross[0], cross[1]  # python-pptx: the perpendicular axis crosses here
+        for axis in (x_axis, y_axis):
+            axis.tick_label_position = XL_TICK_LABEL_POSITION.LOW
+            axis.format.line.color.rgb = _hex(spec.get('crossColor'), '9AA5B1')
+            axis.format.line.width = Pt(1)
+    palette = spec.get('colors') or ['315EF5', 'F28C28', '13A89E', '8E5CD9', 'C9CED6']
+    for k, (native, record) in enumerate(zip(chart.series, series)):
+        color = _hex(record.get('color', palette[k % len(palette)]), '315EF5')
+        if kind == 'bubble':
+            native.format.fill.solid(); native.format.fill.fore_color.rgb = color
+            _alpha(native.format.fill, spec.get('bubbleOpacity', 0.75))
+            native.format.line.color.rgb = _hex(spec.get('surface'), 'FFFFFF')
+        else:
+            native.format.line.fill.background()  # points only
+            native.marker.style = XL_MARKER_STYLE.CIRCLE
+            native.marker.size = int(spec.get('markerSize', 10))
+            native.marker.format.fill.solid(); native.marker.format.fill.fore_color.rgb = color
+            native.marker.format.line.color.rgb = _hex(spec.get('surface'), 'FFFFFF')
+        for n, label in enumerate(record.get('labels') or []):
+            dl = native.points[n].data_label
+            tf = dl.text_frame
+            tf.text = str(label)
+            run = tf.paragraphs[0].runs[0]
+            run.font.name, run.font.size, run.font.color.rgb = font_name, font_size, label_color
+            dl.position = XL_LABEL_POSITION.CENTER if kind == 'bubble' and spec.get('labelsInside') else XL_LABEL_POSITION.RIGHT
+    if kind == 'bubble':
+        plot = chart.plots[0]._element
+        scale = plot.find(_C + 'bubbleScale')
+        if scale is None:
+            scale = OxmlElement('c:bubbleScale'); plot.find(_C + 'axId').addprevious(scale)
+        scale.set('val', str(int(spec.get('bubbleScale', 100))))
+    _chart_korean(chart, font_name)
+    return frame
+
+
+def _radar_chart(slide, entry, spec):
+    """radar: "categories" are the spokes, each series a closed line with markers; "fill":true shades each area."""
+    from pptx.enum.chart import XL_MARKER_STYLE
+    cats, series = spec.get('categories'), spec.get('series')
+    if not cats or not series or not spec.get('source'):
+        raise ValueError('radar 차트에는 categories, series, source가 필요합니다.')
+    if len(cats) < 3:
+        raise ValueError('radar 차트는 축(categories)이 3개 이상이어야 합니다.')
+    data = CategoryChartData()
+    data.categories = cats
+    for s_ in series:
+        if len(s_['values']) != len(cats) or any(isinstance(n, bool) or not isinstance(n, (int, float)) or not math.isfinite(n) for n in s_['values']):
+            raise ValueError('차트 값은 category 수와 같은 유한한 숫자 배열이어야 합니다.')
+        data.add_series(s_['name'], s_['values'])
+    kind = XL_CHART_TYPE.RADAR_FILLED if spec.get('fill') else XL_CHART_TYPE.RADAR_MARKERS
+    frame = slide.shapes.add_chart(kind, *_geometry(entry['box']), data)
+    for smooth in frame.chart._chartSpace.findall(f'.//{_C}radarChart/{_C}ser/{_C}smooth'):
+        smooth.getparent().remove(smooth)  # python-pptx writes c:smooth, which a radar series may not have (ISO 29500)
+    chart, font_name, font_size, label_color = _chart_base(
+        frame, spec, entry, f"방사형 차트: {', '.join(map(str, cats))} / " + ', '.join(str(s_.get('name', '')) for s_ in series)
+        + f" · 자료 {spec['source']}")
+    chart.has_legend = len(series) > 1
+    if chart.has_legend:
+        chart.legend.position = {'right': XL_LEGEND_POSITION.RIGHT, 'top': XL_LEGEND_POSITION.TOP}.get(spec.get('legend'), XL_LEGEND_POSITION.BOTTOM)
+        chart.legend.include_in_layout = False
+        chart.legend.font.name, chart.legend.font.size = font_name, font_size
+    grid = _hex(spec.get('gridColor'), 'E1E5E0')
+    _axis_style(chart.value_axis, font_name, font_size, label_color, spec.get('numberFormat', '#,##0'), None,
+                spec.get('minValue', 0), spec.get('maxValue'), grid)
+    if spec.get('majorUnit') is not None:
+        chart.value_axis.major_unit = spec['majorUnit']
+    cat = chart.category_axis
+    cat.tick_labels.font.name, cat.tick_labels.font.size, cat.tick_labels.font.color.rgb = font_name, font_size, label_color
+    cat.format.line.color.rgb = grid  # the spokes
+    palette = spec.get('colors') or ['315EF5', 'F28C28', '13A89E', '8E5CD9', 'C9CED6']
+    for k, (native, record) in enumerate(zip(chart.series, series)):
+        color = _hex(record.get('color', palette[k % len(palette)]), '315EF5')
+        native.format.line.color.rgb = color
+        native.format.line.width = Pt(2.25)
+        if spec.get('fill'):
+            native.format.fill.solid(); native.format.fill.fore_color.rgb = color
+            _alpha(native.format.fill, spec.get('fillOpacity', 0.22))
+        else:
+            native.marker.style = XL_MARKER_STYLE.CIRCLE
+            native.marker.size = 7
+            native.marker.format.fill.solid(); native.marker.format.fill.fore_color.rgb = color
+            native.marker.format.line.color.rgb = _hex(spec.get('surface'), 'FFFFFF')
+    plot = chart.plots[0]
+    plot.has_data_labels = bool(spec.get('showValues', False))
+    if plot.has_data_labels:
+        plot.data_labels.font.size, plot.data_labels.font.color.rgb = font_size, label_color
+        plot.data_labels.number_format = spec.get('labelFormat') or spec.get('numberFormat', '#,##0')
+        plot.data_labels.number_format_is_linked = False
     _chart_korean(chart, font_name)
     return frame
 
@@ -1725,7 +1943,7 @@ def _template_notes(data, template):
 
 COLOURED = {'framework': 'accent', 'panels': 'accent', 'facts': 'accent', 'portfolio': 'accent', 'flow': 'accent', 'diagram': 'accent',
             'org': 'accent', 'calendar': 'accent', 'icon': 'color', 'deco': 'color', 'sticker': 'color', 'ui': 'accent',
-            'backdrop': 'color', 'assets': 'accent', 'frame': 'color', 'tone': 'color'}
+            'backdrop': 'color', 'assets': 'accent', 'frame': 'color', 'tone': 'color', 'bullets': 'accent'}
 
 
 def run(args):
@@ -1749,6 +1967,7 @@ def _run(args):
         return ('editorial  편집 디자인: 사진·비대칭 구도·큰 문장\n'
                 'product    제품 발표: 브랜드 비주얼·사용 화면·행동\n'
                 'strategy   전략 보고: 지표·차트·표·의사결정\n'
+                'report     개조식 보고서: 거버닝 메시지·□○- 문단·표·건의 사항 (공공·기업 내부 보고)\n'
                 'portfolio  포트폴리오: 표지·소개·경력·역량·프로젝트·사례·연락 (editorial 기반)\n'
                 '시작: pptkit html init deck.html --design <name>')
     if action=='setup':
@@ -1892,6 +2111,13 @@ def _run(args):
         if not args.sheet:
             return catalog()
         return f'견본 장표 → {sheet(args.sheet, args.accent)}\n장식·스티커·화면·배경을 열어 보고 필요한 명령을 고르세요(pptkit html assets).'
+    if action=='bullets':
+        from .html_bullets import bullets
+        items=args.items
+        if len(items)==1 and Path(items[0]).suffix.lower() in ('.txt','.md') and Path(items[0]).is_file():
+            from .textio import read
+            items=read(items[0]).splitlines()
+        return bullets(items,args.left,args.top,args.width,args.height,args.size,args.accent)
     if action=='deco':
         from .html_deco import deco
         return deco(args.kind,args.left,args.top,args.width,args.height,args.color,args.opacity,args.seed,args.count,

@@ -248,6 +248,21 @@ def _slides(deck):
     c += ui('checklist', ['[x] 끝난 일에는 취소선', '[ ] 남은 일은 그대로'], 880, 200, 340, accent=acc, title='체크리스트').split('\n', 1)[1]
     s.append((c, '왼쪽부터 아치(뒤에 옅은 테두리)·원(초록 계열 두 색)·덩어리 모양으로 사진이 잘렸는가. 사진을 선택하고 '
                  '마우스 오른쪽 > 그림 바꾸기로 다른 사진을 넣어도 모양이 그대로인가. 체크리스트의 끝난 일에 취소선이 그어졌는가.'))
+    # 19. charts placed by numbers: a scatter with quadrant axes, bubbles, a radar, a pie
+    c = _head(19, 'CHARTS 2', '산점도·버블·방사형·원형 차트')
+    c += _chart('st-scatter', 48, 160, 420, 300, {'type': 'scatter', 'source': '점검용', 'xLabel': '성장률(%)', 'yLabel': '점유율',
+                                                   'cross': [10, 1.0], 'xFormat': '0"%"', 'yFormat': '0.0',
+                                                   'series': [{'name': '사업', 'points': [[4, 1.6], [14, 1.4], [16, 0.5], [6, 0.4]],
+                                                               'labels': ['가', '나', '다', '라']}]})
+    c += _chart('st-bubble', 480, 160, 380, 300, {'type': 'bubble', 'source': '점검용', 'series': [{'name': '시장', 'points': [[12, 4.2, 320], [30, 2.1, 540], [22, 3.4, 150]],
+                                                                                              'labels': ['A', 'B', 'C']}]})
+    c += _chart('st-radar', 880, 150, 360, 320, {'type': 'radar', 'source': '점검용', 'categories': ['품질', '가격', '속도', '지원', '확장'], 'maxValue': 5,
+                                                  'majorUnit': 1, 'fill': True, 'series': [{'name': '자사', 'values': [4.5, 3.2, 4.0, 3.8, 4.6]},
+                                                                                           {'name': '경쟁', 'values': [3.6, 4.4, 3.1, 3.0, 3.5]}]})
+    c += _chart('st-pie', 64, 480, 300, 200, {'type': 'pie', 'source': '점검용', 'categories': ['국내', '해외'], 'legend': 'right',
+                                               'series': [{'name': '매출', 'values': [70, 30]}]})
+    s.append((c, '산점도의 두 회색 축이 10%와 1.0에서 만나 네 칸으로 나뉘고 숫자는 왼쪽·아래 가장자리에 있는가. 점마다 가~라 이름이 붙었는가. '
+                 '버블 크기가 C < A < B 순인가. 방사형 두 면이 비쳐 보이는가. 차트를 오른쪽 클릭 > 데이터 편집으로 값을 고칠 수 있는가.'))
     return s
 
 
@@ -289,5 +304,6 @@ def selftest(out_dir='pptkit-selftest', render=True):
     msg.append(status(pptx))
     msg.append('PowerPoint에서 2장 상자를 끌어 화살표가 따라오는지, 7장 QR이 휴대폰으로 읽히는지, 13장 글자가 네모로 '
                '깨지지 않는지, 14장 링크가 열리는지, 15장 영상이 재생되는지, 16장 모션이 순서대로 움직이는지, '
-               '17장 스티커가 글과 함께 기울었는지, 18장 사진 모양이 그림 바꾸기 뒤에도 남는지는 직접 확인해야 합니다.')
+               '17장 스티커가 글과 함께 기울었는지, 18장 사진 모양이 그림 바꾸기 뒤에도 남는지, 19장 산점도 축이 사분면으로 만나는지는 '
+               '직접 확인해야 합니다.')
     return '\n'.join(msg)

@@ -199,7 +199,7 @@ def main(argv=None):
     hs.add_parser("designs", help="Studio 디자인 시스템의 세 방향")
     hp = hs.add_parser("init", help="HTML 디자인 시작 파일 복사")
     hp.add_argument("out")
-    hp.add_argument("--design",choices=["editorial","product","strategy","portfolio"],default="editorial")
+    hp.add_argument("--design",choices=["editorial","product","strategy","report","portfolio"],default="editorial")
     for action in ("preview", "build", "render"):
         hp = hs.add_parser(action)
         hp.add_argument("input")
@@ -437,6 +437,14 @@ def main(argv=None):
     hp.add_argument("--sheet", metavar="FOLDER", help="draw the sample deck here and preview it (contact-sheet.png)")
     hp.add_argument("--accent", help="default: the deck's accent (--deck, or the one deck here), else profile brand, else navy")
     hp.add_argument("--deck", help="the deck .html whose accent the sheet takes")
+    hp = hs.add_parser("bullets", help="개조식 문단(□ ○ - · ※): 기호에 매달린 줄바꿈, 줄 높이 자동 계산 -> 편집형 글")
+    hp.add_argument("items", nargs="+", help='"□ 추진 배경" "  ○ 문의 처리에 평균 3.2일" "    - 재문의 **18%**" "※ 자료: …" or one .txt/.md file')
+    for k, v in (("--left", 64), ("--top", 220), ("--width", 1152)):
+        hp.add_argument(k, type=float, default=v)
+    hp.add_argument("--height", type=float, help="stop when the block needs more than this")
+    hp.add_argument("--size", type=float, default=20, help="the ○ size in px (□ is 2 larger, - 1 smaller)")
+    hp.add_argument("--accent", help="□ mark and **강조**; default: the deck's accent")
+    hp.add_argument("--deck", help="the deck .html whose accent this part takes")
     hp = hs.add_parser("deco", help="장식 도형(덱 색): blob·wave·dots·halftone·grid·plus·rings·arc·squiggle·stripes·sparkle·confetti·corner -> PPT 자유형")
     hp.add_argument("kind", choices=["blob", "wave", "dots", "halftone", "grid", "plus", "rings", "arc", "squiggle", "stripes",
                                      "sparkle", "confetti", "corner"])

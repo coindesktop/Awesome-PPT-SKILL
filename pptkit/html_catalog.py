@@ -45,7 +45,11 @@ def catalog():
                 ('framework', f'{len(FRAMEWORKS)}종(SWOT·3C·BMC·OKR …)', 'pptkit html frameworks 우선순위'),
                 ('panels·facts', ' '.join(PATTERNS), 'pptkit html panels')]),
         ('포트폴리오', [('portfolio', ' '.join(PORTFOLIO), 'pptkit html portfolio')]),
-        ('자료', [('pivot --emit', 'chart table cell map', 'pptkit pivot 매출.xlsx --rows 지역 --emit chart'),
+        ('글', [('bullets', '□ ○ - · ※ 개조식', 'pptkit html bullets "□ 판단" "  ○ 근거"'),
+               ('design report', '개조식 보고서 견본 6장', 'pptkit html init 보고.html --design report')]),
+        ('자료', [('chart type', 'column bar line stacked percent doughnut pie combo area waterfall scatter bubble radar',
+                 '<div data-pptx="chart" data-source="id">'),
+                ('pivot --emit', 'chart table cell map', 'pptkit pivot 매출.xlsx --rows 지역 --emit chart'),
                 ('qr', 'QR 코드', 'pptkit html qr https://…'),
                 ('video', '시연 영상', '<video data-pptx="video" src="demo.mp4">')]),
     ]

@@ -8,7 +8,7 @@ import re
 from pathlib import Path
 
 FALLBACK = '#1F3A68'
-MODES = ('editorial', 'product', 'strategy')
+MODES = ('editorial', 'product', 'strategy', 'report')
 
 
 def _declarations(css):
