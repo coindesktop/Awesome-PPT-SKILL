@@ -458,6 +458,38 @@ def access_notes(data):
     return notes
 
 
+def consistency_notes(data):
+    """Slide titles of the same style that sit or size apart from the rest: flipping through, a title that jumps
+    a few pixels (6 to 40) reads as a mistake. Titles much larger or smaller than the usual one (a cover, a statement) are a
+    different style and left alone; when half the titles move, the deck simply has two layouts."""
+    titles = []
+    for n, sl in enumerate(data['slides'], 1):
+        t = next((e for e in sl['entries'] if e.get('title') and e['kind'] == 'text'), None)
+        if t:
+            titles.append((n, t['box']['x'], t['box']['y'], t['style']['size']))
+    if len(titles) < 4:
+        return []
+    mid = lambda v: sorted(v)[len(v) // 2]
+    size = mid([t[3] for t in titles])
+    same = [t for t in titles if abs(t[3] - size) <= 0.15 * size]
+    if len(same) < 4:
+        return []
+    x0, y0 = mid([t[1] for t in same]), mid([t[2] for t in same])
+    notes = []
+    # 6-40px: a slip (a far-off title is another composition: a divider, a photo essay)
+    off = [(n, x - x0, y - y0) for n, x, y, _ in same if (abs(x - x0) > 6 or abs(y - y0) > 6) and max(abs(x - x0), abs(y - y0)) <= 40]
+    if off and len(off) <= len(same) // 2:
+        where = lambda dx, dy: ', '.join(p for p in ((f'{abs(dy):.0f}px {"아래" if dy > 0 else "위"}' if abs(dy) > 6 else ''),
+                                                      (f'{abs(dx):.0f}px {"오른쪽" if dx > 0 else "왼쪽"}' if abs(dx) > 6 else '')) if p)
+        notes.append('제목 위치 ' + ', '.join(f'S{n} {where(dx, dy)}' for n, dx, dy in off)
+                     + f': 다른 장 제목(left {x0:.0f}, top {y0:.0f}px)과 어긋나 넘길 때 흔들려 보입니다. 같은 자리에 맞추세요(일부러 다른 구도면 그대로).')
+    sized = [(n, s) for n, _, _, s in same if abs(s - size) > 1.5]
+    if sized and len(sized) <= len(same) // 2:
+        notes.append('제목 크기 ' + ', '.join(f'S{n} {s:g}px' for n, s in sized)
+                     + f': 같은 단계의 다른 장 제목은 {size:g}px입니다. 같은 크기로 맞추세요.')
+    return notes
+
+
 def layout_notes(data):
     """Composition repetition the eye catches on a contact sheet: two neighbouring slides with the same large
     blocks in the same places, or three slides in a row carried by the same kind of evidence (all tables)."""
@@ -552,9 +584,42 @@ def _text(slide, entry, holder=None):
     top,right,bottom,left = entry['padding']
     tf.margin_top,tf.margin_right,tf.margin_bottom,tf.margin_left = [Inches(v/96) for v in (top,right,bottom,left)]
     _paragraph(tf, entry)
+    if entry.get('field') == 'slide-number':
+        _slide_number(tf)
     if entry.get('title'):
         _as_title(shape)
     return shape
+
+
+def _slide_number(tf):
+    """data-field="slide-number": the first number in the text becomes PowerPoint's slide-number field, so it follows
+    the slide when slides are added or moved ("- 3 -" keeps its dashes around the field)."""
+    import copy
+    import uuid
+    from lxml import etree
+    A = '{http://schemas.openxmlformats.org/drawingml/2006/main}'
+    for p in tf.paragraphs:
+        for r in p._p.findall(A + 'r'):
+            t = r.find(A + 't')
+            m = re.search(r'\d+', t.text or '')
+            if not m:
+                continue
+            before, number, after = t.text[:m.start()], m.group(0), t.text[m.end():]
+            rPr = r.find(A + 'rPr')
+            fld = etree.Element(A + 'fld', id='{' + str(uuid.uuid4()).upper() + '}', type='slidenum')
+            if rPr is not None:
+                fld.append(copy.deepcopy(rPr))
+            etree.SubElement(fld, A + 't').text = number
+            r.addnext(fld)
+            if after:
+                tail = copy.deepcopy(r)
+                tail.find(A + 't').text = after
+                fld.addnext(tail)
+            if before:
+                t.text = before
+            else:
+                p._p.remove(r)
+            return
 
 
 def _text_inside(shape, entry):
@@ -590,14 +655,23 @@ def _paragraph(tf, entry):
                 r = p.add_run()
                 r.text = text
                 _font(r.font, record)
-                if record.get('href'):
+                if (record.get('href') or '').startswith('#'):
+                    _JUMPS.append({'run': r, 'href': record['href']})  # the slide it lands on may not exist yet
+                elif record.get('href'):
                     _link(r, record['href'])
+
+
+_JUMPS = []  # #3 / #id links of the deck being assembled, resolved once every slide exists
 
 
 def _link(run, href):
     """A run that opens href. hlinkClr="tx" (Office 2019+) keeps the run's own colour instead of the theme's
     hyperlink blue, so a styled link looks in PowerPoint as it does in the browser."""
     run.hyperlink.address = href
+    _own_colour(run)
+
+
+def _own_colour(run):
     from lxml import etree
     click = run._r.find('.//{http://schemas.openxmlformats.org/drawingml/2006/main}hlinkClick')
     if click is not None:
@@ -1240,6 +1314,49 @@ def _waterfall(spec):
         {'name': spec['series'][0].get('name', '합계'), 'values': total, 'color': colors['total'], 'labelFormat': f'{fmt};;'}]}
 
 
+def _target(target, n):
+    """"target": 100 or {"value":100,"label":"목표 100","color":"#…"} -> the goal line's series."""
+    value = target.get('value') if isinstance(target, dict) else target
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        raise ValueError('target은 숫자이거나 {"value": 숫자, "label": "목표 …"}입니다.')
+    label = (target.get('label') if isinstance(target, dict) else None) or f'목표 {value:,g}'
+    color = ((target.get('color') if isinstance(target, dict) else None) or '5B6573').lstrip('#')
+    return {'name': label, 'values': [value] * n, 'as': 'line', 'role': 'target', 'color': color}
+
+
+def _target_spot(series, n):
+    """(index, 't'|'b') for the goal line's name: the first or the last category, whichever has its values furthest
+    under the line, above the line there; under the line when both reach it. charts.js pptkitTargetSpot is the same."""
+    target = next(s_ for s_ in series if s_.get('role') == 'target')['values'][0]
+    peak = lambda i: max(s_['values'][i] for s_ in series if s_.get('role') != 'target')
+    i = min((0, n - 1), key=peak)
+    return i, 't' if peak(i) < target else 'b'
+
+
+def _target_label(native, n, text, font_size, color, spot=None):
+    """The goal line's name at one point only (inside that category's band); the others stay unlabelled."""
+    from pptx.oxml import parse_xml
+    ser = native._element
+    old = ser.find(_C + 'dLbls')
+    if old is not None:
+        ser.remove(old)
+    flags = ''.join(f'<c:{k} val="0"/>' for k in ('showLegendKey', 'showVal', 'showCatName', 'showSerName', 'showPercent', 'showBubbleSize'))
+    hexa = str(color)
+    dl = parse_xml(
+        '<c:dLbls xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">'
+        f'<c:dLbl><c:idx val="{(spot or (n - 1, "t"))[0]}"/><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr sz="{int(font_size.pt * 100)}" b="1">'
+        f'<a:solidFill><a:srgbClr val="{hexa}"/></a:solidFill></a:rPr><a:t>{_xml_text(text)}</a:t></a:r></a:p></c:rich></c:tx>'
+        f'<c:dLblPos val="{(spot or (n - 1, "t"))[1]}"/><c:showLegendKey val="0"/><c:showVal val="1"/><c:showCatName val="0"/><c:showSerName val="0"/>'
+        f'<c:showPercent val="0"/><c:showBubbleSize val="0"/></c:dLbl>{flags}</c:dLbls>')
+    anchor = ser.find(_C + 'marker') if ser.find(_C + 'marker') is not None else ser.find(_C + 'spPr')
+    (anchor if anchor is not None else ser.find(_C + 'tx')).addnext(dl)
+
+
+def _xml_text(text):
+    from html import escape
+    return escape(str(text), quote=False)
+
+
 def _as_line(record):
     return record.get('as') == 'line' or record.get('line') is True
 
@@ -1302,6 +1419,12 @@ def _chart(slide, entry):
     cats,series = spec.get('categories'),spec.get('series')
     if not cats or not series or not spec.get('source'):
         raise ValueError('차트에는 categories, series, source가 필요합니다.')
+    if spec.get('target') is not None:  # a dashed goal line: one more series, so Edit Data changes it too
+        if kind not in ('column','line','combo'):
+            raise ValueError('target(목표선)은 column·line·combo 차트에 씁니다.')
+        series = series + [_target(spec['target'], len(cats))]
+        if kind == 'column':
+            kind = 'combo'
     if kind in ROUND and len(series)!=1:
         raise ValueError(f'{kind} 차트는 계열 하나만 사용합니다. 여러 구성은 percent-bar로 비교하세요.')
     if kind=='combo' and (all(_as_line(s_) for s_ in series) or not any(_as_line(s_) for s_ in series)):
@@ -1335,7 +1458,8 @@ def _chart(slide, entry):
         auto_title = OxmlElement('c:autoTitleDeleted')
         chart._chartSpace.chart.insert(0, auto_title)
     auto_title.set('val', '1')
-    chart.has_legend = (len(series)>1 or kind in ROUND) and not spec.get('waterfall')
+    shown = [s_ for s_ in series if s_.get('role') != 'target']
+    chart.has_legend = (len(shown)>1 or kind in ROUND) and not spec.get('waterfall')
     font_name, font_size = spec.get('font','Pretendard'), Pt(spec.get('fontSize',16)*0.75)  # charts.js draws Pretendard too
     chart.font.name, chart.font.size = font_name, font_size
     label_color=_hex(spec.get('labelColor'),'64716B')
@@ -1408,6 +1532,15 @@ def _chart(slide, entry):
             fills.append(['FFFFFF']*len(cats))
             continue
         color = record.get('color', palette[k % len(palette)])
+        if record.get('role')=='target':  # dashed, no markers, named at its end (below, after the labels)
+            from pptx.enum.chart import XL_MARKER_STYLE
+            from pptx.enum.dml import MSO_LINE_DASH_STYLE
+            native.format.line.color.rgb = _hex(color,'5B6573')
+            native.format.line.width = Pt(1.75)
+            native.format.line.dash_style = MSO_LINE_DASH_STYLE.DASH
+            native.marker.style = XL_MARKER_STYLE.NONE
+            fills.append([color]*len(cats))
+            continue
         drawn_as_line = kind=='line' or (kind=='combo' and _as_line(record))
         if drawn_as_line:  # a line has no area: colour the stroke and the markers
             native.format.line.color.rgb = _hex(color,'315EF5')
@@ -1466,6 +1599,16 @@ def _chart(slide, entry):
                 for n,point in enumerate(native.points):
                     _point_label(point,_ink_on(colors[n % len(colors)]),font_size,
                                  '0%' if pct else record.get('labelFormat') or label_format, pct)
+    for k,(native,record) in enumerate(zip(chart.series,series)):
+        if record.get('role')=='target':
+            _target_label(native, len(cats), record['name'], font_size, _hex(record.get('color'),'5B6573'), _target_spot(series, len(cats)))
+            if chart.has_legend:  # the goal line is named on the chart, not in the legend
+                from pptx.oxml import parse_xml
+                legend = chart._chartSpace.find(f'.//{_C}legend')
+                idx = native._element.find(_C + 'idx').get('val')
+                legend.find(_C + 'legendPos').addnext(parse_xml(
+                    f'<c:legendEntry xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:idx val="{idx}"/>'
+                    '<c:delete val="1"/></c:legendEntry>'))
     _chart_korean(chart, font_name)
     return frame
 
@@ -1697,6 +1840,54 @@ def _chart_korean(chart, font_name):
     lang.set('val', 'ko-KR')
 
 
+def _jumps(slides, records):
+    """#3 / #id links: PowerPoint's jump-to-slide action on the shape or the run (the slide show and the PDF follow it)."""
+    ids = {r.get('id'): i for i, r in enumerate(records) if r.get('id')}
+    for jump in _JUMPS:
+        key = jump['href'][1:]
+        i = int(key) - 1 if key.isdigit() else ids.get(key)
+        if i is None or not 0 <= i < len(slides):
+            raise ValueError(f"장 이동 {jump['href']}의 장이 없습니다.")
+        if 'shape' in jump:
+            jump['shape'].click_action.target_slide = slides[i]
+            continue
+        from pptx.opc.constants import RELATIONSHIP_TYPE as RT
+        r_id = jump['slide'].part.relate_to(slides[i].part, RT.SLIDE)
+        click = jump['run']._r.get_or_add_rPr().add_hlinkClick(r_id)
+        click.set('action', 'ppaction://hlinksldjump')
+        _own_colour(jump['run'])
+
+
+def _sections(prs, records):
+    """<section data-section="Ⅰ. 추진 배경">: PowerPoint sections (slide sorter, navigation), each running to the next."""
+    marks = [(i, r['section']) for i, r in enumerate(records) if r.get('section')]
+    if not marks:
+        return
+    import uuid
+    from lxml import etree
+    P, P14 = '{http://schemas.openxmlformats.org/presentationml/2006/main}', 'http://schemas.microsoft.com/office/powerpoint/2010/main'
+    URI = '{521415D9-36F7-43E2-AB2F-B90AF26B5E84}'
+    if marks[0][0] != 0:
+        marks.insert(0, (0, '기본 구역'))
+    ids = [s.get('id') for s in prs.slides._sldIdLst]
+    pres = prs.part._element
+    ext_lst = pres.find(P + 'extLst')
+    if ext_lst is None:
+        ext_lst = etree.SubElement(pres, P + 'extLst')
+    for old in ext_lst.findall(P + 'ext'):
+        if old.get('uri') == URI:  # a template's own sections describe its sample slides, not this deck
+            ext_lst.remove(old)
+    ext = etree.Element(P + 'ext', uri=URI)
+    ext_lst.insert(0, ext)
+    lst = etree.SubElement(ext, f'{{{P14}}}sectionLst', nsmap={'p14': P14})
+    for k, (start, name) in enumerate(marks):
+        end = marks[k + 1][0] if k + 1 < len(marks) else len(ids)
+        sec = etree.SubElement(lst, f'{{{P14}}}section', name=name, id='{' + str(uuid.uuid4()).upper() + '}')
+        sl = etree.SubElement(sec, f'{{{P14}}}sldIdLst')
+        for sid in ids[start:end]:
+            etree.SubElement(sl, f'{{{P14}}}sldId', id=sid)
+
+
 def _assemble(data, output, template=None):
     if template:  # the company's masters: their background, logo and bands stay as they are
         from .html_template import clear, open_template, pick
@@ -1706,6 +1897,8 @@ def _assemble(data, output, template=None):
         prs.slide_width,prs.slide_height = Inches(WIDTH/96),Inches(HEIGHT/96)
     expected_texts,clicks=[],0
     _SHRUNK.clear()
+    _JUMPS.clear()
+    made_slides = []
     for record in data['slides']:
         if template:
             slide = prs.slides.add_slide(pick(prs, record.get('layout')))
@@ -1723,7 +1916,9 @@ def _assemble(data, output, template=None):
             if entry['kind']=='shape': named[entry['name']] = made
             if entry.get('rotate') and made is not None and not (entry['kind']=='text' and entry.get('into')):
                 made.rotation = entry['rotate'] % 360  # CSS rotate(): clockwise degrees about the centre, as PowerPoint
-            if entry.get('href') and made is not None:  # data-href: clicking the shape opens the link
+            if (entry.get('href') or '').startswith('#') and made is not None:  # a jump to another slide of the deck
+                _JUMPS.append({'shape': made, 'href': entry['href']})
+            elif entry.get('href') and made is not None:  # data-href: clicking the shape opens the link
                 made.click_action.hyperlink.address = entry['href']
             if entry['kind']=='connector': pending.append((made, entry))
             if entry.get('motion') and made is not None:
@@ -1739,6 +1934,11 @@ def _assemble(data, output, template=None):
         html_motion.transition(slide, record.get('transition'), record.get('transitionDir'), record.get('advance'))
         clicks += html_motion.timing(slide, moving)
         slide.notes_slide.notes_text_frame.text = record['notes']
+        for jump in _JUMPS:
+            jump.setdefault('slide', slide)
+        made_slides.append(slide)
+    _jumps(made_slides, data['slides'])
+    _sections(prs, data['slides'])
     from .glyphs import fix
     fallback = fix(prs)  # emoji, 한자, ✔: a font that has them; lang ko-KR; the theme's East Asian font
     output=Path(output).resolve()
@@ -2197,6 +2397,7 @@ def _run(args):
                 + ''.join(f'대비 {n}\n' for n in contrast_notes(data))
                 + ''.join(f'접근성 {n}\n' for n in access_notes(data))
                 + ''.join(f'구도 점검 {n}\n' for n in notes)
+                + ''.join(f'일관성 {n}\n' for n in consistency_notes(data))
                 + ''.join(f'의도 {n}\n' for n in intent_notes(data,source))
                 + ''.join(f'모션 점검 {n}\n' for n in _motion_notes(data))
                 + 'contact-sheet.png와 개별 장표를 열어 디자인을 검수하세요.')
@@ -2215,6 +2416,7 @@ def _run(args):
     overlaps=(''.join(f'겹침 {n}\n' for n in overlap_notes(data))+''.join(f'배치 {n}\n' for n in detail_notes(data))
               +''.join(f'의도 {n}\n' for n in intent_notes(data,source))+''.join(f'자동 맞춤 {n}\n' for n in fit_notes(data))
               +''.join(f'모션 점검 {n}\n' for n in _motion_notes(data))
+              +''.join(f'일관성 {n}\n' for n in consistency_notes(data))
               +''.join(f'{n}\n' for n in _template_notes(data,template))+''.join(f'{n}\n' for n in _runtime_notes(source))
               +''.join(f'대비 {n}\n' for n in contrast_notes(data)))
     from .html_fonts import missing

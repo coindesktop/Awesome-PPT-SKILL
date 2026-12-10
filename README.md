@@ -108,7 +108,9 @@ Claude Code에서 "이 CSV로 본부장 보고용 PPT 8장 만들어줘"처럼 �
 | 스티커 | `pptkit html sticker burst "NEW"` · `bubble` · `ribbon` · `stamp` · `note` · `pill` (`--tilt`) | 별 딱지·말풍선·리본·도장·메모지·라벨, 글은 따로 편집, 도형과 글이 같은 중심으로 기울어짐 |
 | 앱 화면 | `pptkit html ui chat\|notify\|mail\|form\|post\|search\|dialog "…"` | 메신저 대화·푸시 알림·메일·신청 양식(오류 표시)·SNS 게시물·검색 결과·확인 창을 도형·글·아이콘으로, 번들 서체로 글 폭을 재서 말풍선·카드 크기를 맞춤, 브랜드 없는 일반형 |
 | 개조식 문단 | `pptkit html bullets "□ 판단" "  ○ 근거" "    - 세부" "※ 주석"` | 기호에 매달린 줄바꿈, 줄을 직접 나눠 HTML·PPT 줄 일치, `**강조**`, 높이 초과 시 필요한 높이 안내. `--design report` 견본 6장 |
-| 산점도·버블·레이더·원형 | 차트 JSON `"type":"scatter\|bubble\|radar\|pie"` | PowerPoint 네이티브(데이터 편집 가능), 점 이름표, `"cross":[x,y]` 사분면 축, 축 범위·간격을 미리보기와 똑같이 계산 |
+| 덱 마감 | `data-field="slide-number"` · `href="#part-2"` · `<section data-section="…">` | PowerPoint 쪽 번호 필드(장을 옮겨도 맞음), 목차에서 장으로 이동(PDF 포함), PowerPoint 구역, 제목이 장마다 6~40px 어긋나면 `일관성` 줄 |
+| 목표선 | 차트 JSON `"target": {"value":100,"label":"목표 100"}` | column·line·combo 위 점선 계열(데이터 편집 가능), 이름표는 값과 겹치지 않는 칸 위, 범례 제외 |
+| 산점도·버블·레이더·원형 | 차트 JSON `"type":"scatter\|bubble\|radar\|pie"`, `pivot --val x열,y열[,크기열] --emit chart --type scatter` | PowerPoint 네이티브(데이터 편집 가능), 점 이름표, `"cross":[x,y]` 사분면 축, 축 범위·간격을 미리보기와 똑같이 계산, `html refresh`로 점 갱신 |
 | 사용물 화면 | `pptkit html ui survey\|ticket\|receipt\|event\|kanban\|checklist "…"` | 설문지(척도·선택·서술)·QR 입장권·톱니 영수증·날짜 블록 일정 카드·칸반·진행률 체크리스트(취소선) |
 | 사진 모양 | `pptkit html frame arch\|circle\|pill\|squircle\|blob\|leaf\|hexagon\|diamond\|slant\|wave\|notch\|corner 사진 --deck d.html [--back 16]` | PowerPoint 그림도 같은 윤곽으로 잘림(그림 바꾸기 뒤에도 모양 유지), 덱 폴더 밖 사진은 복사, 뒤 테두리 |
 | 사진 색 맞춤 | `pptkit html tone 사진 --deck d.html --mode duotone\|mono\|tint` | 덱 강조색 듀오톤·흑백·색 입히기 사본(원본 유지), `frame --tone`으로 자르면서 |

@@ -41,6 +41,19 @@ def run_pivot(a, say=print):
     """The pivot behind `pptkit pivot`: returns (table, values_are_percent, file attrs); prints its notes through
     `say`. (None, ...) for --bridge, which prints a values: line instead of a table."""
     from . import data
+    if a.val and "," in a.val and getattr(a, "emit", None) == "chart" and getattr(a, "type", "") in ("scatter", "bubble"):
+        # one row per item, a column per measure (x, y[, size]): each measure pivoted the same way, side by side
+        import copy
+        import pandas as pd
+        if a.cols:
+            raise SystemExit("scatter·bubble은 --cols 없이 --rows 항목 --val x열,y열[,크기열]로 만듭니다")
+        parts, attrs = [], {}
+        for v in [v.strip() for v in a.val.split(",") if v.strip()]:
+            b = copy.copy(a)
+            b.val, b.emit = v, None
+            pv, _, attrs = run_pivot(b, say)
+            parts.append(pv.iloc[:, :1].set_axis([v], axis=1))
+        return pd.concat(parts, axis=1), False, attrs
     df = data.load(a.file)
     if not a.val:
         nums = [c for c in df.columns if data.is_measure(df[c])]

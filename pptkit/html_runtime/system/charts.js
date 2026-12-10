@@ -83,6 +83,10 @@ window.pptkitReady=Promise.all(pptkitChartFonts.flatMap(f=>[`16px "${f}"`,`700 1
   for(const el of document.querySelectorAll('[data-pptx="chart"]')){
     let spec=JSON.parse(document.getElementById(el.dataset.source).textContent);
     if(spec.type==='waterfall')spec=pptkitWaterfall(spec);
+    if(spec.target!=null&&['column','line','combo'].includes(spec.type)){  // the dashed goal line of html_deck._target
+      const t=typeof spec.target==='object'?spec.target:{value:spec.target};
+      spec={...spec,type:spec.type==='column'?'combo':spec.type,series:[...spec.series,{name:t.label||('목표 '+t.value.toLocaleString('en-US')),
+        values:spec.categories.map(()=>t.value),as:'line',role:'target',color:t.color||'#5B6573'}]};}
     const canvas=document.createElement('canvas');el.appendChild(canvas);
     const type=spec.type, line=type==='line', donut=type==='doughnut'||type==='pie', combo=type==='combo', area=type.endsWith('area');
     const asLine=s=>combo&&(s.as==='line'||s.line===true), right=combo&&spec.series.some(s=>asLine(s)&&(s.axis==='right'||s.axis==='secondary'));
@@ -109,6 +113,11 @@ window.pptkitReady=Promise.all(pptkitChartFonts.flatMap(f=>[`16px "${f}"`,`700 1
       const g=chart.ctx;g.save();g.font=`${ticks.font.size}px ${ticks.font.family}`;
       chart.data.datasets.forEach((ds,di)=>chart.getDatasetMeta(di).data.forEach((el,i)=>{
         const v=ds.data[i];if(v==null||ds.pptkitSkip||(ds.pptkitFmt&&!v))return;
+        if(ds.pptkitTarget){  // html_deck._target_spot: first or last category, above the line where the values stay under it
+          const others=spec.series.filter(s=>s.role!=='target'), n=ds.data.length, peak=k=>Math.max(...others.map(s=>s.values[k]));
+          const at=peak(0)<=peak(n-1)?0:n-1, above=peak(at)<ds.data[0];if(i!==at)return;
+          g.save();g.font=`700 ${ticks.font.size}px ${ticks.font.family}`;g.fillStyle=ds.borderColor;g.textAlign='center';g.textBaseline='middle';
+          g.fillText(ds.label,el.x,el.y+(above?-1:1)*ticks.font.size*0.9);g.restore();return;}
         const fill=Array.isArray(ds.backgroundColor)?ds.backgroundColor[i]:ds.backgroundColor;
         const lined=line||ds.type==='line';
         let x=el.x,y=el.y,text=(ds.pptkitFmt||(ds.type==='line'&&combo?lineFmt:fmt))(v),color=ticks.color;g.textAlign='center';g.textBaseline='middle';
@@ -126,8 +135,9 @@ window.pptkitReady=Promise.all(pptkitChartFonts.flatMap(f=>[`16px "${f}"`,`700 1
     const valueScale={beginAtZero:true,stacked,max:percent?100:spec.maxValue,ticks:{...ticks,stepSize:percent?25:spec.majorUnit,
       callback:percent?(v=>v+'%'):undefined},
       afterBuildTicks:axis=>{if(spec.majorUnit&&!percent)axis.ticks=axis.ticks.filter(t=>Math.abs(t.value/spec.majorUnit-Math.round(t.value/spec.majorUnit))<1e-8)}};
-    const legend={display:(donut||spec.series.length>1)&&!spec.waterfall,position:spec.legend||'bottom',
+    const legend={display:(donut||spec.series.filter(s=>s.role!=='target').length>1)&&!spec.waterfall,position:spec.legend||'bottom',
       labels:{color:ticks.color,font:ticks.font,usePointStyle:true,boxWidth:8,padding:20,
+        filter:(item,data)=>!(data.datasets[item.datasetIndex]||{}).pptkitTarget,
         sort:(a,b)=>a.datasetIndex-b.datasetIndex}};  // the series order, as in PowerPoint (draw order aside)
     if(donut){
       const s=spec.series[0];
@@ -139,6 +149,8 @@ window.pptkitReady=Promise.all(pptkitChartFonts.flatMap(f=>[`16px "${f}"`,`700 1
     }
     new Chart(canvas,{type:line||area?'line':'bar',data:{labels:spec.categories,datasets:spec.series.map((s,k)=>{
       const color=hex(s.color)||colors[k%colors.length];
+      if(s.role==='target')return {type:'line',label:s.name,data:s.values,yAxisID:'y',borderColor:hex(s.color)||'#5B6573',borderWidth:2.3,
+        borderDash:[7,5],pointRadius:0,pointHoverRadius:0,fill:false,tension:0,order:0,pptkitTarget:true};
       if(asLine(s))return {type:'line',label:s.name,data:s.values,yAxisID:right?'y1':'y',borderColor:color,backgroundColor:color,borderWidth:3,
         pointRadius:4.5,pointBackgroundColor:color,pointBorderColor:'#FFFFFF',pointBorderWidth:1.5,tension:0,order:0};  // Chart.js draws higher orders first: lines over bars
       if(area)return {label:s.name,data:s.values,borderColor:color,backgroundColor:color,borderWidth:0,pointRadius:0,

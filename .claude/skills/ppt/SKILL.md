@@ -151,6 +151,8 @@ pptkit html render deck.pptx
 - 수정은 HTML에 반영하고 다시 변환·렌더한다. 미지원 표현은 지원 범위 안에서 재설계한다.
 - 렌더를 실행할 수 없으면 `시각 검수 미완료`라고 전달한다.
 - 배포용 PDF가 필요하면 `pptkit html render deck.pptx --pdf`로 함께 만든다. Windows가 아니면 LibreOffice PDF라고 알린다.
+- 10장이 넘는 자료는 쪽 번호를 `data-field="slide-number"`로, 목차를 장 이동 링크(`data-href="#part-2"`)로, 장 묶음을 `data-section`으로 마감한다.
+  `일관성` 줄(제목이 장마다 조금씩 어긋남)은 고친다.
 
 최종 `.pptx`, 편집 원본 `.html`, 사용 에셋, 미리보기 경로를 제공한다.
 직접 확인한 범위와 실제 남은 제약을 짧게 적는다.

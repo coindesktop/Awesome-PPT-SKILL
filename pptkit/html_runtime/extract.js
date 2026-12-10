@@ -40,7 +40,7 @@
     if (out.length) {out[0].text = out[0].text.trimStart(); out.at(-1).text = out.at(-1).text.trimEnd();}
     return out;
   };
-  const LINK = /^(https?:\/\/\S+|mailto:\S+|tel:[+\d\-() ]+)$/i;
+  const LINK = /^(https?:\/\/\S+|mailto:\S+|tel:[+\d\-() ]+|#[\w\-가-힣]+)$/i;  // #3 / #id: a jump to that slide
   const href = h => { h = (h || '').trim(); return /^tel:/i.test(h) ? h : h.replace(/\s/g, '%20'); };  // a pasted address with spaces still opens
   const SHAPES = ['chevron','arrow','arrow-right','arrow-down','diamond','triangle','trapezoid','funnel','hexagon',
     'pie-25','pie-50','pie-75','star','star-half'];
@@ -200,7 +200,7 @@
           if (!['SPAN','B','STRONG','I','EM','U','S','DEL','BR','A'].includes(child.tagName))
             errors.push(`${label}: 텍스트 안에는 인라인 요소(span·b·strong·i·em·u·s·del·a)와 <br>만 허용됩니다.`);
           if (child.tagName === 'A' && !LINK.test(href(child.getAttribute('href'))))
-            errors.push(`${label}: 링크는 https://, http://, mailto:, tel: 주소만 PPT에서 열립니다.`);
+            errors.push(`${label}: 링크는 https://, http://, mailto:, tel: 주소나 장 이동(#3, #장 id)만 PPT에서 열립니다.`);
         }
         const padding = ['Top','Right','Bottom','Left'].map(side => parseFloat(s[`padding${side}`]));
         // Where the glyphs actually are: a text box is often wider than its lines.
@@ -209,7 +209,9 @@
         const ink = lines.length ? {x:Math.min(...lines.map(r=>r.left))-base.left, y:Math.min(...lines.map(r=>r.top))-base.top,
           w:Math.max(...lines.map(r=>r.right))-Math.min(...lines.map(r=>r.left)),
           h:Math.max(...lines.map(r=>r.bottom))-Math.min(...lines.map(r=>r.top))} : box;
-        entries.push({kind,name,box,ink,style:textStyle(el),runs:runs(el),padding,
+        if (el.dataset.field !== undefined && (el.dataset.field !== 'slide-number' || !/\d/.test(el.textContent)))
+          errors.push(`${label}: data-field="slide-number"이고 글에 지금 쪽 번호(숫자)가 있어야 합니다(예: - 3 -).`);
+        entries.push({kind,name,box,ink,style:textStyle(el),runs:runs(el),padding,field:el.dataset.field || '',
           heading:/^H[12]$/.test(el.tagName), titleMark:el.hasAttribute('data-title'), into:el.dataset.in || null,
           singleLine:!el.querySelector('br') && box.h-padding[0]-padding[2] <= textStyle(el).lineHeight+1});
       } else if (kind === 'shape') {
@@ -338,7 +340,7 @@
       if (el.hasAttribute('data-overlap') && entries.length > before) entries[entries.length - 1].overlapOk = true;
       // data-href: the whole element opens a link when clicked in the slide show or the exported PDF (no underline)
       if (el.dataset.href !== undefined && entries.length > before) {
-        if (!LINK.test(href(el.dataset.href))) errors.push(`${label}: data-href는 https://, http://, mailto:, tel: 주소입니다.`);
+        if (!LINK.test(href(el.dataset.href))) errors.push(`${label}: data-href는 https://, http://, mailto:, tel: 주소나 장 이동(#3, #장 id)입니다.`);
         else entries[entries.length - 1].href = href(el.dataset.href);
       }
       if (entries.length > before && rotate) entries[entries.length - 1].rotate = rotate;
@@ -356,9 +358,17 @@
     // The slide title PowerPoint knows (outline, accessibility checker, PDF bookmarks): data-title, else the first h1/h2.
     const title = entries.find(e => e.titleMark) || entries.find(e => e.heading);
     if (title) title.title = true;
-    result.push({background:cssColor(getComputedStyle(slide).backgroundColor), layout:slide.dataset.layout || '',
+    result.push({id:slide.id || '', section:slide.dataset.section || '', background:cssColor(getComputedStyle(slide).backgroundColor), layout:slide.dataset.layout || '',
       transition:slide.dataset.transition || '', transitionDir:slide.dataset.dir || '', advance:slide.dataset.advance ?? null,
       notes:slide.querySelector('[data-notes]')?.textContent.trim() || '', entries});
   }
+  // #3 and #id jumps land on a slide of this deck
+  const ids = result.map(r => r.id);
+  result.forEach((r, n) => r.entries.forEach(e => [e.href, ...(e.runs || []).map(x => x.href)].forEach(h => {
+    if (!h || !h.startsWith('#')) return;
+    const key = h.slice(1);
+    if (/^\d+$/.test(key) ? !(+key >= 1 && +key <= result.length) : !ids.includes(key))
+      errors.push(`S${n + 1} ${e.name}: 장 이동 ${h}의 장이 없습니다(1~${result.length}장, 또는 section의 id).`);
+  })));
   return {slides:result, errors:[...new Set(errors)]};
 }

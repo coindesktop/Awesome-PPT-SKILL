@@ -2,6 +2,29 @@
 
 버전은 `pptkit --version`으로 확인합니다. 버전 번호는 `pptkit/__init__.py` 한 곳에서만 관리합니다.
 
+## 0.15.0 (2026-12-10)
+
+덱을 마무리할 때 손으로 하던 일을 줄였습니다. 쪽 번호, 목차 이동, 장 묶음, 차트 목표선을 HTML에 적으면 PowerPoint 기능으로 옮겨지고,
+장마다 제목이 조금씩 어긋난 곳을 찾아 알립니다.
+
+### 새로 생긴 것
+
+- **쪽 번호 필드**: `data-field="slide-number"`를 단 글의 숫자가 PowerPoint 슬라이드 번호 필드가 됩니다. 장을 넣거나 옮겨도 번호가 저절로 맞습니다.
+- **장 이동 링크**: `href="#3"`이나 `href="#part-2"`(장의 `id`), 요소 전체는 `data-href="#…"`. 목차에서 그 장으로 가고, 슬라이드 쇼와 PDF에서도 동작합니다. 없는 장을 가리키면 미리보기가 멈춥니다.
+- **구역**: `<section data-section="Ⅱ. 현황">`부터 다음 구역 전까지가 PowerPoint 구역이 됩니다.
+- **차트 목표선**: column·line·combo 차트에 `"target"`을 주면 점선 계열이 들어갑니다. 데이터 편집에서 목표값을 바꿀 수 있고,
+  이름표는 값과 겹치지 않는 첫 칸이나 마지막 칸에 붙으며 범례에서는 빠집니다.
+- **pivot 산점도·버블**: `pptkit pivot 파일 --rows 항목 --val x열,y열[,크기열] --emit chart --type scatter|bubble`. `html refresh`로 새 자료에 맞춰 점을 다시 계산합니다.
+- **일관성 점검**: `preview`·`build`가 같은 단계 제목이 다른 장보다 6~40px 어긋나거나 크기가 다른 장을 `일관성` 줄로 알립니다.
+  간지·표지처럼 일부러 다른 구도는 알리지 않습니다.
+- report 견본에 쪽 번호 필드, 목차 장 이동, 구역, 목표선을 적용했습니다.
+
+### 0.14.0에서 옮겨 오기
+
+1. `uv tool install --force "pptkit[html] @ git+https://github.com/coindesktop/Awesome-PPT-SKILL"`
+2. `pptkit install-skill`
+3. 기존 덱에서 목표선을 미리 보려면 `pptkit html migrate deck.html`로 `charts.js`를 갱신합니다(PPT 변환은 갱신 없이 됩니다).
+
 ## 0.14.0 (2026-12-10)
 
 한국식 개조식 보고서 디자인과, 위치·규모·균형을 보여 주는 편집형 차트를 더했습니다.

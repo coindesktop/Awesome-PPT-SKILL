@@ -77,6 +77,18 @@ def chart_data(pv, kind):
             [{'name': str(c), 'values': [_plain(v) for v in body[c]]} for c in body.columns])
 
 
+def xy_points(pv, kind):
+    """(columns, points, labels) of a scatter or bubble: a row per item, the first two (three) columns its x, y (size)."""
+    body = _body(pv)
+    need = 3 if kind == 'bubble' else 2
+    if len(body.columns) < need:
+        raise SystemExit(f'{kind}에는 --val 열이 {need}개 필요합니다(x,y' + (',크기' if need == 3 else '') + f'). 지금: {", ".join(map(str, body.columns))}')
+    cols = list(body.columns[:need])
+    rows = [(str(i), [_plain(body.at[i, c]) for c in cols]) for i in body.index]
+    rows = [(k, v) for k, v in rows if all(x is not None for x in v)]
+    return cols, [v for _, v in rows], [k for k, _ in rows]
+
+
 def deck_colors():
     """([hex without #, …], where from) for a chart in the one deck of this folder (or the profile brand), else None:
     the accent, the panels' secondary tone, a light tint, then two greys."""
@@ -112,6 +124,18 @@ def emit(a, argv, pv, pct, attrs):
                 + json.dumps(spec, ensure_ascii=False) + '</script>\n'
                 f'<!-- <div data-pptx="map" data-source="{ident}" style="left:..px;top:..px;width:..px;height:..px"></div> -->'
                 + note)
+    if a.emit == 'chart' and a.type in ('scatter', 'bubble'):
+        cols, points, labels = xy_points(pv, a.type)
+        spec = {'type': a.type, 'xLabel': str(cols[0]), 'yLabel': str(cols[1]),
+                'series': [{'name': a.rows, 'points': points, 'labels': labels}],
+                'source': attrs.get('source') or Path(a.file.split('#')[0]).name}
+        colors = deck_colors()
+        if colors:
+            spec['colors'] = colors[0]
+        return (f'<script type="application/json" id="{ident}" data-pivot="{command}">'
+                + json.dumps(spec, ensure_ascii=False) + '</script>\n'
+                f'<!-- <div data-pptx="chart" data-source="{ident}" style="left:..px;top:..px;width:..px;height:..px"></div> '
+                f'사분면으로 나누려면 JSON에 "cross":[x,y] -->')
     if a.emit == 'chart':
         cats, series = chart_data(pv, a.type)
         spec = {'type': a.type, 'categories': cats, 'series': series,
@@ -218,6 +242,11 @@ def refresh(path, swaps=(), dry_run=False):
         key = (command, tuple(swaps))
         if key not in cache:
             a = _parse(command, base, swaps)
+            if tag == 'script':  # a scatter or bubble pivots each of its measures: run_pivot needs to know
+                close_at = page.find('</script>', m.end())
+                kind = (json.loads(page[m.end():close_at] or '{}') or {}).get('type')
+                if kind in ('scatter', 'bubble'):
+                    a.emit, a.type = 'chart', kind
             pv, pct, _ = run_pivot(a, say=lambda *x: None)
             if pv is None:
                 raise ValueError(f'--bridge는 바인딩할 수 없습니다: {html.unescape(command)}')
@@ -245,6 +274,16 @@ def refresh(path, swaps=(), dry_run=False):
             spec[key] = fresh[key]
             new_inner = json.dumps(spec, ensure_ascii=False)
             report.append(f"{label} 지도: {'값 갱신' if changed else '변화 없음'} ({len(fresh[key])}개 {'지점' if key == 'points' else '지역'})")
+        elif tag == 'script' and json.loads(inner).get('type') in ('scatter', 'bubble'):
+            spec = json.loads(inner)
+            cols, points, labels = xy_points(pv, spec['type'])
+            old = spec['series'][0] if spec.get('series') else {}
+            old_values |= {_num(v, pct).replace(',', '') for p in old.get('points', []) for v in p}
+            new_values |= {_num(v, pct).replace(',', '') for p in points for v in p}
+            changed = old.get('points') != points or old.get('labels') != labels
+            spec['series'] = [{**old, 'points': points, 'labels': labels}] + spec.get('series', [])[1:]
+            new_inner = json.dumps(spec, ensure_ascii=False)
+            report.append(f"{label} 차트: {'값 갱신' if changed else '변화 없음'} ({len(points)}개 점)")
         elif tag == 'script':
             spec = json.loads(inner)
             old_series = {s.get('name'): s for s in spec.get('series', [])}

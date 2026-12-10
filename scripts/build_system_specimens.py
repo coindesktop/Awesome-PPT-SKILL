@@ -58,8 +58,8 @@ def table(x,y,w,widths,rows,height=None,highlight=None):
     return f'<table data-pptx="table" style="left:{x}px;top:{y}px;width:{w}px;'+(f'height:{height}px;' if height else '')+f'"><colgroup>{cols}</colgroup>{body}</table>'
 
 
-def slide(mode,content,notes='',extra=''):
-    return f'<section class="slide {mode} {extra}">{content}<aside data-notes>{escape(notes)}</aside></section>'
+def slide(mode,content,notes='',extra='',attrs=''):
+    return f'<section class="slide {mode} {extra}"{attrs}>{content}<aside data-notes>{escape(notes)}</aside></section>'
 
 
 def document(mode,slides):
@@ -235,8 +235,10 @@ def report():
     acc='#1F4E9C'
     src='디자인 검증용 가상 자료'
     def head(label,title,n,source=src):
+        # the page number is PowerPoint's slide-number field: it follows the slide when slides move
         return (t(label,64,30,900,'label accent')+t(title,64,56,1152,'title',tag='h2')+r(64,108,1152,2,'var(--accent)')
-                +t('※ '+source,64,676,1040,'caption muted')+t(f'- {n} -',1104,676,112,'caption muted','text-align:right'))
+                +t('※ '+source,64,676,1040,'caption muted')
+                +f'<p data-pptx="text" data-field="slide-number" class="caption muted" style="left:1104px;top:676px;width:112px;text-align:right">- {n} -</p>')
     def message(text,y=128):
         return (r(64,y,1152,62,'var(--panel)')+r(64,y,6,62,'var(--accent)')
                 +t(text,92,y+17,1100,'detail','font-weight:700'))
@@ -271,9 +273,10 @@ def report():
            ('Ⅲ','개선 방안','창구 통합·자동 상향·답변 모음'),('Ⅳ','추진 일정 및 건의 사항','10월~1월 시범 운영, 승인 요청')]
     for i,(num,title,desc) in enumerate(items):
         y=160+i*112
-        c+=t(num,64,y,80,'subhead accent')+t(title,150,y+4,520,'subhead')+t(desc,700,y+12,516,'detail muted')
-        c+=r(64,y+80,1152,1,'var(--line)')
-    slides.append(slide('report',c,'목차. 로마 숫자 장 번호와 장 제목, 오른쪽에 그 장의 요지 한 줄.'))
+        c+=t(num,64,y,80,'subhead accent')
+        c+=f'<p data-pptx="text" data-href="#part-{i+1}" class="subhead" style="left:150px;top:{y+4}px;width:520px;">{title}</p>'
+        c+=t(desc,700,y+12,516,'detail muted')+r(64,y+80,1152,1,'var(--line)')
+    slides.append(slide('report',c,'목차. 로마 숫자 장 번호와 장 제목, 오른쪽에 그 장의 요지 한 줄. 장 제목을 누르면 그 장으로 간다(data-href="#part-1").'))
     # 3. background
     c=head('Ⅰ. 추진 배경','문의는 늘었지만 처리 방식은 3년째 같습니다',3,'자료: 상담 시스템 기록(2026. 1.~6.) · '+src)
     c+=message('접수 창구가 셋으로 나뉘어 같은 고객을 여러 번 응대하고, 처리 기간이 길어져 재문의가 늘고 있음')
@@ -285,7 +288,8 @@ def report():
                 '  ○ 처리 3일 초과 고객의 다음 분기 재구매율 **-9%p**',
                 '  ○ 상담 만족도 3.6점(5점 만점)으로 2분기 연속 하락',
                 '※ 재구매율은 같은 기간 처리 3일 이하 고객과 비교한 값'],64,232,1152,420,23,acc).split('\n',1)[1]
-    slides.append(slide('report',c,'개조식 본문: pptkit html bullets. □는 판단, ○는 근거, -는 세부. 한 줄에 한 뜻, 숫자는 **로 강조.'))
+    slides.append(slide('report',c,'개조식 본문: pptkit html bullets. □는 판단, ○는 근거, -는 세부. 한 줄에 한 뜻, 숫자는 **로 강조.',
+                        attrs=' id="part-1" data-section="Ⅰ. 추진 배경"'))
     # 4. status
     c=head('Ⅱ. 현황 및 문제점','채팅 문의가 절반을 넘었고, 처리도 가장 오래 걸립니다',4,'자료: 상담 시스템 기록(2026. 1.~6.) · '+src)
     c+=message('채팅 비중 54%, 평균 처리 3.6일: 늘어난 문의가 가장 느린 창구로 몰리고 있음')
@@ -293,9 +297,11 @@ def report():
     c+=grid(64,240,560,[28,24,20,28],[['채널','월 문의','비중','평균 처리'],['전화','3,100','25','1.8'],['메일','2,600','21','3.9'],
             ['채팅','6,700','54','3.6'],['합계','12,400','100','3.2']],num=(1,2,3),highlight=3)
     c+=t('월별 문의 건수(천 건)',680,214,536,'label muted')
-    c+=chart('report-volume',664,240,552,300,['1월','2월','3월','4월','5월','6월'],[9.8,10.4,11.1,11.6,12.0,12.4],kind='column',color=acc,maxvalue=15,unit=5)
+    c+=chart('report-volume',664,240,552,300,['1월','2월','3월','4월','5월','6월'],[9.8,10.4,11.1,11.6,12.0,12.4],kind='column',color=acc,maxvalue=15,unit=5).replace(
+        '"showValues": false','"showValues": false, "target": {"value": 10, "label": "처리 가능 10"}')
     c+=bullets(['○ 6개월 사이 문의 **+27%**, 증가분의 대부분이 채팅','○ 메일은 건수는 적지만 처리 기간이 가장 김(3.9일)'],64,560,1152,90,18,acc).split('\n',1)[1]
-    slides.append(slide('report',c,'현황: 표에는 단위를 오른쪽 위에, 강조 행은 하나. 차트와 표의 숫자는 같은 자료에서. 아래에 읽는 법 두 줄.'))
+    slides.append(slide('report',c,'현황: 표에는 단위를 오른쪽 위에, 강조 행은 하나. 차트와 표의 숫자는 같은 자료에서. 아래에 읽는 법 두 줄.',
+                        attrs=' id="part-2" data-section="Ⅱ. 현황 및 문제점"'))
     # 5. plan
     c=head('Ⅲ. 개선 방안','창구를 하나로 묶고, 3일이 넘는 문의는 자동으로 올립니다',5)
     c+=message('세 가지 과제로 평균 처리 기간을 3.2일에서 1.5일로 줄이는 것이 목표임')
@@ -305,7 +311,8 @@ def report():
             ['③ 답변 모음 정비','○ 자주 묻는 질문 120건을 표준 답변으로 정리<br>○ 채팅 첫 응답에 표준 답변 추천','고객지원파트','11~12월']])
     c+=r(64,500,1152,64,'var(--panel)')+t('목표',88,521,100,'label accent')
     c+=t('평균 처리 3.2일 → 1.5일 · 재문의 18% → 10% · 상담 만족도 3.6 → 4.0점',170,518,1030,'detail','font-weight:700')
-    slides.append(slide('report',c,'개선 방안: 과제·내용·담당·시기를 한 표에. 목표는 측정할 수 있는 숫자로 표 아래 한 줄.'))
+    slides.append(slide('report',c,'개선 방안: 과제·내용·담당·시기를 한 표에. 목표는 측정할 수 있는 숫자로 표 아래 한 줄.',
+                        attrs=' id="part-3" data-section="Ⅲ. 개선 방안"'))
     # 6. schedule and request
     c=head('Ⅳ. 추진 일정 및 건의 사항','10월부터 4개월 시범 운영 후 확대 여부를 정합니다',6)
     on='#C9D6EE'
@@ -320,7 +327,8 @@ def report():
     c+=bullets(['○ 시범 운영 예산 **1.2억 원** 승인','  - 통합 접수 도구 사용료 0.8억 원','  - 상담원 교육 0.4억 원',
                 '○ 상담 인력 2명 재배치 협조','○ 12월 중간 보고 일정 확정'],840,222,350,230,20,acc).split('\n',1)[1]
     c+=t('※ 예산 세부 내역은 붙임 1 참조',812,486,404,'caption muted')
-    slides.append(slide('report',c,'마무리: 왼쪽은 언제 무엇을, 오른쪽 상자는 결정권자에게 요청하는 것. 요청은 금액·인원·날짜로.'))
+    slides.append(slide('report',c,'마무리: 왼쪽은 언제 무엇을, 오른쪽 상자는 결정권자에게 요청하는 것. 요청은 금액·인원·날짜로.',
+                        attrs=' id="part-4" data-section="Ⅳ. 추진 일정 및 건의 사항"'))
     return slides
 
 

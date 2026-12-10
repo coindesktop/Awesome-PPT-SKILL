@@ -16,6 +16,8 @@
 | 발표 대본·시간 | 장마다 `<aside data-notes>(약 1분) …</aside>`, `pptkit html script deck.html --minutes 25` | 분당 300음절. 적은 시간과 대본 길이가 어긋난 장을 고친다 |
 | 사진 여러 장(행사·현장·사례) | `pptkit html gallery 사진…`(2~6장, 장 수·방향에 맞는 구도, `--captions`) | 이야기에 필요한 사진만. 강조할 사진을 가장 넓은 것으로 |
 | 포트폴리오 자료(프로젝트 사실·화면) | `pptkit repo 폴더…`로 기간·커밋·기술·규모·주소·결과 후보(파일:줄)를 뽑고, `pptkit html shot https://…`로 운영 화면을 찍는다 | 결과 후보는 인용이다. 원문을 확인하고 숫자를 바꾸지 않는다. 본인 작업이나 허락받은 화면만 |
+| 쪽 번호·목차 이동·장 묶음 | 쪽 번호 글에 `data-field="slide-number"`, 목차 글에 `data-href="#part-2"`(또는 `#3`), 장에 `id`와 `data-section="Ⅱ. 현황"` | 장을 옮겨도 번호가 맞고, 목차를 누르면 그 장으로 간다(PDF 포함). 10장이 넘는 보고서·교육 자료에 |
+| 막대·선 위의 목표·기준값 | 차트 JSON에 `"target": {"value":100,"label":"목표 100"}` | 목표가 주장의 기준일 때만. 값은 사용자 자료에서 |
 | 누르면 열리는 주소(연락처·데모·저장소) | 글 안은 `<a href="https://…">`, 요소 전체는 `data-href="mailto:…"` | 슬라이드 쇼와 `render --pdf`의 PDF에서 열린다. https·http·mailto·tel만 |
 | 단계·깔때기·연혁·피라미드·2×2·순환 | `pptkit html diagram <종류> "라벨\|설명" ...` | 화살표·마름모 하나는 shape에 `data-shape="chevron"` 등 |
 | 10명 중 7명·하비 볼·평점·달성률 | `pptkit html infographic pictogram\|harvey\|rating\|progress` | |

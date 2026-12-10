@@ -2845,3 +2845,99 @@ def test_report_bullets_hang_under_their_text_and_keep_their_lines(tmp_path):
         bullets(['□ ' + long] * 12, 64, 200, 500, 200)
     with pytest.raises(ValueError, match='넣을 줄'):
         bullets(['   '])
+
+
+# ---------- 0.15.0: slide-number field, jumps, sections, goal lines, pivot scatter, title consistency ----------
+
+def test_slide_numbers_jumps_and_sections_finish_a_deck(tmp_path):
+    num = lambda n: (f'<p data-pptx="text" data-field="slide-number" style="left:1104px;top:676px;width:112px;'
+                     f'font-size:14px;text-align:right">- {n} -</p>')
+    title = lambda t: f'<h2 data-pptx="text" style="left:64px;top:56px;width:900px;font-size:30px">{t}</h2>'
+    s1 = (title('목차') + '<p data-pptx="text" style="left:64px;top:200px;width:800px;font-size:24px">'
+          '<a href="#2" style="color:inherit;text-decoration:none">Ⅰ. 배경</a><br><a href="#plan">Ⅱ. 방안</a></p>' + num(1))
+    s2 = title('배경') + '<div data-pptx="shape" data-href="#1" style="left:64px;top:300px;width:200px;height:50px;background:#1F4E9C"></div>' + num(2)
+    s3 = title('방안') + num(3)
+    source = _part_deck(tmp_path, s1, s2, s3)
+    text = source.read_text(encoding='utf-8')
+    text = text.replace('<section class="slide strategy">' + s2, '<section class="slide strategy" data-section="Ⅰ. 배경">' + s2)
+    text = text.replace('<section class="slide strategy">' + s3, '<section class="slide strategy" id="plan" data-section="Ⅱ. 방안">' + s3)
+    source.write_text(text, encoding='utf-8')
+    data = html_deck._measure(source)
+    assert [s['section'] for s in data['slides']] == ['', 'Ⅰ. 배경', 'Ⅱ. 방안'] and data['slides'][2]['id'] == 'plan'
+    out = tmp_path / 'j.pptx'
+    report = html_deck._assemble(data, out)
+    assert report['text_preservation'] == 'passed'  # "- 1 -" still reads the same with the field inside
+    import zipfile
+    z = zipfile.ZipFile(out)
+    pres = z.read('ppt/presentation.xml').decode()
+    assert re.findall(r'<p14:section name="([^"]+)"', pres) == ['기본 구역', 'Ⅰ. 배경', 'Ⅱ. 방안']
+    slides = [z.read(f'ppt/slides/slide{n}.xml').decode() for n in (1, 2, 3)]
+    assert all(re.search(r'<a:fld [^>]*type="slidenum".*?<a:t>%d</a:t></a:fld>' % n, x) for n, x in zip((1, 2, 3), slides))
+    assert '<a:t>- </a:t>' in slides[0] and '<a:t> -</a:t>' in slides[0]  # the dashes stay around the field
+    assert slides[0].count('ppaction://hlinksldjump') == 2 and slides[1].count('ppaction://hlinksldjump') == 1
+    rels = z.read('ppt/slides/_rels/slide1.xml.rels').decode()
+    assert 'slide2.xml' in rels and 'slide3.xml' in rels
+    assert not _schema_problems(out)
+    for bad, msg in (('<a href="#9">없는 장</a>', '장 이동 #9'), ('<a href="#nowhere">x</a>', '장 이동 #nowhere')):
+        with pytest.raises(ValueError, match=msg):
+            html_deck._measure(_part_deck(tmp_path, title('x') + f'<p data-pptx="text" style="left:0;top:200px;width:400px">{bad}</p>'))
+    with pytest.raises(ValueError, match='slide-number'):
+        html_deck._measure(_part_deck(tmp_path, '<p data-pptx="text" data-field="slide-number" style="left:0;top:0;width:100px">쪽</p>'))
+
+
+def test_goal_line_is_a_dashed_series_named_where_it_has_room(tmp_path):
+    from pptx.enum.dml import MSO_LINE_DASH_STYLE
+    col = {'type': 'column', 'source': '가상', 'categories': ['1월', '2월', '3월'], 'series': [{'name': '문의', 'values': [9, 11, 12]}],
+           'target': {'value': 10, 'label': '처리 가능 10'}}
+    line = {'type': 'line', 'source': '가상', 'categories': ['1분기', '2분기', '3분기'],
+            'series': [{'name': '자사', 'values': [62, 71, 77]}, {'name': '경쟁', 'values': [58, 66, 69]}], 'target': 75}
+    def chart(cid, x, spec):
+        return (f'<div data-pptx="chart" data-source="{cid}" style="left:{x}px;top:80px;width:500px;height:360px"></div>'
+                f'<script type="application/json" id="{cid}">{json.dumps(spec, ensure_ascii=False)}</script>')
+    data = html_deck._measure(html_deck_chart_page(tmp_path, chart('a', 0, col) + chart('b', 600, line)))
+    out = tmp_path / 'g.pptx'
+    html_deck._assemble(data, out)
+    a, b = [s.chart for s in Presentation(out).slides[0].shapes if s.has_chart]
+    assert [p.__class__.__name__ for p in a.plots] == ['BarPlot', 'LinePlot'] and not a.has_legend  # one real series: no legend
+    goal = a.plots[1].series[0]
+    assert goal.name == '처리 가능 10' and list(goal.values) == [10, 10, 10] and goal.format.line.dash_style == MSO_LINE_DASH_STYLE.DASH
+    xml = goal._element.xml
+    assert '<c:idx val="0"/>' in xml.split('<c:dLbl>')[1] and '<c:dLblPos val="t"/>' in xml and '처리 가능 10' in xml  # over 1월 (9 < 10)
+    goal_b = b.series[2]
+    assert goal_b.name == '목표 75' and '<c:dLblPos val="t"/>' in goal_b._element.xml  # 1분기 peaks 62 < 75
+    assert b.has_legend and re.search(r'<c:legendEntry>\s*<c:idx val="2"/>\s*<c:delete val="1"/>\s*</c:legendEntry>', b._chartSpace.xml)
+    assert html_deck._target_spot([{'values': [80, 90]}, {'role': 'target', 'values': [70, 70]}], 2) == (0, 'b')
+    assert not _schema_problems(out)
+    with pytest.raises(ValueError, match='target'):
+        html_deck._assemble(html_deck._measure(html_deck_chart_page(tmp_path, chart('c', 0, {**col, 'type': 'bar'}))), tmp_path / 'x.pptx')
+
+
+def test_pivot_emits_and_refreshes_a_scatter_of_two_measures(tmp_path, monkeypatch, capsys):
+    from pptkit import cli
+    monkeypatch.setenv('PPTKIT_HOME', str(tmp_path / 'home'))
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / 'biz.csv').write_text('사업부,성장률,점유율,매출\n가전,4,1.6,320\n모바일,14,1.4,540\n클라우드,16,0.5,150\n', encoding='utf-8')
+    cli.main(['pivot', 'biz.csv', '--rows', '사업부', '--val', '성장률,점유율,매출', '--agg', 'mean', '--emit', 'chart', '--type', 'bubble'])
+    out = capsys.readouterr().out
+    spec = json.loads(re.search(r'>(\{.*\})</script>', out).group(1))
+    assert spec['type'] == 'bubble' and spec['xLabel'] == '성장률' and spec['yLabel'] == '점유율'
+    pts = dict(zip(spec['series'][0]['labels'], spec['series'][0]['points']))
+    assert pts == {'가전': [4.0, 1.6, 320.0], '모바일': [14.0, 1.4, 540.0], '클라우드': [16.0, 0.5, 150.0]}
+    with pytest.raises(SystemExit, match='--val 열이 3개'):
+        cli.main(['pivot', 'biz.csv', '--rows', '사업부', '--val', '성장률,점유율', '--emit', 'chart', '--type', 'bubble'])
+    frag = re.search(r'<script.*?</script>', out, re.S).group(0)
+    (tmp_path / 'd.html').write_text(f'<section class="slide">{frag}</section>', encoding='utf-8')
+    (tmp_path / 'biz2.csv').write_text('사업부,성장률,점유율,매출\n가전,5,1.7,330\n모바일,14,1.4,540\n클라우드,16,0.5,150\n', encoding='utf-8')
+    from pptkit.html_bind import refresh
+    msg = refresh(tmp_path / 'd.html', [('biz.csv', 'biz2.csv')])
+    assert '값 갱신 (3개 점)' in msg
+    fresh = json.loads(re.search(r'>(\{.*\})</script>', (tmp_path / 'd.html').read_text(encoding='utf-8')).group(1))
+    assert dict(zip(fresh['series'][0]['labels'], fresh['series'][0]['points']))['가전'] == [5.0, 1.7, 330.0]
+
+
+def test_titles_that_slip_a_few_pixels_are_flagged(tmp_path):
+    t = lambda y, size=30: f'<h2 data-pptx="text" style="left:64px;top:{y}px;width:900px;font-size:{size}px">제목</h2>'
+    slides = [t(56, 60), t(56), t(56), t(74), t(56), t(56, 32), t(300)]  # a cover, a slip, a bigger one, a divider
+    notes = html_deck.consistency_notes(html_deck._measure(_part_deck(tmp_path, *slides)))
+    assert len(notes) == 2 and notes[0].startswith('제목 위치 S4 18px 아래') and 'S7' not in notes[0]
+    assert notes[1].startswith('제목 크기 S6 32px') and '30px' in notes[1]

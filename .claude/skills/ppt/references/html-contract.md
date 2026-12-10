@@ -59,6 +59,7 @@
 | `combo` | 금액과 비율을 한 장에(매출 막대 + 성장률 꺾은선) | 꺾은선이 될 계열에 `"as":"line"`, 오른쪽 보조 축이면 `"axis":"right"`와 `"numberFormat":"0.0\"%\""`. 꺾은선 라벨은 바탕색 상자 위에 놓인다. 단위가 같으면 보조 축 없이 쓴다 |
 | `waterfall` | 증감 요인(전년 이익 → 요인별 증감 → 올해 이익) | 계열 하나에 `[시작, 증감…, null]`. 첫 칸과 `totals` 칸은 합계, null 합계는 누계. 증가 초록·감소 빨강·합계 남색(`"colors":{"up","down","total"}`), 감소 부호는 `"negativeSign":"△"`로 바꾼다. 누계가 0 아래로 가면 막대 차트를 쓴다. PPT에서는 모든 버전에서 편집되는 누적 세로 막대(투명 바닥 계열)다 |
 | `area` / `stacked-area` | 추세의 크기·누적 구성 | 값 라벨은 기본으로 끈다(`showValues: true`로 켬). 여러 계열의 `area`는 앞 계열을 가리므로 `stacked-area`를 우선 |
+| 목표선 `target` | column·line·combo 위의 기준값(목표·처리 가능량·손익분기) | `"target": 100` 또는 `{"value":100,"label":"목표 100","color":"#…"}`. 점선 계열 하나로 들어가 데이터 편집에서 값을 바꾼다. column은 막대+선 혼합이 된다. 이름은 첫 칸·마지막 칸 중 값이 선 아래로 더 떨어진 칸 위에(둘 다 넘으면 선 아래), 범례에서는 뺀다 |
 | `pie` | 둘~넷으로 나뉜 한 합계 | `doughnut`과 같은 키. 조각이 다섯 개를 넘으면 막대로 |
 | `scatter` | 두 지표로 본 위치(포지셔닝·상관) | `categories` 없이 계열마다 `"points":[[x,y],…]`와 점 이름 `"labels"`. `xLabel`·`yLabel`(축 제목), `xFormat`·`yFormat`, `xMin`·`xMax`·`xStep`(y도 같음). `"cross":[x,y]`이면 두 축이 그 점에서 만나 사분면이 되고 숫자는 바깥 가장자리에 남는다 |
 | `bubble` | 위치에 규모까지(시장 크기·매출) | `points`가 `[x,y,크기]`, 크기는 면적으로 그린다(가장 큰 거품이 그림 영역 짧은 변의 1/4). `bubbleScale`(기본 100), `bubbleOpacity`(기본 0.75), `labelsInside` |
@@ -69,7 +70,9 @@
 `colors`(차트 단위)로 정하고, 조각 사이 선은 `surface`(배경색)로 맞춘다. 브라우저 미리보기도 같은 위치에 값 라벨을
 그리므로 HTML 단계에서 라벨 겹침을 확인할 수 있다. 이중 축 차트는 지원하지 않는다. 증감률은 별도 표·라벨로 보인다.
 산점도·버블은 축의 범위와 간격을 pptkit이 정해 PowerPoint와 미리보기에 똑같이 넣는다(4~6칸, 값이 0에서 멀지 않으면 0부터).
-사분면 이름(예: 고성장·저점유)은 차트 위에 편집형 글로 얹는다. 점이 2~3개뿐이면 `pptkit html diagram matrix`가 더 읽기 쉽다.
+사분면 이름(예: 고성장·저점유)은 차트 위에 편집형 글로 얹는다.
+자료에서 바로 만들려면 `pptkit pivot 사업부.xlsx --rows 사업부 --val 성장률,점유율[,매출] --emit chart --type scatter|bubble`
+(항목마다 한 점, `--val`의 첫 열이 x·둘째 열이 y·셋째 열이 크기). `pptkit html refresh`로 다음 분기 자료에 맞춰 점을 다시 계산한다. 점이 2~3개뿐이면 `pptkit html diagram matrix`가 더 읽기 쉽다.
 
 ```html
 <!-- 카드: 바깥 그림자 하나는 PowerPoint 그림자로 바뀐다 -->
@@ -235,6 +238,21 @@ PNG 미리보기에는 움직임이 없으니 `pptkit html motion deck.html`의 
 이전 버전은 테마의 파란색). 밑줄이 필요하면 CSS로 준다. `data-href`는 요소 전체를 누르면 열리게 하고 글자 모양을 바꾸지 않는다.
 주소는 `https://`·`http://`·`mailto:`·`tel:`만 받는다(그 밖은 `preview`에서 멈춘다). 붙여 넣은 주소의 공백은 `%20`으로 바꿔 받는다. 슬라이드 쇼와 `render --pdf`로 만든 PDF에서
 열리고, PDF 줄에 링크 수가 나온다. 포트폴리오·제안서처럼 PDF로 제출하는 자료의 연락처·데모·저장소 주소에 쓴다.
+
+장 이동: `href="#3"`(3번째 장) 또는 `href="#part-2"`(그 `id`를 가진 `section`)는 PowerPoint의 '슬라이드로 이동' 동작이 된다.
+`data-href="#1"`도 같다. 목차의 장 제목, "목차로" 단추에 쓴다. 슬라이드 쇼와 PDF에서 그 장으로 간다.
+없는 장을 가리키면 `preview`가 멈춘다. 링크 글자는 `style="color:inherit;text-decoration:none"`로 본문과 같게 둘 수 있다.
+
+## 쪽 번호·구역
+
+```html
+<p data-pptx="text" data-field="slide-number" class="caption muted" style="left:1104px;top:676px;width:112px;text-align:right">- 3 -</p>
+<section class="slide report" id="part-2" data-section="Ⅱ. 현황 및 문제점">…</section>
+```
+
+`data-field="slide-number"` 글의 첫 숫자는 PowerPoint의 슬라이드 번호 필드가 된다. 장을 넣거나 옮기면 번호가 저절로 바뀐다.
+HTML에는 지금 쪽 번호를 그대로 쓴다(앞뒤 글자는 유지된다). `data-section`을 단 장부터 다음 구역 전까지가 PowerPoint 구역이 된다.
+첫 장에 구역이 없으면 '기본 구역'으로 묶는다. 슬라이드 정렬 보기와 탐색 창에서 장 묶음으로 보이므로 장이 많은 보고서·교육 자료에 쓴다.
 
 ## 손그림 강조 표시
 
