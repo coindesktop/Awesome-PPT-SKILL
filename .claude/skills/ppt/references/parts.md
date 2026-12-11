@@ -19,6 +19,8 @@
 | 쪽 번호·목차 이동·장 묶음 | 쪽 번호 글에 `data-field="slide-number"`, 목차 글에 `data-href="#part-2"`(또는 `#3`), 장에 `id`와 `data-section="Ⅱ. 현황"` | 장을 옮겨도 번호가 맞고, 목차를 누르면 그 장으로 간다(PDF 포함). 10장이 넘는 보고서·교육 자료에 |
 | 한 장에 안 들어가는 긴 표(붙임·부록) | 표에 `data-split="630"`, 이어지는 장에도 둘 출처 줄 등에 `data-repeat` | 이어지는 장에 머리글·(계속)이 붙는다. 본문은 요약 표로 |
 | 발표 노트(프롬프터)의 말투·흐름 | `pptkit html delivery deck.html --tone …`, `pptkit html prompter deck.html --pdf` | [딜리버리](delivery.md) 기준. 화면을 읽지 않고, 장마다 [핵심]·[전환] |
+| 교육·워크숍의 활동 시간 | `pptkit html timer 10 --label "활동 10분"` | 활동 장에만. 시작은 첫 클릭 |
+| 차트에서 한 값 짚기 | 차트 JSON `"highlight": "6월"`, `"callouts": {"6월": "최고"}` | 한 차트에 강조 하나, 설명 한둘 |
 | 막대·선 위의 목표·기준값 | 차트 JSON에 `"target": {"value":100,"label":"목표 100"}` | 목표가 주장의 기준일 때만. 값은 사용자 자료에서 |
 | 누르면 열리는 주소(연락처·데모·저장소) | 글 안은 `<a href="https://…">`, 요소 전체는 `data-href="mailto:…"` | 슬라이드 쇼와 `render --pdf`의 PDF에서 열린다. https·http·mailto·tel만 |
 | 단계·깔때기·연혁·피라미드·2×2·순환 | `pptkit html diagram <종류> "라벨\|설명" ...` | 화살표·마름모 하나는 shape에 `data-shape="chevron"` 등 |

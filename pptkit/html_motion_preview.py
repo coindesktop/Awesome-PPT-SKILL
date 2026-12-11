@@ -24,7 +24,7 @@ COLLECT = r"""() => [...document.querySelectorAll('section.slide')].map((slide, 
     out.push({id: `${s}-${i}`, kind: d.pptx, inShape: !!d.in, anim: d.anim || null, emph: d.emph || null, exit: d.exit || null, path: d.path || null,
       step: d.step ?? null, emphStep: d.emphStep ?? null, exitStep: d.exitStep ?? null, pathStep: d.pathStep ?? null,
       dur: d.dur ? +d.dur : null, delay: d.delay ? +d.delay : 0, pathDur: d.pathDur ? +d.pathDur : null, dir: d.dir || null,
-      by: d.by || null, letters: (el.textContent || '').replace(/\s/g, '').length,
+      by: d.by || null, letters: (el.textContent || '').replace(/\s/g, '').length, timer: el.hasAttribute('data-timer'),
       box: {x: r.left - base.left, y: r.top - base.top, w: r.width, h: r.height}});
   });
   return {index: s, transition: slide.dataset.transition || '', dir: slide.dataset.dir || '', moves: out};
@@ -84,7 +84,7 @@ POSE = r"""([slideIndex, plays, now]) => {
 }"""
 
 
-def _moves(m):
+def _moves(m, preview=False):
     """The element's moves as the build plays them (same keys as html_motion.moves_of)."""
     def step(v):
         if v in (None, ''):
@@ -97,8 +97,11 @@ def _moves(m):
             continue
         s, after = step(m[key])
         dur = m['pathDur'] if cls == 'path' else m['dur']
+        dur = dur if dur is not None else DUR[effect]
+        if m.get('timer') and preview:  # a ten-minute timer plays in three seconds in the GIF and the storyboard
+            dur = min(dur, 3000)
         out.append({'id': m['id'], 'kind': m.get('kind'), 'cls': cls, 'effect': effect, 'step': s, 'after': after,
-                    'dur': dur if dur is not None else DUR[effect], 'delay': m['delay'] if cls == 'entr' else 0,
+                    'dur': dur, 'delay': m['delay'] if cls == 'entr' else 0, 'timer': bool(m.get('timer')),
                     'dir': m['dir'], 'by': m['by'] if cls == 'entr' else None, 'path': m['path'], 'box': m['box'],
                     'letters': m['letters']})
     return out
@@ -141,7 +144,7 @@ def notes(n, moves, sched):
             b = m['box']
             if b['x'] + x < -b['w'] / 2 or b['x'] + x > 1280 - b['w'] / 2 or b['y'] + y < -b['h'] / 2 or b['y'] + y > 720 - b['h'] / 2:
                 out.append(f'S{n}: 경로가 슬라이드 밖에서 끝납니다(끝 {b["x"] + x:.0f}, {b["y"] + y:.0f}px).')
-        if m['dur'] > 2000 and m['cls'] != 'path':
+        if m['dur'] > 2000 and m['cls'] != 'path' and not m.get('timer'):
             out.append(f'S{n}: {m["effect"]} 효과가 {m["dur"] / 1000:.1f}초입니다. 발표에서는 0.3~0.8초가 알맞습니다.')
     entr = {m['id']: m['step'] for m in moves if m['cls'] == 'entr' and m['step'] is not None}
     for m in moves:
@@ -164,7 +167,7 @@ def deck_notes(data):
                              'path': m.get('path'), 'step': m.get('step'), 'emphStep': m.get('emphStep'),
                              'exitStep': m.get('exitStep'), 'pathStep': m.get('pathStep'), 'dur': m.get('dur'),
                              'delay': m.get('delay', 0), 'pathDur': m.get('pathDur'), 'dir': m.get('dir'), 'by': m.get('by'),
-                             'letters': 0, 'box': e['box']})
+                             'letters': 0, 'box': e['box'], 'timer': m.get('timer')})
         if moves:
             out += notes(n, moves, schedule(moves))
     return out
@@ -189,8 +192,8 @@ def motion_preview(deck, out=None, fps=10, only=None):
                 n = s['index'] + 1
                 if not s['moves'] or (only and n not in only):
                     continue
-                moves = [mv for m in s['moves'] for mv in _moves(m)]
-                counted = [mv for m in s['moves'] if not m['inShape'] for mv in _moves(m)]  # a text in its box moves with it
+                moves = [mv for m in s['moves'] for mv in _moves(m, preview=True)]
+                counted = [mv for m in s['moves'] if not m['inShape'] for mv in _moves(m, preview=True)]  # a text in its box moves with it
                 sched = schedule(moves)
                 warn += notes(n, counted, sched)
                 # absolute time: each click starts after the previous click's motion has settled and a short pause

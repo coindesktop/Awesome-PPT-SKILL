@@ -1421,6 +1421,23 @@ def _chart(slide, entry):
     cats,series = spec.get('categories'),spec.get('series')
     if not cats or not series or not spec.get('source'):
         raise ValueError('차트에는 categories, series, source가 필요합니다.')
+    if spec.get('highlight') is not None:  # one or two bars in the series colour, the rest a pale tint of it
+        from .html_diagrams import _mix
+        hl = spec['highlight'] if isinstance(spec['highlight'], list) else [spec['highlight']]
+        hl = [str(h) for h in hl]
+        if kind not in ('column','bar','combo'):
+            raise ValueError('highlight는 column·bar·combo의 막대에 씁니다(꺾은선은 callouts로 짚으세요).')
+        unknown = [h for h in hl if h not in [str(c) for c in cats]]
+        if unknown:
+            raise ValueError(f"highlight의 항목이 categories에 없습니다: {', '.join(unknown)}")
+        base = spec.get('colors') or ['315EF5','F28C28','13A89E','8E5CD9','C9CED6']
+        series = [s_ if s_.get('colors') or _as_line(s_) else
+                  {**s_, 'colors': [('#' + str(s_.get('color', base[k % len(base)])).lstrip('#')) if str(c) in hl
+                                    else _mix('#' + str(s_.get('color', base[k % len(base)])).lstrip('#'), '#FFFFFF', 0.62) for c in cats]}
+                  for k, s_ in enumerate(series)]
+    for cat in (spec.get('callouts') or {}):
+        if str(cat) not in [str(c) for c in cats]:
+            raise ValueError(f'callouts의 항목이 categories에 없습니다: {cat}')
     if spec.get('target') is not None:  # a dashed goal line: one more series, so Edit Data changes it too
         if kind not in ('column','line','combo'):
             raise ValueError('target(목표선)은 column·line·combo 차트에 씁니다.')
@@ -1601,6 +1618,32 @@ def _chart(slide, entry):
                 for n,point in enumerate(native.points):
                     _point_label(point,_ink_on(colors[n % len(colors)]),font_size,
                                  '0%' if pct else record.get('labelFormat') or label_format, pct)
+    if spec.get('callouts'):  # a word on one point (최고, +27%): its data label, bold in the series' deeper colour
+        k = next((j for j, r in enumerate(series) if r.get('role') != 'target' and not (kind == 'combo' and _as_line(r))), 0)
+        native, record = list(chart.series)[k], series[k]
+        from .html_diagrams import _mix
+        deep = _hex(_mix('#' + str(record.get('color', palette[k % len(palette)])).lstrip('#'), '#000000', 0.25), '1F3A68')
+        names = [str(c) for c in cats]
+        for cat, text in spec['callouts'].items():
+            dl = native.points[names.index(str(cat))].data_label
+            tf = dl.text_frame
+            tf.text = str(text)
+            run = tf.paragraphs[0].runs[0]
+            run.font.bold, run.font.size, run.font.color.rgb = True, font_size, deep
+            dl.position = XL_LABEL_POSITION.ABOVE if kind in ('line',) else XL_LABEL_POSITION.OUTSIDE_END if not stacked else XL_LABEL_POSITION.CENTER
+        # the series now has its own c:dLbls, which would hide the other points' values: give it the plot's settings
+        import copy
+        ser_labels = native._element.find(_C + 'dLbls')
+        plot_labels = next((p_._element.find(_C + 'dLbls') for p_ in chart.plots if native._element in list(p_._element)), None)
+        for child in [c for c in ser_labels if c.tag != _C + 'dLbl']:
+            ser_labels.remove(child)
+        source = [c for c in plot_labels if c.tag != _C + 'dLbl'] if plot_labels is not None else []
+        if not source or plot_labels.find(_C + 'delete') is not None:
+            from pptx.oxml import parse_xml
+            source = [parse_xml(f'<c:{k} xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" val="0"/>')
+                      for k in ('showLegendKey', 'showVal', 'showCatName', 'showSerName', 'showPercent', 'showBubbleSize')]
+        for child in source:
+            ser_labels.append(copy.deepcopy(child))
     for k,(native,record) in enumerate(zip(chart.series,series)):
         if record.get('role')=='target':
             _target_label(native, len(cats), record['name'], font_size, _hex(record.get('color'),'5B6573'), _target_spot(series, len(cats)))
@@ -2167,7 +2210,7 @@ def _template_notes(data, template):
 
 COLOURED = {'framework': 'accent', 'panels': 'accent', 'facts': 'accent', 'portfolio': 'accent', 'flow': 'accent', 'diagram': 'accent',
             'org': 'accent', 'calendar': 'accent', 'icon': 'color', 'deco': 'color', 'sticker': 'color', 'ui': 'accent',
-            'backdrop': 'color', 'assets': 'accent', 'frame': 'color', 'tone': 'color', 'bullets': 'accent'}
+            'backdrop': 'color', 'assets': 'accent', 'frame': 'color', 'tone': 'color', 'bullets': 'accent', 'timer': 'color'}
 
 
 def run(args):
@@ -2192,6 +2235,7 @@ def _run(args):
                 'product    제품 발표: 브랜드 비주얼·사용 화면·행동\n'
                 'strategy   전략 보고: 지표·차트·표·의사결정\n'
                 'report     개조식 보고서: 거버닝 메시지·□○- 문단·표·건의 사항 (공공·기업 내부 보고)\n'
+                'lecture    교육·워크숍: 학습 목표·개념 대비·활동과 타이머·클릭 퀴즈·정리 (노트는 교육 톤 예시)\n'
                 'portfolio  포트폴리오: 표지·소개·경력·역량·프로젝트·사례·연락 (editorial 기반)\n'
                 '시작: pptkit html init deck.html --design <name>')
     if action=='setup':
@@ -2335,6 +2379,9 @@ def _run(args):
         if not args.sheet:
             return catalog()
         return f'견본 장표 → {sheet(args.sheet, args.accent)}\n장식·스티커·화면·배경을 열어 보고 필요한 명령을 고르세요(pptkit html assets).'
+    if action=='timer':
+        from .html_deco import timer
+        return timer(args.minutes,args.left,args.top,args.width,args.height,args.color,args.label,args.start,args.done)
     if action=='delivery':
         from .html_delivery import delivery
         return delivery(args.input,args.tone,args.minutes,args.out,args.guide)

@@ -332,6 +332,119 @@ def report():
     return slides
 
 
+def lecture():
+    """The `pptkit html init --design lecture` starter: a workshop session. Goals the learner can check, one idea with
+    a contrast, an activity with what/how long/what to leave and a timer bar, a quiz whose answer appears on a click,
+    and a close that recaps and points to the next session. The notes are written in the lecture delivery tone
+    (references/delivery.md): [핵심], [질문], [클릭], [전환], with [메모] lines for the author. Course and names are fictional."""
+    from pptkit.html_deco import deco, timer
+    from pptkit.html_parts import qr
+    acc = '#0F7B6C'
+    src = '디자인 검증용 가상 수업'
+    def head(label, title, n):
+        return (t(label, 64, 40, 900, 'label accent') + t(title, 64, 70, 1152, 'title', tag='h2')
+                + t('※ ' + src, 64, 676, 900, 'caption muted')
+                + f'<p data-pptx="text" data-field="slide-number" class="caption muted" style="left:1104px;top:676px;width:112px;text-align:right">{n}</p>')
+    def icon(name, x, y, size, color='var(--accent)'):
+        return f'<i data-pptx="icon" data-icon="{name}" style="left:{x}px;top:{y}px;width:{size}px;height:{size}px;color:{color}"></i>'
+    slides = []
+    # 1. cover
+    c = deco('blob', 760, 90, 470, 470, acc, layers=2).split('\n', 1)[1] + deco('dots', 64, 560, 280, 96, acc).split('\n', 1)[1]
+    c += t('워크숍 · 2차시 · 90분', 64, 168, 700, 'label accent')
+    c += t('고객 인터뷰로<br>진짜 문제 찾기', 60, 206, 760, 'cover', tag='h1')
+    c += t('질문 설계부터 인사이트 정리까지', 64, 372, 700, 'detail muted')
+    c += r(64, 448, 120, 4, 'var(--accent)')
+    c += t('운영 · 학습지원팀', 64, 470, 500, 'detail')
+    slides.append(slide('lecture', c,
+        '(약 1분)\n[핵심] 오늘 끝나면 고객 인터뷰 질문을 스스로 고쳐 쓸 수 있게 됩니다.\n'
+        '지난 시간에 인터뷰 대상을 정했죠?\n[질문] 혹시 인터뷰를 해 봤는데 "좋아요"라는 답만 들은 분 계세요?\n[쉼]\n'
+        '오늘 그 이유와 고치는 법을 다룹니다.\n[전환] 먼저 오늘 끝나면 무엇을 할 수 있는지 보겠습니다.\n'
+        '[메모] 교육형 표지: 과정·차시·시간을 위에, 장식은 오른쪽 한 곳에만.'))
+    # 2. goals
+    c = head('오늘의 목표', '오늘 끝나면 할 수 있는 것', 2)
+    goals = [('미래를 묻는 질문을 과거의 행동을 묻는 질문으로 바꿀 수 있다', '확인 · 활동 1'),
+             ('인터뷰 답에서 행동과 의견을 구분할 수 있다', '확인 · 퀴즈'),
+             ('인터뷰 한 건을 한 장의 메모로 정리할 수 있다', '확인 · 과제')]
+    for i, (goal, check) in enumerate(goals):
+        y = 196 + i * 140
+        c += f'<div data-pptx="shape" style="left:64px;top:{y}px;width:72px;height:72px;background:var(--accent);border-radius:36px"></div>'
+        c += f'<p data-pptx="text" class="subhead white" style="left:64px;top:{y + 14}px;width:72px;text-align:center">{i + 1}</p>'
+        c += t(goal, 164, y + 6, 840, 'body', 'font-weight:700')
+        c += t(check, 164, y + 48, 600, 'label muted')
+        if i < 2:
+            c += r(164, y + 108, 1052, 1, 'var(--line)')
+    slides.append(slide('lecture', c,
+        '(약 1분)\n[핵심] 목표는 세 가지이고, 모두 오늘 직접 해 봅니다.\n'
+        '첫째는 질문을 고쳐 쓰는 것, 둘째는 답을 가려 듣는 것, 셋째는 한 장으로 정리하는 것입니다.\n'
+        '각 목표 옆에 어디서 확인하는지 적어 두었습니다.\n[전환] 그럼 좋은 질문이 무엇인지부터 보겠습니다.\n'
+        '[메모] 목표는 "~할 수 있다"로, 확인 방법(활동·퀴즈·과제)을 함께.'))
+    # 3. concept: a contrast
+    c = head('개념', '좋은 질문은 과거의 행동을 묻습니다', 3)
+    for k, (tag, name, color, ex, why) in enumerate([
+            ('피할 질문', 'x', '#C2410C', '"이런 기능이 있으면 쓰시겠어요?"', '미래와 의견을 물으면 대부분 "네"라고 답합니다'),
+            ('좋은 질문', 'check', acc, '"지난번에 이 일을 할 때 어떻게 하셨어요?"', '실제로 한 일을 물으면 불편이 구체적으로 나옵니다')]):
+        x = 64 + k * 588
+        c += f'<div data-pptx="shape" style="left:{x}px;top:190px;width:564px;height:420px;background:var(--panel);border-radius:20px"></div>'
+        c += icon(name, x + 36, 226, 40, color) + t(tag, x + 92, 230, 400, 'label', f'color:{color}')
+        c += t(ex, x + 36, 300, 492, 'subhead')
+        c += r(x + 36, 470, 492, 1, 'var(--line)') + t(why, x + 36, 494, 492, 'body muted')
+    slides.append(slide('lecture', c,
+        '(약 2분)\n[핵심] 미래를 물으면 의견이 나오고, 과거를 물으면 행동이 나옵니다.\n'
+        '왼쪽 질문을 받으면 대부분 쓰겠다고 답합니다.\n그런데 실제로는 잘 쓰지 않습니다.\n[쉼]\n'
+        '오른쪽처럼 지난번에 어떻게 했는지 물으면, 어디서 막혔는지가 나옵니다.\n'
+        '[질문] 여러분이 준비한 질문 중에 "~하시겠어요?"로 끝나는 게 몇 개인가요?\n여기까지 괜찮으세요?\n'
+        '[전환] 그럼 직접 바꿔 써 보겠습니다.\n[메모] 개념 장: 대비 두 칸, 예시는 큰 글씨로, 이유는 한 줄.'))
+    # 4. activity with a timer
+    c = head('활동 1', '내 질문 세 개를 과거형으로 바꿔 쓰기', 4)
+    for k, (icon_name, label, body) in enumerate([('pencil', '무엇을', '준비한 질문 중 "~하시겠어요?" 세 개를 고릅니다'),
+                                                  ('users', '어떻게', '둘씩 짝을 지어 서로의 질문을 과거의 행동으로 바꿉니다'),
+                                                  ('file-text', '남길 것', '바꾼 질문 세 개를 활동지에 적어 냅니다')]):
+        x = 64 + k * 392
+        c += f'<div data-pptx="shape" style="left:{x}px;top:186px;width:368px;height:300px;background:var(--panel);border-radius:20px"></div>'
+        c += icon(icon_name, x + 32, 218, 40) + t(label, x + 32, 278, 300, 'label accent')
+        c += t(body, x + 32, 316, 304, 'body')
+    c += timer(10, 64, 600, 1152, 14, acc, '활동 10분 · 둘씩 짝', 'click', '시간이 끝났습니다. 두 팀만 들어 볼게요').split('\n', 1)[1]
+    slides.append(slide('lecture', c,
+        '(약 1분)\n[핵심] 10분 동안 둘씩 짝을 지어 질문 세 개를 바꿔 씁니다.\n'
+        '먼저 혼자 세 개를 고르고, 짝과 바꿔서 고쳐 주세요.\n다 쓰면 활동지에 적어 둡니다.\n'
+        '[클릭] 지금부터 10분 시작합니다.\n[메모] 활동 장: 무엇을·어떻게·남길 것 세 칸과 타이머. 클릭하면 막대가 10분 동안 줄어든다.\n'
+        '[전환] 시간이 끝나면 두 팀의 질문을 들어 보고, 퀴즈로 확인하겠습니다.'))
+    # 5. quiz: the answer on a click
+    c = head('확인', '어느 답이 "행동"일까요?', 5)
+    options = [('A', '"그 앱 정말 편할 것 같아요."'), ('B', '"지난주엔 엑셀에 붙여 넣다가 두 번 틀렸어요."'),
+               ('C', '"저는 원래 꼼꼼한 편이에요."'), ('D', '"이런 기능이 있으면 좋겠네요."')]
+    for k, (letter, text) in enumerate(options):
+        x, y = 64 + (k % 2) * 588, 190 + (k // 2) * 196
+        right = letter == 'B'
+        c += f'<div data-pptx="shape" style="left:{x}px;top:{y}px;width:564px;height:172px;background:var(--panel);border-radius:18px"></div>'
+        if right:
+            c += (f'<div data-pptx="shape" data-anim="fade" data-step="1" style="left:{x}px;top:{y}px;width:564px;height:172px;'
+                  f'background:var(--surface);border:4px solid var(--accent);border-radius:18px"></div>')
+        c += t(letter, x + 32, y + 28, 60, 'subhead accent') + t(text, x + 100, y + 34, 430, 'body')
+        if right:
+            c += (f'<p data-pptx="text" data-anim="fade" data-step="1" class="label accent" style="left:{x + 100}px;top:{y + 124}px;'
+                  f'width:400px;">정답 · 실제로 한 일과 겪은 불편</p>')
+    slides.append(slide('lecture', c,
+        '(약 1분 30초)\n[핵심] 행동은 언제, 무엇을, 어떻게 했는지가 들어 있는 답입니다.\n'
+        '[질문] 네 개 중에 행동을 말한 답은 무엇일까요? 손으로 알려 주세요.\n[쉼]\n'
+        '[클릭] 정답은 B입니다. 지난주, 엑셀, 두 번 틀림이 모두 들어 있습니다.\n'
+        'A와 D는 의견이고, C는 자기 평가입니다.\n[전환] 마지막으로 오늘 배운 것을 세 가지로 정리하겠습니다.\n'
+        '[메모] 퀴즈 장: 정답 테두리와 정답 설명이 첫 클릭에 나온다(data-anim).'))
+    # 6. recap and next
+    c = head('정리', '오늘의 세 가지', 6)
+    for i, text in enumerate(['미래를 묻지 말고 지난번의 행동을 묻는다', '답에서 의견과 행동을 나눠 적는다', '인터뷰 한 건은 한 장의 메모로 남긴다']):
+        y = 188 + i * 96
+        c += t(f'{i + 1}', 64, y, 60, 'subhead accent') + t(text, 140, y + 6, 700, 'body', 'font-weight:700')
+    c += r(64, 500, 760, 1, 'var(--line)')
+    c += t('다음 시간', 64, 524, 300, 'label accent') + t('인터뷰 메모를 묶어 문제 문장 만들기', 64, 556, 760, 'body')
+    c += qr('https://example.com/survey', 1032, 196, 184, label='수업 설문 1분').split('\n', 1)[1]
+    slides.append(slide('lecture', c,
+        '(약 1분)\n[핵심] 오늘의 세 가지를 기억해 주세요: 지난번을 묻고, 행동을 가려 듣고, 한 장으로 남깁니다.\n'
+        '다음 시간에는 오늘 메모를 묶어 문제 문장을 만듭니다.\n그 전까지 인터뷰 한 건을 해 오시면 됩니다.\n'
+        '오른쪽 QR로 1분 설문을 부탁드립니다.\n[메모] 정리 장: 핵심 세 가지, 다음 차시, 설문 QR(주소는 실제 설문으로 바꾼다).'))
+    return slides
+
+
 def working_artifacts():
     """Reusable native objects, with proposed forms visibly distinguished from facts."""
     slides=[]
@@ -832,7 +945,7 @@ def portfolio_deck():
 
 def main():
     compile_tokens()
-    modes={'editorial':editorial(),'product':product(),'strategy':strategy(),'report':report(),'portfolio':portfolio_deck()}
+    modes={'editorial':editorial(),'product':product(),'strategy':strategy(),'report':report(),'lecture':lecture(),'portfolio':portfolio_deck()}
     for name,slides in modes.items():
         (SYSTEM/'examples'/f'{name}.html').write_text(document(name,slides),encoding='utf-8')
     components=SYSTEM/'components'

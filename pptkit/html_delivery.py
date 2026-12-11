@@ -55,7 +55,7 @@ TONES = {
                           '지난번과 비교해 무엇이 달라졌는지만 말한다(화면의 표를 읽지 않는다)',
                           '도움 요청은 누구에게·언제까지를 넣는다']},
 }
-DESIGN_TONE = {'report': 'report', 'strategy': 'report', 'product': 'pitch', 'editorial': 'talk', 'portfolio': 'review'}
+DESIGN_TONE = {'report': 'report', 'strategy': 'report', 'product': 'pitch', 'editorial': 'talk', 'portfolio': 'review', 'lecture': 'lecture'}
 CUES = ('핵심', '전환', '쉼', '강조', '클릭', '질문', '시연', 'Q', 'A', '메모')
 UNSPOKEN = re.compile(r'^\s*\[(?:Q|A|메모)\]', re.I)
 HEDGES = [(r'것\s*같습니다', '추측: 단정하거나 근거를 붙이세요'), (r'(?:^|\s)(?:일단|그냥|뭔가|약간|좀)(?=\s)', '군말'),

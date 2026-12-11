@@ -67,9 +67,11 @@
       if (!STEP.test(d[attr])) errors.push(`${label}: data-${attr.replace(/[A-Z]/, c => '-' + c.toLowerCase())}은 1, 2처럼 숫자이고, 뒤에 +를 붙이면 앞 효과가 끝난 뒤 이어집니다(2+).`);
       m[key] = d[attr];
     }
+    const longest = el.hasAttribute('data-timer') ? 3600000 : 20000;  // a timer bar may run up to an hour
+    if (el.hasAttribute('data-timer')) m.timer = true;
     for (const key of ['dur','delay','pathDur']) {
       if (d[key] === undefined) continue;
-      if (!MS.test(d[key]) || +d[key] > 20000) errors.push(`${label}: data-${key.replace(/[A-Z]/, c => '-' + c.toLowerCase())}는 밀리초 숫자입니다(예: 600).`);
+      if (!MS.test(d[key]) || +d[key] > longest) errors.push(`${label}: data-${key.replace(/[A-Z]/, c => '-' + c.toLowerCase())}는 밀리초 숫자입니다(예: 600).`);
       m[key] = +d[key];
     }
     if (d.dir !== undefined) { if (!DIRS.includes(d.dir)) errors.push(`${label}: data-dir은 ${DIRS.join(', ')} 중 하나입니다.`); m.dir = d.dir; }

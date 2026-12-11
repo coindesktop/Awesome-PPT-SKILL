@@ -108,6 +108,8 @@ Claude Code에서 "이 CSV로 본부장 보고용 PPT 8장 만들어줘"처럼 �
 | 스티커 | `pptkit html sticker burst "NEW"` · `bubble` · `ribbon` · `stamp` · `note` · `pill` (`--tilt`) | 별 딱지·말풍선·리본·도장·메모지·라벨, 글은 따로 편집, 도형과 글이 같은 중심으로 기울어짐 |
 | 앱 화면 | `pptkit html ui chat\|notify\|mail\|form\|post\|search\|dialog "…"` | 메신저 대화·푸시 알림·메일·신청 양식(오류 표시)·SNS 게시물·검색 결과·확인 창을 도형·글·아이콘으로, 번들 서체로 글 폭을 재서 말풍선·카드 크기를 맞춤, 브랜드 없는 일반형 |
 | 개조식 문단 | `pptkit html bullets "□ 판단" "  ○ 근거" "    - 세부" "※ 주석"` | 기호에 매달린 줄바꿈, 줄을 직접 나눠 HTML·PPT 줄 일치, `**강조**`, 높이 초과 시 필요한 높이 안내. `--design report` 견본 6장 |
+| 교육 디자인·타이머 | `pptkit html init 수업.html --design lecture` · `pptkit html timer 10` | 학습 목표·개념 대비·활동(타이머)·클릭 퀴즈·정리 견본 6장(노트는 교육 톤 예시), N분 동안 줄어드는 PowerPoint 애니메이션 막대 |
+| 차트 강조·설명 | 차트 JSON `"highlight": "6월"`, `"callouts": {"6월": "최고 12.4"}` | 강조 막대만 계열 색·나머지 옅게, 한 점의 레이블을 굵은 설명으로(다른 값 유지) |
 | 딜리버리(발표 노트) | `pptkit html delivery deck.html\|deck.pptx --tone report\|talk\|lecture\|pitch\|review\|meeting` · `pptkit html prompter deck.html --pdf` | 톤 6종 기준으로 노트 점검(화면 읽기·긴 문장·문어체·추측·숫자 과다·약어·핵심·전환·오프닝·클로징·시간), PPT 발표자 보기 노트 서식([핵심] 굵게·[전환]·Q/A 회색), 장 그림과 큰 글씨 노트·누적 시간의 리허설 프롬프터, [작성 기준](.claude/skills/ppt/references/delivery.md) |
 | 긴 표 나누기 | 표에 `data-split="630"`, 남길 요소에 `data-repeat` | 넘친 행을 이어지는 장으로(머리글 반복·"(계속)"·마지막 장 3행 이상·쪽 번호와 장 이동 유지) |
 | 덱 마감 | `data-field="slide-number"` · `href="#part-2"` · `<section data-section="…">` | PowerPoint 쪽 번호 필드(장을 옮겨도 맞음), 목차에서 장으로 이동(PDF 포함), PowerPoint 구역, 제목이 장마다 6~40px 어긋나면 `일관성` 줄 |

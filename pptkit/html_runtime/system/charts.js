@@ -83,6 +83,12 @@ window.pptkitReady=Promise.all(pptkitChartFonts.flatMap(f=>[`16px "${f}"`,`700 1
   for(const el of document.querySelectorAll('[data-pptx="chart"]')){
     let spec=JSON.parse(document.getElementById(el.dataset.source).textContent);
     if(spec.type==='waterfall')spec=pptkitWaterfall(spec);
+    if(spec.highlight!=null&&['column','bar','combo'].includes(spec.type)){  // html_deck: the other bars a pale tint
+      const hl=[].concat(spec.highlight).map(String), base=(spec.colors||palette).map(c=>c.startsWith('#')?c:'#'+c);
+      const tint=(c,t)=>'#'+[1,3,5].map(i=>Math.round(parseInt(c.slice(i,i+2),16)*(1-t)+255*t).toString(16).padStart(2,'0')).join('');
+      spec={...spec,series:spec.series.map((s,k)=>{if(s.colors||s.as==='line'||s.line===true)return s;
+        const c=(s.color?(String(s.color).startsWith('#')?String(s.color):'#'+s.color):base[k%base.length]);
+        return {...s,colors:spec.categories.map(x=>hl.includes(String(x))?c:tint(c,0.62))};})};}
     if(spec.target!=null&&['column','line','combo'].includes(spec.type)){  // the dashed goal line of html_deck._target
       const t=typeof spec.target==='object'?spec.target:{value:spec.target};
       spec={...spec,type:spec.type==='column'?'combo':spec.type,series:[...spec.series,{name:t.label||('목표 '+t.value.toLocaleString('en-US')),
@@ -109,10 +115,20 @@ window.pptkitReady=Promise.all(pptkitChartFonts.flatMap(f=>[`16px "${f}"`,`700 1
     const inkOn=c=>{const h=String(c).replace('#','');const [r,g,b]=[0,2,4].map(k=>parseInt(h.slice(k,k+2),16)/255);
       return 0.2126*r+0.7152*g+0.0722*b<0.6?'#FFFFFF':'#1F2933'};
     const valueLabels={id:'pptkitValues',afterDatasetsDraw(chart){
-      if(spec.showValues===false||(area&&spec.showValues!==true))return;
+      const valuesOff=spec.showValues===false||(area&&spec.showValues!==true);
+      if(valuesOff&&!spec.callouts)return;
       const g=chart.ctx;g.save();g.font=`${ticks.font.size}px ${ticks.font.family}`;
       chart.data.datasets.forEach((ds,di)=>chart.getDatasetMeta(di).data.forEach((el,i)=>{
         const v=ds.data[i];if(v==null||ds.pptkitSkip||(ds.pptkitFmt&&!v))return;
+        const said=spec.callouts&&di===chart.data.datasets.findIndex(d=>!d.pptkitTarget&&!(combo&&d.type==='line'))?spec.callouts[chart.data.labels[i]]:null;
+        if(said!=null){  // html_deck: the point's label replaced by the callout, bold
+          const base=String((Array.isArray(ds.backgroundColor)?ds.borderColor:ds.backgroundColor)||'#315EF5');
+          const deep=base.startsWith('#')?'#'+[1,3,5].map(k=>Math.round(parseInt(base.slice(k,k+2),16)*0.75).toString(16).padStart(2,'0')).join(''):base;
+          g.save();g.font=`700 ${ticks.font.size}px ${ticks.font.family}`;g.fillStyle=deep;g.textBaseline='middle';
+          if(horizontal){g.textAlign='left';g.fillText(String(said),el.x+8,el.y);}
+          else{g.textAlign='center';g.fillText(String(said),el.x,el.y-ticks.font.size*(line?1:0.8));}
+          g.restore();return;}
+        if(valuesOff)return;  // only the callouts were asked for
         if(ds.pptkitTarget){  // html_deck._target_spot: first or last category, above the line where the values stay under it
           const others=spec.series.filter(s=>s.role!=='target'), n=ds.data.length, peak=k=>Math.max(...others.map(s=>s.values[k]));
           const at=peak(0)<=peak(n-1)?0:n-1, above=peak(at)<ds.data[0];if(i!==at)return;
@@ -161,7 +177,7 @@ window.pptkitReady=Promise.all(pptkitChartFonts.flatMap(f=>[`16px "${f}"`,`700 1
         pointRadius:0,pointHoverRadius:0,tension:0,borderRadius:0,barPercentage:stacked?.75:.65,categoryPercentage:.8,order:1};
     })},options:{animation:false,responsive:true,maintainAspectRatio:false,indexAxis:horizontal?'y':'x',
       plugins:{legend,tooltip:{enabled:false}},
-      layout:{padding:{top:spec.showValues===false?10:28,right:horizontal?56:16}},
+      layout:{padding:{top:spec.showValues===false&&!spec.callouts?10:28,right:horizontal?Math.max(56,...Object.values(spec.callouts||{}).map(t=>String(t).length*(spec.fontSize||16)*0.95+16)):16}},
       scales:{x:{ticks,stacked,offset:!horizontal,grid:{display:horizontal,color:spec.gridColor||'#DBE3DD',drawTicks:false},border:{display:false},
         ...(horizontal?valueScale:{})},
       y:{ticks,stacked,grid:{display:!horizontal,color:spec.gridColor||'#DBE3DD',drawTicks:false},border:{display:false},

@@ -195,3 +195,35 @@
   --rule-color:var(--line);
   --table-cell-pad:var(--space-2);
 }
+.lecture{
+  --surface:#FFFDF8;
+  --ink:#1E2A32;
+  --muted:#56656D;
+  --accent:#0F7B6C;
+  --accent-ink:#0B6A5C;
+  --bright:#0F7B6C;
+  --on-accent:var(--color-white);
+  --line:#D5E4DD;
+  --panel:#EEF6F2;
+  --font:var(--font-sans);
+  --margin:var(--space-8);
+  --gutter:var(--space-3);
+  --body-size:24px;
+  --title-size:40px;
+  --display-size:64px;
+  --cover-title-size:var(--display-size);
+  --cover-title-leading:1.12;
+  --cover-title-tracking:-2.5px;
+  --section-title-size:var(--title-size);
+  --section-title-leading:1.18;
+  --section-title-tracking:-1.5px;
+  --body-leading:1.42;
+  --body-tracking:-0.35px;
+  --label-size:var(--size-label);
+  --label-tracking:1px;
+  --metric-size:var(--size-metric);
+  --metric-tracking:-4px;
+  --caption-size:var(--size-caption);
+  --rule-color:var(--line);
+  --table-cell-pad:var(--space-2);
+}

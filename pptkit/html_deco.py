@@ -501,3 +501,39 @@ def _contrast(a, b):
         return 0.2126 * vals[0] + 0.7152 * vals[1] + 0.0722 * vals[2]
     la, lb = sorted((lum(a), lum(b)), reverse=True)
     return (la + 0.05) / (lb + 0.05)
+
+
+# ---------- activity timer ----------
+
+def timer(minutes, left=64, top=600, width=1152, height=14, color='#1F3A68', label=None, start='click', done='시간이 끝났습니다'):
+    """A bar that runs out in `minutes` during the slide show: PowerPoint's Wipe exit from the right, as long as the
+    activity. It starts on the first click (or as the slide opens, start="open"); when it is gone, `done` fades in."""
+    if not 0 < float(minutes) <= 60:
+        raise ValueError('타이머는 0분보다 길고 60분 이하입니다.')
+    step = '0' if start == 'open' else '1'
+    ms = round(float(minutes) * 60000)
+    label = label or f'활동 {float(minutes):g}분'
+    track = _mix(color, '#FFFFFF', 0.85)
+    r = height / 2
+    lh = 24
+    return '\n'.join([
+        f'<!-- timer {float(minutes):g}분: {"장이 열리면" if step == "0" else "첫 클릭에"} 막대가 줄기 시작하고, 끝나면 "{done}" -->',
+        f'<p data-pptx="text" style="position:absolute;margin:0;left:{left:.0f}px;top:{top - lh - 8:.0f}px;width:{width / 2:.0f}px;'
+        f'height:{lh}px;font-size:17px;line-height:{lh}px;letter-spacing:0;color:#1B2430;font-weight:700">{escape(label)}</p>',
+        f'<div data-pptx="shape" style="position:absolute;left:{left:.0f}px;top:{top:.0f}px;width:{width:.0f}px;height:{height:.0f}px;'
+        f'background:{track};border-radius:{r:.0f}px"></div>',
+        f'<div data-pptx="shape" data-timer data-exit="wipe" data-dir="right" data-exit-step="{step}" data-dur="{ms}" '
+        f'style="position:absolute;left:{left:.0f}px;top:{top:.0f}px;width:{width:.0f}px;height:{height:.0f}px;background:{color};'
+        f'border-radius:{r:.0f}px"></div>',
+        f'<p data-pptx="text" data-anim="fade" data-step="{step}+" style="position:absolute;margin:0;left:{left + width / 2:.0f}px;'
+        f'top:{top - lh - 8:.0f}px;width:{width / 2:.0f}px;height:{lh}px;font-size:17px;line-height:{lh}px;letter-spacing:0;'
+        f'color:{_on_white(color)};font-weight:700;text-align:right">{escape(done)}</p>',
+    ])
+
+
+def _on_white(color):
+    for t in (0, 0.15, 0.3, 0.45):
+        c = _mix(color, '#000000', t)
+        if _contrast(c, '#FFFFFF') >= 4.5:
+            return c
+    return '#1B2430'

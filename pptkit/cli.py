@@ -212,7 +212,7 @@ def main(argv=None):
     hs.add_parser("designs", help="Studio 디자인 시스템의 세 방향")
     hp = hs.add_parser("init", help="HTML 디자인 시작 파일 복사")
     hp.add_argument("out")
-    hp.add_argument("--design",choices=["editorial","product","strategy","report","portfolio"],default="editorial")
+    hp.add_argument("--design",choices=["editorial","product","strategy","report","lecture","portfolio"],default="editorial")
     for action in ("preview", "build", "render"):
         hp = hs.add_parser(action)
         hp.add_argument("input")
@@ -470,6 +470,15 @@ def main(argv=None):
     hp.add_argument("-o", "--out", help="default: <deck>.prompter.html")
     hp.add_argument("--pdf", action="store_true", help="also a landscape A4 PDF (print or tablet)")
     hp.add_argument("--tone", choices=["report", "talk", "lecture", "pitch", "review", "meeting"], help="sets the speaking pace")
+    hp = hs.add_parser("timer", help="활동 타이머: 슬라이드 쇼에서 N분 동안 줄어드는 막대, 끝나면 문구(PowerPoint 애니메이션)")
+    hp.add_argument("minutes", type=float, help="0-60")
+    for k, v in (("--left", 64), ("--top", 600), ("--width", 1152), ("--height", 14)):
+        hp.add_argument(k, type=float, default=v)
+    hp.add_argument("--label", help='default: "활동 N분"')
+    hp.add_argument("--done", default="시간이 끝났습니다", help="what appears when the bar is gone")
+    hp.add_argument("--start", default="click", choices=["click", "open"], help="first click (default) or as the slide opens")
+    hp.add_argument("--color", help="default: the deck's accent")
+    hp.add_argument("--deck", help="the deck .html whose accent this part takes")
     hp = hs.add_parser("deco", help="장식 도형(덱 색): blob·wave·dots·halftone·grid·plus·rings·arc·squiggle·stripes·sparkle·confetti·corner -> PPT 자유형")
     hp.add_argument("kind", choices=["blob", "wave", "dots", "halftone", "grid", "plus", "rings", "arc", "squiggle", "stripes",
                                      "sparkle", "confetti", "corner"])

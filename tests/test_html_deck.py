@@ -112,7 +112,7 @@ def test_chart_category_reading_order_preserves_source_and_workbook(tmp_path,kin
         assert chart.value_axis.crosses==XL_AXIS_CROSSES.AUTOMATIC
 
 
-@pytest.mark.parametrize('design',['editorial','product','strategy','report'])
+@pytest.mark.parametrize('design',['editorial','product','strategy','report','lecture'])
 def test_portable_studio_init_can_export_without_source_tree(tmp_path,design):
     source=tmp_path/'한글 경로 100%'/(design+' 견본.html')
     args=SimpleNamespace(html_action='init',out=source,design=design)
@@ -127,7 +127,7 @@ def test_portable_studio_init_can_export_without_source_tree(tmp_path,design):
     prs=Presentation(out)
     assert len(prs.slides)==6
     assert all(any(s.has_text_frame and s.text for s in sl.shapes) for sl in prs.slides)
-    assert any(s.has_chart for sl in prs.slides for s in sl.shapes)
+    assert design=='lecture' or any(s.has_chart for sl in prs.slides for s in sl.shapes)  # a lesson has a quiz, not a chart
     assert report['text_preservation']=='passed'
     assert report['images'] < report['slides']
     before=source.read_bytes()
@@ -3038,3 +3038,63 @@ def test_presenter_notes_are_formatted_and_the_prompter_is_written(tmp_path):
     assert '<p class="key">받는 방식은 그대로입니다.</p>' in page and '<p class="bridge">→ 그럼 어떻게 묶을까요?</p>' in page
     assert '<p class="qa"><b>Q</b>' in page and '⏸' in page and '(약 1분)' not in page and '누적 1분' in page
     assert 'slide-01.png' in page and (tmp_path / 'parts.html-preview' / 'slide-02.png').is_file()
+
+
+
+# ---------- 0.17.0: lecture design, activity timer, chart highlight and callouts ----------
+
+def test_activity_timer_runs_for_minutes_in_the_show(tmp_path):
+    from pptkit.html_deco import timer
+    from pptkit.html_motion_preview import deck_notes
+    part = timer(10, 64, 600, 1152, 14, '#0F7B6C', '활동 10분')
+    assert 'data-timer' in part and 'data-dur="600000"' in part and 'data-exit="wipe"' in part and 'data-step="1+"' in part
+    data = html_deck._measure(_part_deck(tmp_path, part))
+    bar = next(e for e in data['slides'][0]['entries'] if e.get('motion', {}).get('timer'))
+    assert bar['motion']['dur'] == 600000 and bar['motion']['exit'] == 'wipe'
+    assert not any('초입니다' in n for n in deck_notes(data))  # a ten-minute bar is not a slow effect
+    out = tmp_path / 't.pptx'
+    html_deck._assemble(data, out)
+    xml = Presentation(out).slides[0]._element.xml
+    assert 'dur="600000"' in xml and 'presetClass="exit"' in xml and 'presetClass="entr"' in xml
+    with pytest.raises(ValueError, match='밀리초'):  # without data-timer, twenty seconds is the most
+        html_deck._measure(_part_deck(tmp_path, part.replace('data-timer ', '')))
+    with pytest.raises(ValueError, match='60분'):
+        timer(90)
+
+
+def test_chart_highlight_and_callouts_keep_the_other_values(tmp_path):
+    col = {'type': 'column', 'source': '가상', 'categories': ['1월', '2월', '3월'], 'series': [{'name': '문의', 'values': [9, 11, 12], 'color': '315EF5'}],
+           'highlight': '3월', 'callouts': {'3월': '최고 12'}}
+    line = {'type': 'line', 'source': '가상', 'categories': ['1분기', '2분기', '3분기'], 'series': [{'name': '만족', 'values': [3.9, 3.6, 4.1]}],
+            'callouts': {'2분기': '바닥'}, 'showValues': False}
+    def chart(cid, x, spec):
+        return (f'<div data-pptx="chart" data-source="{cid}" style="left:{x}px;top:80px;width:500px;height:360px"></div>'
+                f'<script type="application/json" id="{cid}">{json.dumps(spec, ensure_ascii=False)}</script>')
+    data = html_deck._measure(html_deck_chart_page(tmp_path, chart('a', 0, col) + chart('b', 600, line)))
+    out = tmp_path / 'h.pptx'
+    html_deck._assemble(data, out)
+    a, b = [s.chart for s in Presentation(out).slides[0].shapes if s.has_chart]
+    fills = [str(p.format.fill.fore_color.rgb) for p in a.series[0].points]
+    assert fills[2] == '315EF5' and fills[0] == fills[1] != '315EF5'  # the rest a pale tint
+    labels = a.series[0]._element.find('{http://schemas.openxmlformats.org/drawingml/2006/chart}dLbls')
+    xml = a.series[0]._element.xml
+    assert '최고 12' in xml and re.search(r'<c:showVal val="1"/>', xml.split('</c:dLbl>')[-1])  # the other bars keep their values
+    assert labels is not None and '바닥' in b.series[0]._element.xml
+    assert not _schema_problems(out)
+    with pytest.raises(ValueError, match='highlight의 항목'):
+        html_deck._assemble(html_deck._measure(html_deck_chart_page(tmp_path, chart('c', 0, {**col, 'highlight': '9월'}))), tmp_path / 'x.pptx')
+    with pytest.raises(ValueError, match='column·bar·combo'):
+        html_deck._assemble(html_deck._measure(html_deck_chart_page(tmp_path, chart('d', 0, {**line, 'highlight': '1분기'}))), tmp_path / 'y.pptx')
+
+
+def test_lecture_starter_notes_pass_the_lecture_delivery_check(tmp_path):
+    from pptkit.html_delivery import check, load
+    source = tmp_path / '수업.html'
+    html_deck.run(SimpleNamespace(html_action='init', out=source, design='lecture'))
+    slides = load(source)
+    assert slides[0]['design'] == 'lecture' and all('[핵심]' in s['notes'] for s in slides)
+    found, total = check(slides, 'lecture')
+    assert found == [] and 300 < total < 600
+    data = html_deck._measure(source)
+    quiz = [e for e in data['slides'][4]['entries'] if e.get('motion')]
+    assert len(quiz) == 2 and all(e['motion']['anim'] == 'fade' and e['motion']['step'] == '1' for e in quiz)  # the answer on a click
