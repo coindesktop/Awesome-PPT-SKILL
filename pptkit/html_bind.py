@@ -297,6 +297,7 @@ def refresh(path, swaps=(), dry_run=False):
                 old_values |= {_num(v, pct).replace(',', '') for v in s.get('values', []) if v is not None}
             new_values |= {_num(v, pct).replace(',', '') for s in merged for v in s['values'] if v is not None}
             changed = spec.get('categories') != cats or [s.get('values') for s in spec.get('series', [])] != [s['values'] for s in merged]
+            flips += _marks(spec, cats, merged, label, pct)
             spec.update(categories=cats, series=merged)
             new_inner = json.dumps(spec, ensure_ascii=False)
             report.append(f"{label} 차트: {'값 갱신' if changed else '변화 없음'} ({len(cats)}개 항목 × {len(merged)}개 계열)")
@@ -362,6 +363,43 @@ def refresh(path, swaps=(), dry_run=False):
     if not edits:
         lines = ['data-pivot 바인딩이 없습니다. pptkit pivot ... --emit chart|table로 만든 요소만 갱신됩니다.']
     return '\n'.join(lines)
+
+
+def _marks(spec, cats, merged, label, pct):
+    """A chart's highlight and callouts after new data (spec still holds the old values). A highlight on the last
+    period follows the new last period; a callout that is just the bar's number takes the new number; any other
+    callout whose bar changed, or a mark on a category that is gone, is reported. Returns the report lines."""
+    old_cats = [str(c) for c in spec.get('categories', [])]
+    old_first = (spec.get('series') or [{}])[0].get('values', [])
+    new_first = merged[0]['values'] if merged else []
+    old_at = lambda c: old_first[old_cats.index(c)] if c in old_cats and old_cats.index(c) < len(old_first) else None
+    new_at = lambda c: new_first[cats.index(c)] if c in cats and cats.index(c) < len(new_first) else None
+    notes, calls = [], dict(spec.get('callouts') or {})
+    hl = spec.get('highlight')
+    moved = {}
+    if isinstance(hl, str) and old_cats and hl == old_cats[-1] and cats and cats[-1] != hl and hl in cats:
+        moved = {hl: cats[-1]}  # "the latest period" stays the latest period
+        spec['highlight'] = cats[-1]
+        notes.append(f'{label} 강조: 마지막 기간 {hl} → {cats[-1]}로 옮겼습니다. 제목의 기간도 고치세요.')
+    for c in [h for h in ([spec.get('highlight')] if isinstance(spec.get('highlight'), str) else spec.get('highlight') or []) if h]:
+        if c not in cats:
+            notes.append(f'{label} 강조: {c}가 새 자료에 없습니다. highlight를 고치세요.')
+    fresh = {}
+    for c, text in calls.items():
+        target = moved.get(c, c)
+        before, after = old_at(c), new_at(target)
+        if target not in cats:
+            notes.append(f'{label} 설명 "{text}": {c}가 새 자료에 없습니다.')
+            fresh[c] = text
+        elif before is not None and str(text).replace(',', '') == _num(before, pct).replace(',', '') and after is not None:
+            fresh[target] = _num(after, pct)  # the callout was the number itself
+        else:
+            fresh[target] = text
+            if after is not None and before is not None and after != before:
+                notes.append(f'{label} 설명 "{text}": {c} 값이 {_num(before, pct)} → {_num(after, pct)}로 바뀌었습니다. 고쳐 쓰세요.')
+    if calls:
+        spec['callouts'] = fresh
+    return notes
 
 
 def _restyle(old_inner, new_rows):

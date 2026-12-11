@@ -75,7 +75,9 @@ pptkit html theme corp.pptx --deck deck.html          # PowerPoint 테마(.pptx/
 pptkit html theme https://brand.example.com --deck deck.html   # 웹 페이지: CSS 변수, 본문 색·배경, 버튼 색, 서체
 pptkit html theme tokens.json --deck deck.html        # 디자인 토큰(W3C·Figma·Style Dictionary·평평한 JSON)
 pptkit html theme brand.css --deck deck.html          # CSS 변수 파일
+pptkit html theme logo.png --deck deck.html            # 로고 이미지(.png/.jpg/.svg): 가장 많이 쓴 선명한 색이 강조, 진한 글자색이 본문
 pptkit html theme --colors "#0055A4,#FF6B00" --font "Noto Sans KR" --deck deck.html
+pptkit html theme corp.pptx --save                    # 저장: 이후 html init·story의 새 덱이 이 브랜드로 시작(--no-brand로 끔, --forget으로 지움)
 pptkit html theme tokens.json --dry-run               # 쓰지 않고 매핑과 CSS만 보기
 ```
 

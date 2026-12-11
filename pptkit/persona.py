@@ -55,6 +55,8 @@ def profile_report() -> str:
     assumed = {k: v for k, v in defaults.items() if not prof.get(k)}
     tpl = ([f"TEMPLATE {prof['template']}: 회사 양식이면 pptkit html template로 확인하고 html build --template로 만든다"]
            if prof.get("template") else [])
+    if isinstance(prof.get("theme"), dict):
+        tpl.append(f"BRAND {prof['theme'].get('source', '')}: html init·story의 새 덱에 자동 적용(끄기 --no-brand, 지우기 pptkit html theme --forget)")
     if not missing and not assumed:
         return "\n".join(["PROFILE OK " + " | ".join(f"{k}={_fmt(prof[k])}" for k in [*PROFILE_ASK, *PROFILE_DEFAULTS])]
                          + tpl)

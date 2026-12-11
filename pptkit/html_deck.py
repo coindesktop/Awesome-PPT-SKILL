@@ -2258,7 +2258,11 @@ def _run(args):
         from urllib.parse import quote
         prefix=escape(quote(assets.name)+'/')
         out.write_text(source.read_text(encoding='utf-8').replace('../',prefix),encoding='utf-8')
-        return (f'Studio {design} 시작 파일 → {out}\n토큰·서체·에셋 → {assets}\n'
+        branded=''
+        if not getattr(args,'no_brand',False):
+            from .html_theme import apply_saved
+            branded=apply_saved(out)
+        return ((branded+'\n' if branded else '')+f'Studio {design} 시작 파일 → {out}\n토큰·서체·에셋 → {assets}\n'
                 f'편집형 안내지·검토지·조건표 예제 → {assets / "components" / "working-artifacts.html"}\n'
                 '견본의 문구·이미지·가상 데이터를 실제 자료에 맞게 바꾸세요. PPT PC에는 Pretendard 설치가 필요합니다.')
     if action=='device':
@@ -2304,9 +2308,22 @@ def _run(args):
     if action=='selftest':
         from .html_selftest import selftest
         return selftest(args.out,not args.no_render)
+    if action=='spark':
+        from .html_spark import spark
+        from .html_accent import accent
+        band=tuple(float(x) for x in args.band.split(',')) if args.band else None
+        return spark(args.values,args.left,args.top,args.width,args.height,accent(args.color,args.deck)[0],args.kind,args.dot,band)
+    if action=='stat':
+        from .html_spark import stat
+        return stat(args.items,args.data,args.val,args.time,args.left,args.top,args.width,args.height,args.color,args.deck,args.down_good)
+    if action=='story':
+        from .html_story import story
+        return story(args.source,args.deck,args.out,args.pick,args.val,args.time,args.design,args.count)
     if action=='theme':
-        from .html_theme import theme
-        return theme(args.source,args.deck,args.colors,args.font,args.dry_run)
+        from .html_theme import forget, theme
+        if args.forget:
+            return forget()
+        return theme(args.source,args.deck,args.colors,args.font,args.dry_run,args.save)
     if action=='fonts':
         from .html_fonts import report
         return report(args.input,args.install,args.add,args.list,args.deck)

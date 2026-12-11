@@ -3177,3 +3177,92 @@ def test_pitch_starter_covers_the_investor_story_and_passes_the_pitch_tone(tmp_p
     html_deck._assemble(data, out)
     charts = [sh.chart.chart_type for sl in Presentation(out).slides for sh in sl.shapes if sh.has_chart]
     assert XL_CHART_TYPE.XY_SCATTER in charts and XL_CHART_TYPE.DOUGHNUT in charts and len(charts) == 3
+
+
+def _story_data(path, bump=1.0, months=6):
+    rows = ['월,채널,매출,주문수']
+    for m in range(1, months + 1):  # 가상 자료: 온라인은 늘고 매장은 줄어든다
+        online, store = 100 + 12 * m, 90 - 4 * m
+        if m == months:
+            online, store = online * bump, store * bump
+        rows += [f'2026-{m:02},온라인,{online:g},{int(online) // 10}', f'2026-{m:02},매장,{store:g},{int(store) // 10}']
+    path.write_text('\n'.join(rows) + '\n', encoding='utf-8')
+
+
+def test_story_turns_key_metrics_into_bound_slides_that_refresh(tmp_path, monkeypatch):
+    from pptkit.html_bind import refresh
+    from pptkit.html_delivery import check, load
+    from pptkit.html_story import story
+    from pptkit.kpi import analyse
+    monkeypatch.chdir(tmp_path)
+    _story_data(tmp_path / 'sales.csv')
+    cands = analyse('sales.csv')['cands']
+    assert cands[0]['kind'] == 'trend' and cands[0]['claim'].startswith('매출은 2026-06에 ')
+    assert all(c['score'] >= 0 or c['kind'] == 'swing' for c in cands)
+    report = story('sales.csv')
+    deck = tmp_path / 'sales-story.html'
+    page = deck.read_text(encoding='utf-8')
+    assert page.count('<section') == 5 and page.count('data-pivot=') == 4 and 'data-href="#story-1"' in page
+    assert '온라인은' in report and '단위' in report  # the claims, then the question the table cannot answer
+    found, _ = check(load(deck), 'report')
+    assert found == []
+    data = html_deck._measure(deck)
+    html_deck._assemble(data, tmp_path / 's.pptx')
+    prs = Presentation(tmp_path / 's.pptx')
+    assert sum(sh.has_chart for sl in prs.slides for sh in sl.shapes) == 4
+    first = json.loads(re.search(r'id="story-1-chart"[^>]*>(.*?)</script>', page, re.S).group(1))
+    assert first['highlight'] == '2026-06' and first['callouts'] == {'2026-06': '238'}
+    _story_data(tmp_path / 'sales2.csv', bump=1.5)
+    out = refresh(deck, [('sales.csv', 'sales2.csv')])
+    spec = json.loads(re.search(r'id="story-1-chart"[^>]*>(.*?)</script>', deck.read_text(encoding='utf-8'), re.S).group(1))
+    assert spec['callouts'] == {'2026-06': '357'} and '이전 자료 값(238)' in out  # the title still quotes the old number
+    story('sales.csv', deck=str(deck), pick='1')
+    assert 'id="story-5"' in deck.read_text(encoding='utf-8')
+    with pytest.raises(ValueError):
+        story('sales.csv', deck=str(deck), pick='99')
+
+
+def test_sparklines_and_kpi_cards_become_editable_shapes(tmp_path):
+    from pptkit.html_spark import BAD, GOOD, spark, stat, stat_cards
+    line = spark('3,5,4,8', 0, 0, 160, 40, '#164F46', dot='max', band=(4, 6))
+    assert 'data-spark="line"' in line and line.count('<path') == 3  # band, line, the dot on the highest point
+    assert spark([1, -1, 0, 2], kind='winloss').count('<path') == 3  # no bar for a zero
+    with pytest.raises(ValueError):
+        spark('5')
+    cards = stat_cards([('반품', '308', '+3.4%', [1, 2, 3]), ('매출', '871', '+0.7%', [1, 2, 3]), ('해지율', '3.1%', '-0.4%p', None)])
+    reds = re.findall(r'color:(#[0-9A-F]{6});font-weight:700;text-align:left">\+3\.4%', cards)
+    assert reds and reds[0] != GOOD  # returns going up is bad news
+    assert cards.count('data-spark="line"') == 2 and cards.count('data-spark="down"') == 1
+    _story_data(tmp_path / 'sales.csv')
+    html = stat(data_path=str(tmp_path / 'sales.csv'))
+    assert html.count('border-radius:12px') == 2 and '매출 · 2026-06 (직전 대비)' in html
+    deck = _part_deck(tmp_path, html + spark('1,3,2,5', 900, 600, 200, 48, '#164F46', kind='bar'))
+    html_deck._assemble(html_deck._measure(deck), deck.with_suffix('.pptx'))
+    prs = Presentation(deck.with_suffix('.pptx'))
+    vectors = [sh for sh in prs.slides[0].shapes if sh.name.startswith('vector')]
+    assert len(vectors) == 4 and all(sh.shape_type in (MSO_SHAPE_TYPE.FREEFORM, MSO_SHAPE_TYPE.GROUP) for sh in vectors)
+
+
+def test_a_logo_theme_saved_once_starts_every_new_deck(tmp_path, monkeypatch):
+    from PIL import ImageDraw
+    from pptkit.html_accent import deck_var
+    from pptkit.html_theme import forget, saved, theme
+    monkeypatch.setenv('PPTKIT_HOME', str(tmp_path / 'home'))
+    monkeypatch.chdir(tmp_path)
+    logo = Image.new('RGBA', (400, 160), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(logo)
+    draw.ellipse((10, 10, 150, 150), fill=(232, 72, 41, 255))  # 가상 로고: 주황 원과 남색 글자 막대
+    draw.rectangle((170, 50, 390, 110), fill=(24, 40, 72, 255))
+    logo.save(tmp_path / 'logo.png')
+    report = theme('logo.png', save=True)
+    assert '로고·이미지' in report and 'accent   #E84829' in report and 'ink      #182848' in report and '저장:' in report
+    assert saved()[0]['accent'] == '#E84829'
+    out = html_deck.run(SimpleNamespace(html_action='init', out=tmp_path / 'a.html', design='strategy'))
+    assert '저장된 브랜드 적용' in out and deck_var(tmp_path / 'a.html', '--accent')[0] == '#E84829'
+    html_deck.run(SimpleNamespace(html_action='init', out=tmp_path / 'b.html', design='strategy', no_brand=True))
+    assert 'brand.css' not in (tmp_path / 'b.html').read_text(encoding='utf-8')
+    _story_data(tmp_path / 'sales.csv')
+    from pptkit.html_story import story
+    story('sales.csv')
+    assert 'brand.css' in (tmp_path / 'sales-story.html').read_text(encoding='utf-8')
+    assert '지웠습니다' in forget() and saved() is None

@@ -41,6 +41,9 @@
 | 두 지표의 위치·규모·균형 | 차트 `type`: `scatter`(사분면 `cross`), `bubble`(크기), `radar`(평가 축), `pie` | 점마다 `labels`로 이름을 단다. 점이 2~3개면 `diagram matrix` |
 | 시장 규모(TAM·SAM·SOM) | `pptkit html framework tam "TAM\|12조 원\|정의" "SAM\|1.8조 원\|정의\|420만 가구 × 연 43만 원" "SOM\|540억 원\|정의\|SAM × 3%"` (`--design pitch` 4장) | 곱셈 근거를 다시 계산해 규모와 다르면 알린다. 숫자는 공개 통계와 출처로
 | 회사 색·서체로 덱 전체 바꾸기 | `pptkit html theme corp.pptx\|https://…\|tokens.json\|brand.css --deck deck.html` | 부품을 하나씩 칠하지 않는다. 테마를 먼저 가져온 뒤 부품을 뽑으면 부품도 그 강조색을 쓴다
+| 숫자 옆·표 칸의 작은 추세 | `pptkit html spark 12,15,14,19 --kind line\|area\|bar\|winloss [--dot max] [--band 4,7]` | 축·라벨 없이 모양만. 정확한 값이 주장이면 차트로
+| 지표 카드 줄(값·증감·추세) | `pptkit html stat --data 매출.xlsx` 또는 `"해지율\|3.1%\|-0.4%p\|4.2,3.9,3.5,3.1"` | 카드는 넷까지. 줄어야 좋은 지표(비용·반품·이탈·대기)는 내려가면 초록
+| 자료에서 근거 장표 여러 장 | `pptkit kpi 파일` → `pptkit html story 파일 --pick 1,3,5 [--deck deck.html]` | 제목은 사실, 원인·제안은 확인해 덧붙인다
 | 어떤 부품이 있는지 한눈에 | `pptkit html assets`(종류와 예시 명령), `--sheet 폴더`면 장식·스티커·화면·배경 견본 장표 PNG | 사용자에게 고르게 할 때 견본 장표를 보여 준다 |
 | 빈 여백·사진 뒤의 장식 | `pptkit html deco blob\|wave\|dots\|halftone\|grid\|plus\|rings\|arc\|squiggle\|stripes\|sparkle\|confetti\|corner` | 장식은 한 장에 한두 개, 내용보다 앞(DOM 위쪽)에. confetti·sparkle은 축하·성과 장표에만 |
 | 딱지·말풍선·리본·도장·메모지·라벨 | `pptkit html sticker burst "NEW"`, `bubble "한마디" --tail br`, `ribbon`, `stamp "승인"`, `note`, `pill "진행 중"` (`--tilt` 기울기) | 가볍게 만들 때 쓰는 요소다. 보고서에는 pill(상태 표시)만 |

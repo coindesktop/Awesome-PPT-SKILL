@@ -11,6 +11,7 @@ company's masters (logo, bands) to the .pptx.
 """
 import colorsys
 import json
+import math
 import re
 from pathlib import Path
 
@@ -47,6 +48,10 @@ def _rgb(h):
 def _lum(h):
     v = [x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in _rgb(h)]
     return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]
+
+
+def _show(r):
+    return f'{math.floor(r * 10) / 10:.1f}'
 
 
 def ratio(a, b):
@@ -164,6 +169,46 @@ def from_page(url):
     return named, _face(got['font']), _face(got['title']), {'colours': colours}
 
 
+def from_image(path):
+    """A logo or brand image: its most present lively colour is the accent, a second one of another hue accent2.
+    A black or grey logo gives no accent: the deck keeps its own and the logo's dark colour becomes the text colour."""
+    import colorsys
+    text = None
+    if str(path).lower().endswith('.svg'):
+        text = Path(path).read_text(encoding='utf-8', errors='replace')
+        found = [_hex(c) for c in re.findall(r'#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b|rgba?\([^)]*\)', text)]
+        counts = {}
+        for c in filter(None, found):
+            counts[c] = counts.get(c, 0) + 1
+        colours = sorted(((n, c) for c, n in counts.items()), reverse=True)
+    else:
+        from PIL import Image
+        im = Image.open(path).convert('RGBA')
+        im.thumbnail((240, 240))
+        raw = im.tobytes()  # RGBA bytes: works on every Pillow (getdata is going away)
+        px = [tuple(raw[i:i + 3]) for i in range(0, len(raw), 4) if raw[i + 3] > 200]
+        if not px:
+            raise ValueError(f'{Path(path).name}: 보이는 픽셀이 없습니다.')
+        flat = Image.new('RGB', (len(px), 1))
+        flat.putdata(px)
+        q = flat.quantize(colors=10, method=Image.Quantize.MEDIANCUT)
+        pal = q.getpalette()
+        colours = sorted(((n, '#' + ''.join(f'{v:02X}' for v in pal[i * 3:i * 3 + 3])) for n, i in q.getcolors()), reverse=True)
+    lively = [(n * (0.3 + _sat(c)), c) for n, c in colours if _sat(c) > 0.25 and 0.03 < _lum(c) < 0.8]
+    named = {}
+    if lively:
+        lively.sort(reverse=True)
+        named['accent'] = lively[0][1]
+        hue = lambda c: colorsys.rgb_to_hls(*_rgb(c))[0]
+        other = [c for _, c in lively[1:] if min(abs(hue(c) - hue(named['accent'])), 1 - abs(hue(c) - hue(named['accent']))) > 0.08]
+        if other:
+            named['accent2'] = other[0]
+    dark = [c for _, c in colours if _lum(c) < 0.06]  # the logo's own dark (a navy wordmark) reads as text
+    if dark:
+        named['ink'] = dark[0]
+    return named, None, None, {'colours': {c: n for n, c in colours}}
+
+
 def _face(stack):
     if not stack:
         return None
@@ -266,14 +311,14 @@ def tokens(named, face=None, title=None):
     ink = named.get('ink') or ('#F3F5F7' if dark else '#1B2430')
     if ratio(ink, surface) < 7:
         fixed = _readable(ink, surface, 7)
-        notes.append(f'본문 색 {ink}이 배경 {surface}에서 {ratio(ink, surface):.1f}:1 → {fixed}로 진하게(7:1)')
+        notes.append(f'본문 색 {ink}이 배경 {surface}에서 {_show(ratio(ink, surface))}:1 → {fixed}로 진하게(7:1)')
         ink = fixed
     accent = named.get('accent') or '#1F3A68'
     panel = mix(accent, surface, 0.93)
     accent_ink = _readable(accent, (surface, panel))
     if accent_ink != accent:
         size = '큰 글자에도' if ratio(accent, surface) < 3 else '작은 글자에'
-        notes.append(f'강조색 {accent}은 {size} {ratio(accent, surface):.1f}:1 → 강조 글자는 {accent_ink}, 면·막대는 원래 색')
+        notes.append(f'강조색 {accent}은 {size} {_show(ratio(accent, surface))}:1 → 강조 글자는 {accent_ink}, 면·막대는 원래 색')
     if ratio('#FFFFFF', accent) >= 4.5 or (_lum(accent) > 0.4 and ratio(accent, ink) >= 4.5):
         bright = accent  # white text on it, or (a yellow, a lime) the brand's own dark ink
         if ratio('#FFFFFF', accent) < 4.5:
@@ -284,7 +329,7 @@ def tokens(named, face=None, title=None):
     muted = named.get('muted') or mix(ink, surface, 0.38)
     if min(ratio(muted, surface), ratio(muted, panel)) < 4.5:
         fixed = _readable(muted, (surface, panel))
-        notes.append(f'보조 글자색 {muted}이 {ratio(muted, surface):.1f}:1 → {fixed}')
+        notes.append(f'보조 글자색 {muted}이 {_show(ratio(muted, surface))}:1 → {fixed}')
         muted = fixed
     line = named.get('line') or mix(ink, surface, 0.84)
     out = {'surface': surface, 'ink': ink, 'muted': muted, 'accent': accent, 'accent-ink': accent_ink, 'bright': bright,
@@ -328,9 +373,10 @@ def stylesheet(t, label=''):
     return out
 
 
-def theme(source, deck=None, colors=None, font=None, dry_run=False):
+def theme(source, deck=None, colors=None, font=None, dry_run=False, save=False):
     from .html_accent import find_deck
     src = str(source) if source else ''
+    lines_extra = ''
     if colors:
         given = [_hex(c) for c in re.split(r'[,\s]+', colors) if _hex(c)]
         named, face, title, raw = {'accent': given[0]} if given else {}, None, None, {'colours': {f'given{i}': c for i, c in enumerate(given)}}
@@ -349,8 +395,14 @@ def theme(source, deck=None, colors=None, font=None, dry_run=False):
     elif src.lower().endswith(('.css', '.scss')):
         named, face, title, raw = from_css(Path(src).read_text(encoding='utf-8'))
         kind = 'CSS'
+    elif src.lower().endswith(('.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg')):
+        named, face, title, raw = from_image(src)
+        kind = '로고·이미지'
+        if 'accent' not in named:
+            lines_extra = '로고에 채도 있는 색이 없습니다(흑백 로고). 강조색은 --colors로 주거나 덱의 색을 그대로 씁니다.'
     else:
-        raise ValueError('원본은 .pptx/.potx, 웹 주소·.html, 토큰 .json, .css 중 하나이거나 --colors "#0055A4,#FF6B00"입니다.')
+        raise ValueError('원본은 .pptx/.potx, 웹 주소·.html, 토큰 .json, .css, 로고 이미지(.png/.jpg/.svg) 중 하나이거나 '
+                         '--colors "#0055A4,#FF6B00"입니다.')
     face = font or face
     toks, notes = tokens(named, face, title)
     lines = [f'디자인 시스템 가져오기 · {kind}: {Path(src).name if src and not src.startswith("http") else src or "--colors"}']
@@ -360,6 +412,8 @@ def theme(source, deck=None, colors=None, font=None, dry_run=False):
         lines.append(f'  accent2  {named["accent2"]}  ← 원본 (차트 두 번째 색으로: "colors": ["{toks["accent"][1:]}", "{named["accent2"][1:]}"])')
     lines.append(f'  font     {face or "Pretendard (원본에 서체 없음)"}' + (f' · 제목 {title}' if title and title != face else ''))
     lines += [f'  보정: {n}' for n in notes]
+    if lines_extra:
+        lines.append('  ' + lines_extra)
     if face and face.lower() in LATIN_ONLY:
         lines.append(f'  서체: {face}에는 한글이 없어 한글은 Pretendard로 보입니다(PPT도 같음). 회사 한글 서체가 있으면 --font로 지정하세요.')
     elif face:
@@ -369,13 +423,29 @@ def theme(source, deck=None, colors=None, font=None, dry_run=False):
         elif missing([face]):
             lines.append(f'  서체: {face}가 이 PC에 없습니다. 미리보기와 PPT가 다른 글꼴로 보일 수 있으니 회사 글꼴 파일을 설치하세요.')
     css = stylesheet(toks, kind + (f' ({Path(src).name})' if src and not src.startswith('http') else f' ({src})' if src else ''))
+    label = kind + (f' ({Path(src).name})' if src and not src.startswith('http') else f' ({src})' if src else '')
+    if save and not dry_run:
+        from .persona import load_profile, save_profile
+        prof = load_profile()
+        prof['theme'] = {'source': label, 'tokens': toks, 'font': face}
+        prof['brand'] = toks['accent']
+        save_profile(prof)
+        lines.append(f'  저장: 이 브랜드를 프로필에 저장했습니다. 이제 html init·story로 만드는 새 덱에 자동으로 입힙니다(끄기: --no-brand, 지우기: theme --forget).')
     path = find_deck(deck)
     if dry_run or path is None:
-        lines.append('덱에 쓰려면 --deck deck.html' if path is None else '(--dry-run: 쓰지 않음)')
-        return '\n'.join(lines + ['', css.strip()])
+        if not save:
+            lines.append('덱에 쓰려면 --deck deck.html' if path is None else '(--dry-run: 쓰지 않음)')
+        return '\n'.join(lines + ['', css.strip()] if dry_run or not save else lines)
     if not path.is_file():
         raise FileNotFoundError(path)
+    return '\n'.join(lines + apply(path, toks, label, face))
+
+
+def apply(path, toks, label, face=None):
+    """Write <deck>.assets/brand.css from the tokens, link it after system.css and restyle the deck. Report lines."""
     from .html_accent import deck_var
+    lines = []
+    css = stylesheet(toks, label)
     before = {deck_var(path, f'--{n}')[0] for n in ('accent', 'accent-ink', 'bright')}
     assets = path.with_name(path.stem + '.assets')
     assets.mkdir(exist_ok=True)
@@ -398,5 +468,34 @@ def theme(source, deck=None, colors=None, font=None, dry_run=False):
     if left:
         lines.append(f'  부품이 이전 강조색으로 직접 적은 곳 {left}곳도 새 강조색으로 바꿈')
     if ratio('#FFFFFF', toks['bright']) < 4.5:
-        lines.append(f'  강조색 바탕에 흰 글자는 읽히지 않습니다({ratio("#FFFFFF", toks["accent"]):.1f}:1). 그 위 글자는 본문 색(class="ink")으로.')
-    return '\n'.join(lines)
+        lines.append(f'  강조색 바탕에 흰 글자는 읽히지 않습니다({_show(ratio("#FFFFFF", toks["accent"]))}:1). 그 위 글자는 본문 색(class="ink")으로.')
+    return lines
+
+
+def saved():
+    """(tokens, label, font) of the brand `theme --save` stored, or None."""
+    from .persona import load_profile
+    t = load_profile().get('theme')
+    if isinstance(t, dict) and isinstance(t.get('tokens'), dict) and t['tokens'].get('accent'):
+        return t['tokens'], t.get('source') or '저장된 브랜드', t.get('font')
+    return None
+
+
+def forget():
+    from .persona import load_profile, save_profile
+    prof = load_profile()
+    had = prof.pop('theme', None)
+    if had and prof.get('brand') == (had.get('tokens') or {}).get('accent'):
+        prof.pop('brand', None)
+    save_profile(prof)
+    return '저장된 브랜드를 지웠습니다. 새 덱은 Studio 색으로 시작합니다.' if had else '저장된 브랜드가 없습니다.'
+
+
+def apply_saved(path):
+    """For html init: the saved brand on a new deck. A line for the report, or '' when nothing is saved."""
+    got = saved()
+    if not got:
+        return ''
+    toks, label, face = got
+    apply(Path(path), toks, label, face)
+    return f'저장된 브랜드 적용: {label} · 강조 {toks["accent"]} (끄기: --no-brand, 지우기: pptkit html theme --forget)'

@@ -117,6 +117,9 @@ Claude Code에서 "이 CSV로 본부장 보고용 PPT 8장 만들어줘"처럼 �
 | 핵심지표 후보 | `pptkit kpi 매출.xlsx [--val 매출] [--time 월]` | 열 역할(기간·범주·측정값), 최근 값과 직전·처음·전년 대비, 크게 움직인 기간, 비중·집중도·성장 차이·구성 변화(%p), 비율 후보, 후보마다 재현할 `pivot` 명령, 표가 답하지 못하는 질문(단위·덜 끝난 기간) |
 | 디자인 시스템 가져오기 | `pptkit html theme corp.pptx\|https://…\|tokens.json\|brand.css --deck deck.html` · `--colors "#0055A4" --font "…"` | 테마·웹·토큰에서 강조·본문·배경·보조·선 색과 서체, 읽히지 않는 색 보정(`보정:` 줄), 반전·강조 장표, 차트·부품의 이전 강조색까지 교체, Studio 구도는 유지 |
 | 투자 피칭 | `pptkit html init 피칭.html --design pitch` | 숫자 하나의 표지·문제·해결·시장(TAM/SAM/SOM 검산)·수익 구조·트랙션(목표선·강조)·경쟁(사분면)·팀·로드맵·요청(자금 사용처) 10장, 피칭 톤 노트와 예상 질문 |
+| 자료 → 장표 | `pptkit html story 매출.xlsx [--pick 1,3,5] [--deck deck.html]` | kpi 후보를 주장 제목(계산된 문장)·pivot 바인딩 차트·강조와 설명·큰 숫자·노트가 있는 장표로, 새 덱이면 요약 장(장 이동 링크)부터, 차트 중심과 숫자 중심 구도를 번갈아, refresh가 강조를 새 기간으로 옮기고 숫자 설명을 갱신 |
+| 지표 카드·스파크라인 | `pptkit html stat --data 매출.xlsx` · `pptkit html spark 12,15,14,19 --kind area` | 값·증감(좋고 나쁨 색, 비용·이탈은 반대)·추세선 카드 줄, 선·면·막대·승패 추세선을 편집형 자유형으로 |
+| 로고·브랜드 저장 | `pptkit html theme logo.png --save` | 로고 이미지에서 강조·보조·본문 색, 저장하면 새 덱(init·story)이 그 브랜드로 시작(`--no-brand`, `--forget`) |
 | 산점도·버블·레이더·원형 | 차트 JSON `"type":"scatter\|bubble\|radar\|pie"`, `pivot --val x열,y열[,크기열] --emit chart --type scatter` | PowerPoint 네이티브(데이터 편집 가능), 점 이름표, `"cross":[x,y]` 사분면 축, 축 범위·간격을 미리보기와 똑같이 계산, `html refresh`로 점 갱신 |
 | 사용물 화면 | `pptkit html ui survey\|ticket\|receipt\|event\|kanban\|checklist "…"` | 설문지(척도·선택·서술)·QR 입장권·톱니 영수증·날짜 블록 일정 카드·칸반·진행률 체크리스트(취소선) |
 | 사진 모양 | `pptkit html frame arch\|circle\|pill\|squircle\|blob\|leaf\|hexagon\|diamond\|slant\|wave\|notch\|corner 사진 --deck d.html [--back 16]` | PowerPoint 그림도 같은 윤곽으로 잘림(그림 바꾸기 뒤에도 모양 유지), 덱 폴더 밖 사진은 복사, 뒤 테두리 |
