@@ -13,6 +13,7 @@
 | strategy | 조건을 비교해 승인하거나 판단한다 | 지표·표·차트·운영 조건 | 결론 → 근거 → 자원과 일정 → 결정 |
 | report | 문서로 읽고 결재·승인한다(공공·기업 내부 보고) | 거버닝 메시지·개조식 문단·단위 표기 표 | 배경 → 현황 → 방안 → 일정·건의 |
 | lecture | 배우고 직접 해 본다(교육·워크숍·온보딩) | 학습 목표·개념 대비·활동 안내·확인 퀴즈 | 목표 → 개념 → 활동 → 확인 → 정리 |
+| pitch | 투자·도입을 결정한다(투자 유치·사업 제안·공모전) | 숫자 하나의 표지·시장 규모·트랙션 차트·요청 | 문제 → 해결 → 시장 → 수익 → 증거 → 팀 → 요청 |
 
 report는 발표보다 읽히는 문서에 맞춘 밀도다(본문 20px, 제목 30px). 장마다 위에 장 번호 라벨과 제목,
 강조색 선, 그 아래 회색 상자에 그 장의 결론 한 문장(거버닝 메시지)을 둔다. 본문은 `pptkit html bullets`로
@@ -22,6 +23,12 @@ report는 발표보다 읽히는 문서에 맞춘 밀도다(본문 20px, 제목 
 lecture는 교실 뒤에서도 읽히는 밀도다(본문 24px, 제목 40px). 목표는 "~할 수 있다"와 확인 방법을 함께 쓰고, 활동 장에는
 무엇을·어떻게·남길 것과 `pptkit html timer`를 둔다. 퀴즈의 정답 테두리와 설명은 `data-anim`으로 클릭에 나타낸다.
 견본의 발표 노트는 [딜리버리](delivery.md)의 교육 톤 예시이고, `[메모]` 줄에 구도 설명이 있다.
+
+pitch는 장마다 숫자 하나가 주인공이다(제목 44px, 표지 76px). 표지 오른쪽 강조 면에 가장 강한 증거 하나, 문제 장에 숫자 셋,
+시장 장은 `pptkit html framework tam`(겹친 원과 곱셈 근거 검산), 수익 구조는 "객단가 − 원가 − 배송 = 공헌이익" 블록,
+트랙션은 목표선(`target`)과 마지막 달 강조(`highlight`·`callouts`), 경쟁은 `cross`로 사분면을 만든 산점도, 요청은 자금 사용처 도넛과
+금액·다음 단계·연락처다. 차트 장이 셋 연달아 오지 않게 수익 구조는 차트 없이 둔다. 견본의 회사·인물·숫자는 모두 가상이며,
+시장 규모는 공개 통계로 바꾸고 출처를 단다. 노트는 [딜리버리](delivery.md)의 피칭 톤 예시이고 `[Q]`/`[A]`에 투자자가 묻는 질문이 있다.
 
 포트폴리오(취업·이직·작업 소개)는 `--design portfolio`로 시작한다. editorial 토큰 위에 표지·한눈에·소개·경력·역량·목록·사례(간지·개요·전후·결과)·추천사·마무리
 12장이 있고, 장을 채우는 부품과 작성 기준은 [포트폴리오](portfolio.md)에 있다.
@@ -58,6 +65,29 @@ pptkit html preview deck.html
 4. 사진·제품 화면을 실제 주제에 맞게 교체한다. 본문·라벨은 이미지 바깥의 편집형 텍스트다.
 5. 차트는 같은 JSON을 HTML과 PPT가 읽도록 한다. JSON의 수치는 `pptkit pivot` 결과와 연결한다.
 6. HTML과 PPT를 모두 렌더하고 비교한다.
+
+## 이미 있는 디자인 시스템에 맞추기
+
+회사나 서비스에 디자인 시스템이 있으면 Studio 색을 손으로 바꾸지 말고 가져온다. Studio의 구도·글자 크기·여백은 그대로 두고 의미 토큰만 바꾼다.
+
+```bash
+pptkit html theme corp.pptx --deck deck.html          # PowerPoint 테마(.pptx/.potx): 테마 색과 서체
+pptkit html theme https://brand.example.com --deck deck.html   # 웹 페이지: CSS 변수, 본문 색·배경, 버튼 색, 서체
+pptkit html theme tokens.json --deck deck.html        # 디자인 토큰(W3C·Figma·Style Dictionary·평평한 JSON)
+pptkit html theme brand.css --deck deck.html          # CSS 변수 파일
+pptkit html theme --colors "#0055A4,#FF6B00" --font "Noto Sans KR" --deck deck.html
+pptkit html theme tokens.json --dry-run               # 쓰지 않고 매핑과 CSS만 보기
+```
+
+- 역할은 토큰 이름으로 먼저 정한다(primary·brand → 강조, text·foreground → 본문, background·surface → 배경, text-secondary·muted → 보조 글자,
+  border·divider → 선). 이름이 없으면 밝기와 채도로 정한다. 출력의 `← 원본`/`← 계산`으로 어느 쪽인지 보인다.
+- 읽히지 않는 색은 고친다: 강조색이 배경·패널에서 4.5:1 아래면 작은 강조 글자(`--accent-ink`)를 진하게, 3:1 아래면 큰 숫자도 그 색으로,
+  흰 글자가 안 읽히는 강조색이면 강조 장표(`--bright`)와 강조색 면을 진한 색으로, 노랑처럼 밝은 강조색이면 그 위 글자를 본문 색으로 둔다.
+  면·막대·선은 원래 브랜드색 그대로다. 고친 것은 `보정:` 줄로 나오므로 사용자에게 알린다.
+- `<덱>.assets/brand.css`가 system.css 뒤에 연결된다. 반전(`inverse`)·강조(`bright`)·종이(`paper`) 장표도 브랜드 색으로 다시 정한다.
+  덱 차트 JSON의 강조색·눈금 글자·격자·서체와, 부품이 이전 강조색으로 적은 곳(글머리 번호, 장식)도 새 색으로 바꾼다. 다시 실행해도 된다.
+- 한글이 없는 서체(Calibri·Arial·Inter 등)면 한글은 Pretendard로 보인다고 알린다. 회사 한글 서체는 `--font`로 준다.
+- 레퍼런스 사이트의 구도·문구·로고는 가져오지 않는다. 색과 서체만이다. 마스터·로고·띠는 [회사 템플릿](templates.md)의 `build --template`.
 
 ## 지켜야 할 핵심
 

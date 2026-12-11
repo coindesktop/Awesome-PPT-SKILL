@@ -2236,6 +2236,7 @@ def _run(args):
                 'strategy   전략 보고: 지표·차트·표·의사결정\n'
                 'report     개조식 보고서: 거버닝 메시지·□○- 문단·표·건의 사항 (공공·기업 내부 보고)\n'
                 'lecture    교육·워크숍: 학습 목표·개념 대비·활동과 타이머·클릭 퀴즈·정리 (노트는 교육 톤 예시)\n'
+                'pitch      투자 피칭: 문제·해결·시장(TAM/SAM/SOM)·수익 구조·트랙션·경쟁·팀·로드맵·요청 10장 (노트는 피칭 톤 예시)\n'
                 'portfolio  포트폴리오: 표지·소개·경력·역량·프로젝트·사례·연락 (editorial 기반)\n'
                 '시작: pptkit html init deck.html --design <name>')
     if action=='setup':
@@ -2303,6 +2304,9 @@ def _run(args):
     if action=='selftest':
         from .html_selftest import selftest
         return selftest(args.out,not args.no_render)
+    if action=='theme':
+        from .html_theme import theme
+        return theme(args.source,args.deck,args.colors,args.font,args.dry_run)
     if action=='fonts':
         from .html_fonts import report
         return report(args.input,args.install,args.add,args.list,args.deck)

@@ -170,6 +170,12 @@ def main(argv=None):
     p = sub.add_parser("data", help="summarize csv/xlsx files (several at once)")
     p.add_argument("files", nargs="+")
 
+    p = sub.add_parser("kpi", help="핵심지표 후보: 열 역할(기간·범주·측정값), 최근 값·증감·비중·집중도·구성 변화·비율, 후보마다 pivot 명령, 확인할 질문")
+    p.add_argument("file", help="csv/xlsx (file.xlsx#시트)")
+    p.add_argument("--val", help="the measure to centre on (default: the money-like or largest one)")
+    p.add_argument("--time", help="the period column (default: the first time-like column)")
+    p.add_argument("--top", type=int, default=8, help="how many candidates")
+
     p = sub.add_parser("intake", help="기존 자료(pptx·docx·hwpx·pdf·xlsx·csv·사진·md·웹 주소·ChatGPT 공유 링크)를 덱 재료로: 개요·그림·표·차트 데이터를 꺼내고 그림 쓰임·수치 문장·구성안 초안")
     p.add_argument("files", nargs="+", help="files, or public https:// pages (a ChatGPT share link keeps who said what)")
     p.add_argument("-o", "--out", default="materials", help="where to unpack (default: materials)")
@@ -212,7 +218,7 @@ def main(argv=None):
     hs.add_parser("designs", help="Studio 디자인 시스템의 세 방향")
     hp = hs.add_parser("init", help="HTML 디자인 시작 파일 복사")
     hp.add_argument("out")
-    hp.add_argument("--design",choices=["editorial","product","strategy","report","lecture","portfolio"],default="editorial")
+    hp.add_argument("--design",choices=["editorial","product","strategy","report","lecture","pitch","portfolio"],default="editorial")
     for action in ("preview", "build", "render"):
         hp = hs.add_parser(action)
         hp.add_argument("input")
@@ -285,6 +291,12 @@ def main(argv=None):
     hp = hs.add_parser("selftest", help="모든 부품을 담은 점검용 덱을 만들고 이 PC에서 렌더(Windows: PowerPoint)")
     hp.add_argument("-o", "--out", default="pptkit-selftest", help="output folder")
     hp.add_argument("--no-render", action="store_true")
+    hp = hs.add_parser("theme", help="기존 디자인 시스템 가져오기: 회사 .pptx 테마·웹 주소·CSS·디자인 토큰 .json -> 강조·본문·배경·보조·선 색과 서체를 정해 <덱>.assets/brand.css로")
+    hp.add_argument("source", nargs="?", help="corp.pptx/.potx, https://brand.example.com, page.html, brand.css, tokens.json")
+    hp.add_argument("--deck", help="the deck .html to restyle (default: the one deck in this folder)")
+    hp.add_argument("--colors", help='colours given directly: "#0055A4,#FF6B00" (accent first)')
+    hp.add_argument("--font", help="the company typeface, e.g. 'Noto Sans KR'")
+    hp.add_argument("--dry-run", action="store_true", help="show the mapping and the CSS without writing")
     hp = hs.add_parser("fonts", help="글꼴: 동봉 글꼴과 이 PC의 설치 여부, --install로 사용자 글꼴 폴더에 설치")
     hp.add_argument("input", nargs="?", help="deck.pptx: are its fonts on this PC? / deck.html: its bundled fonts")
     hp.add_argument("--install", action="store_true", help="copy the bundled OFL fonts into this user's font folder")
@@ -674,6 +686,9 @@ def main(argv=None):
             print(" ".join(names) if names else "없음: 다른 말로 찾아보세요(영어 단어도 됩니다)")
     elif a.cmd == "data":
         print("\n\n".join(data.summary(f) for f in a.files))
+    elif a.cmd == "kpi":
+        from .kpi import kpi
+        print(kpi(a.file, a.val, a.time, a.top))
     elif a.cmd == "intake":
         from .intake import intake
         print(intake(a.files, a.out))

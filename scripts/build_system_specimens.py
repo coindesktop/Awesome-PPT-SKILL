@@ -445,6 +445,206 @@ def lecture():
     return slides
 
 
+def pitch():
+    """The `pptkit html init --design pitch` starter: a seed-round investor deck in the usual order. Cover with one
+    number, problem in three numbers, solution in three steps, market as TAM/SAM/SOM (pptkit html framework tam, its
+    basis recomputed), unit economics as one equation, traction with a goal line and the last month highlighted,
+    competition as a positioning map with crossed axes, team, roadmap and the ask with the use of funds. The notes
+    are in the pitch delivery tone (references/delivery.md) with [Q]/[A] for the questions investors ask. The company,
+    people and every number are fictional."""
+    from pptkit.html_frameworks import framework
+    acc = '#4F46E5'
+    src = '모락(가상 회사) · 디자인 검증용 가상 자료'
+    def head(label, title, n, source=src):
+        return (t(label, 64, 40, 900, 'label accent') + t(title, 64, 70, 1152, 'title', tag='h2')
+                + t(source, 64, 676, 1000, 'caption muted')
+                + f'<p data-pptx="text" data-field="slide-number" class="caption muted" style="left:1104px;top:676px;width:112px;text-align:right">{n}</p>')
+    def icon(name, x, y, size, color='var(--accent)'):
+        return f'<i data-pptx="icon" data-icon="{name}" style="left:{x}px;top:{y}px;width:{size}px;height:{size}px;color:{color}"></i>'
+    def spec(key, x, y, w, h, data):
+        data = {'font': 'Pretendard', 'fontSize': 16, 'labelColor': '#5B6170', 'gridColor': '#E2E3EE', **data}
+        return (f'<div data-pptx="chart" data-source="{key}" style="left:{x}px;top:{y}px;width:{w}px;height:{h}px"></div>'
+                f'<script type="application/json" id="{key}">{json.dumps(data, ensure_ascii=False)}</script>')
+    def part(fragment):
+        return re.sub(r'<!--.*?-->\n?', '', fragment)
+    def unit(text):  # the unit rides on the number's line, smaller
+        return f'<span style="font-size:34px;letter-spacing:0">{text}</span>'
+    slides = []
+    # 1. cover: who, what, and one number
+    c = t('SEED ROUND · 2026 · 가상 회사', 64, 64, 700, 'label accent')
+    c += t('퇴근 후 20분,<br>저녁이 해결됩니다.', 60, 196, 780, 'cover', tag='h1')
+    c += t('혼자·둘이 사는 가구를 위한 저녁 밀키트 구독 · 모락', 64, 400, 760, 'detail muted')
+    c += r(64, 470, 120, 4, 'var(--accent)')
+    c += t('투자 검토용 · 모든 회사·인물·수치는 가상입니다', 64, 640, 700, 'caption muted')
+    c += r(880, 0, 400, 720, 'var(--accent)')
+    c += t('TRACTION', 928, 236, 300, 'label white') + t('62%', 924, 270, 330, 'metric white')
+    c += t('처음 산 고객의 4주 재구매율', 928, 410, 300, 'detail white')
+    slides.append(slide('pitch', c,
+        '(약 30초)\n[핵심] 퇴근 후 20분이면 저녁이 끝나는 구독, 모락입니다.\n'
+        '혼자 또는 둘이 사는 가구는 저녁마다 배달과 장보기 사이에서 돈과 재료를 버립니다.\n'
+        '[강조] 처음 산 고객 열 명 중 여섯 명이 한 달 안에 다시 샀습니다.\n[쉼]\n'
+        '[전환] 먼저 이 가구들이 겪는 문제를 숫자로 보여 드리겠습니다.'))
+    # 2. problem: three numbers and one voice
+    c = head('01 / PROBLEM', '혼자 사는 저녁은 비싸고, 재료는 버려집니다', 2, '가상 설문 n=400 · 수도권 1~2인 가구 · 디자인 검증용 가상 자료')
+    stats = [('배달 주문', '3.4', '회/주', '장보기 대신 배달을 고릅니다'), ('버리는 식재료', '32', '%', '산 재료의 3분의 1이 남습니다'),
+             ('저녁 준비', '38', '분', '장보기를 빼고도 이만큼 걸립니다')]
+    for i, (label, value, u, desc) in enumerate(stats):
+        x = 64 + i * 392
+        c += t(label, x, 196, 340, 'label muted') + t(value + unit(' ' + u), x - 4, 226, 348, 'metric accent')
+        c += r(x, 380, 344) + t(desc, x, 400, 344, 'detail')
+    c += r(64, 514, 1152, 112, 'var(--panel)')
+    c += t('“장을 보면 반은 버리고, 배달은 매번 2만 원이 넘어요.”', 96, 538, 1000, 'subhead')
+    c += t('가상 인터뷰 응답 · 30대 1인 가구', 96, 592, 700, 'caption muted')
+    slides.append(slide('pitch', c,
+        '[핵심] 혼자 사는 사람의 저녁은 비싸고, 재료는 버려집니다.\n'
+        '설문에 답한 사람들은 일주일에 세 번 넘게 배달을 시킵니다.\n'
+        '장을 봐도 산 재료의 3분의 1을 버립니다.\n'
+        '[강조] 가장 큰 불만은 돈보다 버리는 재료였습니다.\n'
+        '[Q] 설문 대상은 누구인가요?\n[A] 수도권 1~2인 가구 400명입니다. 견본의 숫자는 가상입니다.\n'
+        '[전환] 그래서 저희는 필요한 만큼만 보내기로 했습니다.'))
+    # 3. solution: three steps
+    c = head('02 / SOLUTION', '필요한 만큼만 담고, 20분 레시피로 끝냅니다', 3)
+    steps = [('list-checks', '고르기', '일요일까지 이번 주 저녁 3~5끼를 고릅니다'), ('truck', '받기', '월·목 새벽, 1~2인분으로 손질해 보냅니다'),
+             ('cooking-pot', '20분 조리', '카드 한 장 레시피로 영상 없이 따라 합니다')]
+    for i, (ico, title, desc) in enumerate(steps):
+        x = 64 + i * 392
+        c += r(x, 196, 344, 300, 'var(--panel)') + icon(ico, x + 32, 228, 56)
+        c += t(f'0{i + 1}', x + 264, 232, 48, 'label muted', 'text-align:right')
+        c += t(title, x + 32, 316, 280, 'subhead') + t(desc, x + 32, 376, 280, 'detail muted')
+        if i < 2:
+            c += icon('chevron-right', x + 352, 326, 32, 'var(--muted)')
+    c += r(64, 540, 1152) + t('기존 밀키트', 64, 572, 200, 'label muted') + t('2~4인분 · 남는 재료가 생김', 210, 568, 380, 'detail muted')
+    c += t('모락', 640, 572, 120, 'label accent') + t('1~2인분 · 한 끼에 다 씀', 740, 568, 476, 'detail')
+    slides.append(slide('pitch', c,
+        '[핵심] 적은 양으로 손질해 보내고, 조리는 20분으로 끝냅니다.\n'
+        '고객은 일요일까지 이번 주 저녁을 고릅니다.\n'
+        '재료는 새벽에 손질된 상태로 도착합니다.\n'
+        '레시피는 카드 한 장이라 영상 없이 따라 합니다.\n'
+        '[강조] 그래서 남는 재료가 거의 없습니다.\n'
+        '[전환] 이 해결책이 얼마나 큰 시장을 겨냥하는지 보겠습니다.'))
+    # 4. market: TAM / SAM / SOM with the basis recomputed
+    c = head('03 / MARKET', '수도권 1~2인 가구만으로 1.8조 원 시장입니다', 4, '가구 수·지출은 공개 통계로 바꿔 넣으세요 · 디자인 검증용 가상 자료')
+    c += part(framework('tam', ['TAM|12조 원|국내 신선식품 온라인 시장', 'SAM|1.8조 원|수도권 1~2인 가구의 식재료 온라인 구매|420만 가구 × 연 43만 원',
+                                'SOM|540억 원|3년 안에 가져올 몫|SAM × 3%'], 64, 168, 1152, 480, acc))
+    slides.append(slide('pitch', c,
+        '[핵심] 저희가 노리는 유효 시장은 1.8조 원입니다.\n'
+        '국내 신선식품 온라인 전체가 전체 시장(TAM)입니다.\n'
+        '그중 수도권의 혼자 또는 둘이 사는 가구가 유효 시장(SAM)입니다.\n'
+        '[강조] 3년 안에 그 3%를 수익 시장(SOM)으로 가져옵니다.\n'
+        '[메모] 가구 수와 연 지출은 공개 통계로 바꾸고 출처를 단다. framework tam이 곱셈 근거를 다시 계산한다.\n'
+        '[전환] 이 시장에서 박스 하나가 얼마를 남기는지 보겠습니다.'))
+    # 5. business model: one box as an equation (a chart-free slide between the market and the traction charts)
+    c = head('04 / BUSINESS MODEL', '박스 하나에 공헌이익 6,800원이 남습니다', 5)
+    terms = [('객단가', '32,000', '1인분 8,000원 × 4끼'), ('식재료 원가', '19,500', '원가율 61%'),
+             ('배송·포장', '5,700', '주 2회 묶음 배송'), ('공헌이익', '6,800', '박스 1개당')]
+    for i, (label, value, note) in enumerate(terms):
+        x, last = 64 + i * 300, i == len(terms) - 1
+        c += r(x, 196, 252, 196, 'var(--accent)' if last else 'var(--panel)')
+        tone = ' white' if last else ''
+        c += t(label, x + 24, 220, 204, 'label' + (tone or ' muted')) + t(value, x + 22, 262, 210, 'title' + (tone or ' accent'))
+        c += t('원', x + 24, 318, 204, 'detail' + tone) + t(note, x + 24, 350, 210, 'caption' + (tone or ' muted'))
+        if not last:
+            c += t('=' if i == 2 else '−', x + 252, 268, 48, 'subhead muted', 'text-align:center')
+    for i, (label, text) in enumerate([('가격', '배달 한 끼보다 싼 1인분 8,000원'), ('구독', '주 단위 결제 · 언제든 건너뛰기'),
+                                       ('원가 계획', '공동 구매로 원가율 61% → 55%')]):
+        x = 64 + i * 392
+        c += r(x, 460, 344) + t(label, x, 486, 344, 'label accent') + t(text, x, 520, 344, 'body')
+    slides.append(slide('pitch', c,
+        '[핵심] 박스 하나를 팔면 6,800원이 남습니다.\n'
+        '객단가에서 원가와 배송·포장비를 빼면 이 숫자가 나옵니다.\n'
+        '[강조] 원가는 공동 구매로 더 낮춥니다.\n'
+        '가격은 1인분 8,000원으로 배달보다 쌉니다.\n'
+        '[Q] 배송비가 오르면 어떻게 되나요?\n[A] 주 2회 묶음 배송이라 배송비 비중이 고정돼 있습니다.\n'
+        '[전환] 이 구조가 실제로 팔리는지 숫자로 보여 드리겠습니다.'))
+    # 6. traction: goal line, last month highlighted
+    c = head('05 / TRACTION', '6개월 만에 구독자가 4.1배가 됐습니다', 6)
+    c += spec('pitch-traction', 48, 160, 820, 470, {'type': 'column', 'categories': ['1월', '2월', '3월', '4월', '5월', '6월'],
+              'series': [{'name': '구독자(천 명)', 'values': [1.2, 1.6, 2.1, 2.8, 3.6, 4.9], 'color': acc}], 'numberFormat': '0.0',
+              'maxValue': 8, 'majorUnit': 2, 'showValues': True, 'highlight': '6월', 'callouts': {'6월': '4.9천 명'},
+              'target': {'value': 6, 'label': '연말 목표 6천 명'}, 'source': '디자인 검증용 가상 자료'})
+    c += r(916, 168, 2, 450)
+    c += t('4주 재구매율', 960, 176, 256, 'label muted') + t('62%', 956, 206, 260, 'metric accent')
+    c += r(960, 352, 256) + t('CAC 회수 기간', 960, 384, 256, 'label muted') + t('4.2' + unit(' 개월'), 956, 414, 260, 'metric accent')
+    slides.append(slide('pitch', c,
+        '[핵심] 6개월 만에 구독자가 4.1배로 늘었습니다.\n'
+        '광고보다 지인 추천으로 들어온 고객이 더 많습니다.\n'
+        '[강조] 처음 산 고객 열 명 중 여섯 명이 한 달 안에 다시 샀습니다.\n'
+        '고객 획득 비용(CAC)은 넉 달 남짓이면 회수됩니다.\n'
+        '[Q] 성장이 광고비 덕분은 아닌가요?\n[A] 신규 고객의 절반 이상이 추천 코드로 들어왔습니다.\n'
+        '[전환] 그렇다면 왜 다른 회사는 이 자리에 없을까요?'))
+    # 7. competition: positioning with crossed axes
+    c = head('06 / COMPETITION', '싸고 빨리 먹는 자리는 비어 있습니다', 7)
+    c += spec('pitch-map', 48, 160, 780, 480, {'type': 'scatter', 'xLabel': '1인분 가격(원)', 'yLabel': '준비 시간(분)',
+              'xMin': 4000, 'xMax': 16000, 'xStep': 4000, 'yMin': 0, 'yMax': 60, 'yStep': 20, 'xFormat': '#,##0', 'cross': [10000, 30],
+              'series': [{'name': '다른 선택지', 'points': [[14000, 8], [11500, 35], [6000, 52], [9000, 44]],
+                          'labels': ['배달 앱', '2~4인 밀키트', '장보기', '반찬 구독'], 'color': '#9CA3AF'},
+                         {'name': '모락', 'points': [[8000, 20]], 'labels': ['모락'], 'color': acc}], 'source': '디자인 검증용 가상 자료'})
+    for i, (label, text) in enumerate([('우리 자리', '1인분 1만 원 아래, 준비 20분 안쪽'), ('왜 비어 있나', '적은 양 손질은 물류비가 커서 다들 피했습니다'),
+                                       ('우리 답', '주 2회 묶음 배송과 공용 손질 라인')]):
+        y = 176 + i * 150
+        c += t(label, 876, y, 340, 'label accent') + t(text, 876, y + 34, 340, 'detail')
+    slides.append(slide('pitch', c,
+        '[핵심] 싸고 빨리 먹는 자리가 비어 있습니다.\n'
+        '배달 앱은 빠르지만 비쌉니다.\n'
+        '장보기는 싸지만 시간이 오래 걸립니다.\n'
+        '[강조] 적은 양 손질은 물류비가 커서 다른 회사들이 피해 왔습니다.\n'
+        '저희는 묶음 배송으로 이 비용을 나눕니다.\n'
+        '[전환] 이 일을 해낼 팀을 소개합니다.'))
+    # 8. team
+    c = head('07 / TEAM', '식품 유통·새벽 배송·주문 시스템을 해 본 세 사람', 8, '등장 인물과 경력은 모두 가상입니다')
+    team = [('한', '한지우', 'CEO', '식품 유통 MD 8년', '산지 직매입 120곳 운영'), ('서', '서도윤', 'COO', '새벽 배송 센터 운영 6년', '하루 1만 건 출고 관리'),
+            ('윤', '윤서아', 'CTO', '주문·재고 시스템 개발 7년', '수요 예측 모델 운영')]
+    for i, (initial, name, role, one, two) in enumerate(team):
+        x = 64 + i * 392
+        c += f'<div data-pptx="shape" style="left:{x}px;top:184px;width:120px;height:120px;border-radius:50%;background:var(--panel)"></div>'
+        c += t(initial, x, 214, 120, 'subhead accent', 'text-align:center')
+        c += t(role, x, 336, 300, 'label accent') + t(name, x, 364, 300, 'subhead')
+        c += r(x, 428, 320) + t(one, x, 446, 320, 'detail') + t(two, x, 480, 320, 'detail muted')
+    c += r(64, 560, 1152, 72, 'var(--panel)') + t('자문', 92, 584, 100, 'label accent')
+    c += t('외식 프랜차이즈 메뉴 개발 셰프 · 콜드체인 물류 컨설턴트', 196, 580, 980, 'detail')
+    slides.append(slide('pitch', c,
+        '[핵심] 식품 유통, 새벽 배송, 주문 시스템을 직접 해 본 세 사람입니다.\n'
+        '대표는 식품 유통에서 산지 매입을 오래 맡았습니다.\n'
+        '운영 책임자는 새벽 배송 센터를 운영했습니다.\n'
+        '개발 책임자는 주문과 재고 시스템을 만들었습니다.\n'
+        '[메모] 인물과 경력은 가상이다. 실제 팀으로 바꾼다.\n'
+        '[전환] 이 팀이 다음 18개월 동안 할 일을 보여 드리겠습니다.'))
+    # 9. roadmap
+    c = head('08 / ROADMAP', '18개월 안에 구독자 2만 명, 월 흑자', 9)
+    c += r(64, 300, 1152, 3, 'var(--line)')
+    plan = [('2026 3Q', '서울 전역 배송', '배송 권역 4개 → 25개 구'), ('2026 4Q', '공동 구매', '원가율 61% → 55%'),
+            ('2027 1Q', '경기 남부 확장', '두 번째 손질 센터'), ('2027 2Q', '구독자 2만 명', '월 공헌이익 흑자')]
+    for i, (when, what, how) in enumerate(plan):
+        x = 64 + i * 296
+        last = i == len(plan) - 1
+        c += f'<div data-pptx="shape" style="left:{x}px;top:{291}px;width:20px;height:20px;border-radius:50%;background:{"var(--accent)" if last else "var(--surface)"};border:3px solid var(--accent)"></div>'
+        c += t(when, x, 236, 260, 'label accent') + t(what, x, 336, 270, 'subhead') + t(how, x, 392, 270, 'detail muted')
+    c += r(64, 500, 1152, 128, 'var(--panel)') + t('검증할 가설', 92, 524, 300, 'label accent')
+    c += t('적은 양 손질 비용은 주 2회 묶음 배송으로 회수된다 · 추천 유입이 광고 유입보다 오래 남는다', 92, 560, 1090, 'detail')
+    slides.append(slide('pitch', c,
+        '[핵심] 18개월 안에 구독자 2만 명과 월 흑자를 만듭니다.\n'
+        '올해 하반기에 서울 전역으로 배송을 넓힙니다.\n'
+        '연말에는 공동 구매로 원가율을 낮춥니다.\n'
+        '[강조] 내년 상반기에 경기 남부로 확장하고 흑자로 돌아섭니다.\n'
+        '[전환] 이 계획에 필요한 자금을 말씀드리겠습니다.'))
+    # 10. the ask and the use of funds
+    c = head('09 / THE ASK', '시드 15억 원으로 18개월을 갑니다', 10)
+    c += spec('pitch-funds', 48, 160, 600, 470, {'type': 'doughnut', 'categories': ['제품·손질 센터', '마케팅', '물류·운영 인력'],
+              'series': [{'name': '자금 사용처(억 원)', 'values': [6, 5.25, 3.75]}], 'colors': [acc, '#A5A1F2', '#C9CBD6'],
+              'legend': 'right', 'hole': 62, 'source': '디자인 검증용 가상 자료'})
+    c += r(700, 168, 2, 450)
+    c += t('ROUND', 744, 176, 300, 'label accent') + t('15' + unit(' 억 원 · 시드'), 740, 206, 476, 'metric accent')
+    c += r(744, 372, 472) + t('다음 단계', 744, 400, 300, 'label accent')
+    c += t('7월 첫 미팅 → 8월 실사 자료 공유<br>→ 9월 클로징', 744, 436, 472, 'body')
+    c += t('invest@morak.example (가상)', 744, 560, 472, 'detail muted')
+    slides.append(slide('pitch', c,
+        '[핵심] 시드 15억 원으로 18개월을 갑니다.\n'
+        '자금의 대부분은 제품과 마케팅에 씁니다.\n'
+        '[강조] 다음 달 첫 미팅에서 실사 자료를 드리겠습니다.\n'
+        '투자를 검토해 주시면 함께 저녁 시장을 바꾸겠습니다.'))
+    return slides
+
+
 def working_artifacts():
     """Reusable native objects, with proposed forms visibly distinguished from facts."""
     slides=[]
@@ -945,7 +1145,7 @@ def portfolio_deck():
 
 def main():
     compile_tokens()
-    modes={'editorial':editorial(),'product':product(),'strategy':strategy(),'report':report(),'lecture':lecture(),'portfolio':portfolio_deck()}
+    modes={'editorial':editorial(),'product':product(),'strategy':strategy(),'report':report(),'lecture':lecture(),'pitch':pitch(),'portfolio':portfolio_deck()}
     for name,slides in modes.items():
         (SYSTEM/'examples'/f'{name}.html').write_text(document(name,slides),encoding='utf-8')
     components=SYSTEM/'components'

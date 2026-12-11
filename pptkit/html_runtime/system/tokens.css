@@ -227,3 +227,35 @@
   --rule-color:var(--line);
   --table-cell-pad:var(--space-2);
 }
+.pitch{
+  --surface:#FFFFFF;
+  --ink:#111827;
+  --muted:#5B6170;
+  --accent:#4F46E5;
+  --accent-ink:#4338CA;
+  --bright:#4338CA;
+  --on-accent:var(--color-white);
+  --line:#E2E3EE;
+  --panel:#F3F3FD;
+  --font:var(--font-sans);
+  --margin:var(--space-8);
+  --gutter:var(--space-3);
+  --body-size:24px;
+  --title-size:44px;
+  --display-size:76px;
+  --cover-title-size:var(--display-size);
+  --cover-title-leading:1.12;
+  --cover-title-tracking:-2.5px;
+  --section-title-size:var(--title-size);
+  --section-title-leading:1.18;
+  --section-title-tracking:-1.5px;
+  --body-leading:1.42;
+  --body-tracking:-0.35px;
+  --label-size:var(--size-label);
+  --label-tracking:1px;
+  --metric-size:var(--size-metric);
+  --metric-tracking:-4px;
+  --caption-size:var(--size-caption);
+  --rule-color:var(--line);
+  --table-cell-pad:var(--space-2);
+}

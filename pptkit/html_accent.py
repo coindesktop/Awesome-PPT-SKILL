@@ -1,14 +1,15 @@
 """The accent a part takes when no colour is given, so every fragment of a deck speaks the deck's colour.
 
 Order: the colour given on the command line; else the deck's own accent (the Studio mode of its first slide, read
-from <deck>.assets/tokens.css and any <style> in the deck that overrides it); else the brand colour in the user's
+from <deck>.assets/tokens.css, any <style> in the deck that overrides it, and the brand.css `pptkit html theme`
+wrote); else the brand colour in the user's
 profile (`pptkit profile set brand=#0055A4`); else navy. The deck is --deck, or the one deck in the current folder.
 """
 import re
 from pathlib import Path
 
 FALLBACK = '#1F3A68'
-MODES = ('editorial', 'product', 'strategy', 'report', 'lecture')
+MODES = ('editorial', 'product', 'strategy', 'report', 'lecture', 'pitch')
 
 
 def _declarations(css):
@@ -67,6 +68,9 @@ def deck_var(deck, name):
     scope = {}
     for sel in (':root', 'body', '.slide', 'section.slide') + ((f'.{mode}', f'.slide.{mode}', f'section.slide.{mode}') if mode else ()):
         scope.update(rules.get(sel, {}))
+    brand = deck.with_name(deck.stem + '.assets') / 'brand.css'  # pptkit html theme: the company's tokens win
+    if brand.is_file() and brand.name in html:
+        scope.update(_declarations(brand.read_text(encoding='utf-8')).get('section.slide', {}))
     value = _resolve(scope.get(name, ''), scope)
     if re.fullmatch(r'#[0-9A-Fa-f]{6}', value or ''):
         return value.upper(), mode

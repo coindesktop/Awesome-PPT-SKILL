@@ -112,7 +112,7 @@ def test_chart_category_reading_order_preserves_source_and_workbook(tmp_path,kin
         assert chart.value_axis.crosses==XL_AXIS_CROSSES.AUTOMATIC
 
 
-@pytest.mark.parametrize('design',['editorial','product','strategy','report','lecture'])
+@pytest.mark.parametrize('design',['editorial','product','strategy','report','lecture','pitch'])
 def test_portable_studio_init_can_export_without_source_tree(tmp_path,design):
     source=tmp_path/'한글 경로 100%'/(design+' 견본.html')
     args=SimpleNamespace(html_action='init',out=source,design=design)
@@ -125,7 +125,7 @@ def test_portable_studio_init_can_export_without_source_tree(tmp_path,design):
     out=source.with_suffix('.pptx')
     report=html_deck._assemble(data,out)
     prs=Presentation(out)
-    assert len(prs.slides)==6
+    assert len(prs.slides)==(10 if design=='pitch' else 6)
     assert all(any(s.has_text_frame and s.text for s in sl.shapes) for sl in prs.slides)
     assert design=='lecture' or any(s.has_chart for sl in prs.slides for s in sl.shapes)  # a lesson has a quiz, not a chart
     assert report['text_preservation']=='passed'
@@ -3098,3 +3098,82 @@ def test_lecture_starter_notes_pass_the_lecture_delivery_check(tmp_path):
     data = html_deck._measure(source)
     quiz = [e for e in data['slides'][4]['entries'] if e.get('motion')]
     assert len(quiz) == 2 and all(e['motion']['anim'] == 'fade' and e['motion']['step'] == '1' for e in quiz)  # the answer on a click
+
+
+def test_kpi_names_the_roles_and_computes_the_first_numbers(tmp_path, monkeypatch):
+    from pptkit.kpi import kpi
+    rows = ['월,채널,매출,주문수']
+    for m, (a, b) in enumerate([(100, 50), (110, 48), (125, 45), (150, 44)], 1):  # 가상 자료
+        rows += [f'2026-0{m},온라인,{a},{a // 10}', f'2026-0{m},매장,{b},{b // 10}']
+    (tmp_path / 'sales.csv').write_text('\n'.join(rows) + '\n', encoding='utf-8')
+    monkeypatch.chdir(tmp_path)
+    out = kpi('sales.csv')
+    assert '기간 월' in out and '범주 채널' in out and '중심 측정값 매출' in out
+    assert '194' in out and '+14.1%' in out and '+29.3%' in out  # 4월 150+44, 3월 170·1월 150 대비
+    assert '온라인 비중 67% → 77%' in out and '⇒ pptkit pivot sales.csv' in out and '주문수당 매출' in out
+    assert '단위' in out  # 매출의 단위(원·천 원·백만 원)는 표가 답하지 못한다
+    with pytest.raises(ValueError):
+        kpi('sales.csv', val='채널')
+
+
+def test_theme_from_tokens_restyles_the_deck_and_keeps_variant_slides(tmp_path):
+    from pptkit.html_accent import deck_var
+    from pptkit.html_theme import ratio, theme
+    tokens = tmp_path / 'tokens.json'
+    tokens.write_text(json.dumps({'color': {'brand': {'primary': {'$value': '#00A86B'}, 'primary-hover': {'$value': '#008F5B'}},
+                                            'text': {'default': {'$value': '#222222'}, 'secondary': {'$value': '#9AA0A6'}},
+                                            'background': {'default': {'$value': '#FAFAF7'}}}}), encoding='utf-8')
+    deck = tmp_path / 'deck.html'
+    html_deck.run(SimpleNamespace(html_action='init', out=deck, design='editorial'))
+    report = theme(str(tokens), str(deck))
+    assert 'accent   #00A86B' in report and '#9AA0A6' in report and '차트 1개' in report
+    css = (tmp_path / 'deck.assets' / 'brand.css').read_text(encoding='utf-8')
+    assert 'section.slide{--surface:#FAFAF7;--ink:#222222;' in css and 'section.slide.inverse' in css
+    assert 'section.slide .accent{color:var(--accent-ink)}' in css  # 2.9:1 is too pale even for big numbers
+    html = deck.read_text(encoding='utf-8')
+    assert html.count('brand.css') == 1 and '#E64D2D' not in html.upper()
+    assert deck_var(deck, '--accent')[0] == '#00A86B'
+    theme(str(tokens), str(deck))
+    assert deck.read_text(encoding='utf-8').count('brand.css') == 1
+    data = html_deck._measure(deck)
+    grounds = [s['background']['hex'].upper() for s in data['slides']]
+    assert grounds[0] == 'FAFAF7' and grounds[5] != 'FAFAF7'  # the closing bright slide stays a coloured slide
+    for s in data['slides']:
+        for e in s['entries']:
+            if e['kind'] == 'text' and e['style']['size'] < 24 and e['style']['color']['alpha'] == 1:
+                r = ratio('#' + e['style']['color']['hex'], '#' + s['background']['hex'])
+                assert r >= 4.5 or r < 1.2, e['runs'][0]['text']  # (under 1.2: a caption on a photo)
+
+
+def test_theme_reads_a_powerpoint_theme_and_handles_a_yellow_brand(tmp_path):
+    from pptkit.html_theme import ratio, theme, tokens
+    corp = tmp_path / 'corp.pptx'
+    Presentation().save(corp)
+    report = theme(str(corp), dry_run=True)
+    assert 'PowerPoint 테마' in report and '#4F81BD' in report and 'Calibri에는 한글이 없어' in report
+    toks, notes = tokens({'accent': '#FFC800', 'surface': '#FFFFFF', 'ink': '#111111'})
+    assert toks['bright'] == '#FFC800' and ratio(toks['accent-ink'], '#FFFFFF') >= 4.5
+    assert any('본문 색 글자' in n for n in notes)
+    css = theme(None, colors='#FFC800', dry_run=True)
+    assert 'section.slide.bright,section.slide .bright{--surface:#FFC800;--ink:#1B2430' in css
+    with pytest.raises(ValueError):
+        theme(str(tmp_path / 'notes.txt'))
+
+
+def test_pitch_starter_covers_the_investor_story_and_passes_the_pitch_tone(tmp_path):
+    from pptkit.html_delivery import check, load
+    source = tmp_path / '피칭.html'
+    html_deck.run(SimpleNamespace(html_action='init', out=source, design='pitch'))
+    html = source.read_text(encoding='utf-8')
+    for part in ('PROBLEM', 'SOLUTION', 'MARKET', 'BUSINESS MODEL', 'TRACTION', 'COMPETITION', 'TEAM', 'ROADMAP', 'THE ASK'):
+        assert part in html
+    assert 'TAM' in html and 'SAM의 3.0%' in html and '"cross": [10000, 30]' in html and '"highlight": "6월"' in html
+    slides = load(source)
+    found, total = check(slides, 'pitch')
+    assert found == [] and 150 < total < 300  # about three minutes and a half
+    assert sum('[Q]' in s['notes'] for s in slides) >= 3
+    data = html_deck._measure(source)
+    out = source.with_suffix('.pptx')
+    html_deck._assemble(data, out)
+    charts = [sh.chart.chart_type for sl in Presentation(out).slides for sh in sl.shapes if sh.has_chart]
+    assert XL_CHART_TYPE.XY_SCATTER in charts and XL_CHART_TYPE.DOUGHNUT in charts and len(charts) == 3

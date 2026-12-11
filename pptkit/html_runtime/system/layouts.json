@@ -31,6 +31,18 @@
     {"id":"quiz-reveal","specimen_slide":5,"use":"확인 퀴즈","slots":"질문 제목 + 선택지 2x2, 정답 테두리와 설명은 클릭에 나타남(data-anim)","overflow":"선택지는 넷까지"},
     {"id":"recap-next","specimen_slide":6,"use":"정리와 다음 차시","slots":"핵심 세 가지 + 다음 시간 + 설문 QR","overflow":"정리는 새 내용 없이 오늘 것만"}
   ],
+  "pitch":[
+    {"id":"pitch-cover","specimen_slide":1,"use":"투자 피칭 표지","slots":"라운드·연도 라벨 + 한 줄 약속(제목 2줄) + 누구의 무엇인지 부제 + 오른쪽 강조 면에 숫자 하나","overflow":"회사 소개는 다음 장 문제로"},
+    {"id":"problem-numbers","specimen_slide":2,"use":"문제","slots":"제목에 누구의 어떤 문제 + 숫자 셋(라벨·큰 숫자·단위·한 줄) + 아래 고객 목소리 한 줄","overflow":"숫자가 셋을 넘으면 부록, 출처·표본은 바닥글"},
+    {"id":"solution-steps","specimen_slide":3,"use":"해결","slots":"아이콘이 있는 단계 카드 셋 + 아래 기존 방식 대비 한 줄","overflow":"기능 목록이 아니라 고객이 하는 순서로"},
+    {"id":"market-tam","specimen_slide":4,"use":"시장 규모","slots":"pptkit html framework tam(겹친 원 + 근거 검산)","overflow":"근거가 길면 출처를 바닥글로, 숫자는 공개 통계"},
+    {"id":"unit-economics","specimen_slide":5,"use":"수익 구조","slots":"왼쪽 증감 폭포(객단가 → 원가 → 공헌이익) + 오른쪽 가격·구독·원가 계획 세 줄","overflow":"손익 전체는 부록 표로"},
+    {"id":"traction-goal","specimen_slide":6,"use":"트랙션","slots":"월별 막대 + 목표선(target) + 마지막 달 강조(highlight·callouts) + 오른쪽 지표 둘","overflow":"지표는 둘까지, 나머지는 부록"},
+    {"id":"positioning-map","specimen_slide":7,"use":"경쟁","slots":"두 축 산점도(cross로 사분면) + 오른쪽 우리 자리·빈 이유·우리 답","overflow":"경쟁사 기능 비교표는 부록"},
+    {"id":"team-three","specimen_slide":8,"use":"팀","slots":"사람 셋(이니셜 원 또는 pptkit html person) + 역할·이름·경력 두 줄 + 자문 띠","overflow":"넷 이상이면 핵심 셋만, 나머지는 한 줄 목록"},
+    {"id":"milestones","specimen_slide":9,"use":"로드맵","slots":"분기 점 넷 + 할 일·측정값 + 아래 검증할 가설","overflow":"분기마다 하나의 결과만"},
+    {"id":"the-ask","specimen_slide":10,"use":"요청","slots":"왼쪽 자금 사용처 도넛 + 오른쪽 금액·다음 단계·연락처","overflow":"요청은 금액·기간·다음 날짜로"}
+  ],
   "report":[
     {"id":"report-cover","specimen_slide":1,"use":"보고서 표지","slots":"부서·시기 라벨 + 제목 2줄((안) 표기) + 부제 한 줄, 아래 날짜·작성 부서, 오른쪽 위 검토 단계","overflow":"제목은 무엇을 하려는지 한 줄로, 배경 설명은 부제로"},
     {"id":"report-contents","specimen_slide":2,"use":"목차","slots":"로마 숫자 장 번호 + 장 제목 + 장 요지 한 줄, 4~6개","overflow":"장이 6개를 넘으면 부록으로 분리"},
