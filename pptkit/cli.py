@@ -170,6 +170,22 @@ def main(argv=None):
     p = sub.add_parser("data", help="summarize csv/xlsx files (several at once)")
     p.add_argument("files", nargs="+")
 
+    p = sub.add_parser("survey", help="설문 내보내기(Typeform·구글 폼 등) 문항별 집계: 복수 선택 묶기·하나 선택·척도·서술형, 개인 정보 열 제외, 공동 순위, 기간, --emit bars|chart")
+    p.add_argument("file", help="responses.csv / .xlsx")
+    p.add_argument("--names", help='question labels in order, e.g. "알게 된 경로,어려움,얻고 싶은 경험"')
+    p.add_argument("--since", help="YYYY-MM-DD: answers submitted from this day (Korean time for a UTC column)")
+    p.add_argument("--until", help="YYYY-MM-DD: answers submitted up to this day")
+    p.add_argument("--quotes", action="store_true", help="show up to five short free-text answers (e-mail and phone masked)")
+    p.add_argument("--top", type=int, default=8, help="options shown per question (with --emit: rows on the slide, default 4)")
+    p.add_argument("--q", type=int, help="question number for --emit")
+    p.add_argument("--emit", choices=["bars", "chart"], help="bars: editable rows with a bar and a share; chart: a native bar chart")
+    p.add_argument("--highlight", type=int, default=1, help="how many leading rows take the accent")
+    p.add_argument("--count", action="store_true", help="show the number of people beside the share")
+    p.add_argument("--labels", help='shorter names for the shown rows, in rank order: "인턴·프로젝트 기회 얻기,경험 쌓기"')
+    for k, v in (("--left", 64), ("--y", 196), ("--width", 760), ("--row", 80)):
+        p.add_argument(k, type=int, default=v)
+    p.add_argument("--deck")
+    p.add_argument("--color")
     p = sub.add_parser("kpi", help="핵심지표 후보: 열 역할(기간·범주·측정값), 최근 값·증감·비중·집중도·구성 변화·비율, 후보마다 pivot 명령, 확인할 질문")
     p.add_argument("file", help="csv/xlsx (file.xlsx#시트)")
     p.add_argument("--val", help="the measure to centre on (default: the money-like or largest one)")
@@ -233,6 +249,8 @@ def main(argv=None):
         if action == "build":
             hp.add_argument("--force", action="store_true",
                             help="overwrite even if the existing .pptx was edited in PowerPoint (see html changes)")
+            hp.add_argument("--no-motion", action="store_true",
+                            help="build without animations and slide transitions (the HTML keeps them; html still removes them)")
     hp = hs.add_parser("device", help="기기 틀 HTML 조각: phone(높이) · laptop(폭) · browser(폭) + 스크린숏")
     hp.add_argument("kind", choices=["phone", "laptop", "browser"])
     hp.add_argument("--left", type=float, default=0)
@@ -292,6 +310,14 @@ def main(argv=None):
     hp = hs.add_parser("selftest", help="모든 부품을 담은 점검용 덱을 만들고 이 PC에서 렌더(Windows: PowerPoint)")
     hp.add_argument("-o", "--out", default="pptkit-selftest", help="output folder")
     hp.add_argument("--no-render", action="store_true")
+    hp = hs.add_parser("plain", help="쉬운 말 점검: 청중 수준(--level 0 일반인·학생, 1 직장인, 2 실무자)보다 어려운 말을 장표·노트에서 찾고 바꿀 말 표(.plain.tsv), --apply로 바꾸기")
+    hp.add_argument("input", help="deck.html (or .pptx to check only)")
+    hp.add_argument("--level", type=int, choices=[0, 1, 2], default=0)
+    hp.add_argument("--apply", metavar="TSV", help="put the plain words from this table into the slides and notes")
+    hp.add_argument("-o", "--out", help="the table to write (check) or the deck to write (--apply; default: in place, .bak kept)")
+    hp = hs.add_parser("still", help="모션 빼기: 등장·강조·경로·타이머·장 전환과 노트의 [클릭] 표시를 HTML에서 지움 (빌드만 하려면 build --no-motion)")
+    hp.add_argument("input")
+    hp.add_argument("-o", "--out", help="write here instead of rewriting the deck (default: in place, .bak kept)")
     hp = hs.add_parser("spark", help="스파크라인: 작은 추세선·면·막대·승패를 편집형 자유형으로 (표 칸·큰 숫자 옆·카드)")
     hp.add_argument("values", help="12,15,14,19,23")
     hp.add_argument("--kind", choices=["line", "area", "bar", "winloss"], default="line")
@@ -718,6 +744,19 @@ def main(argv=None):
             print(" ".join(names) if names else "없음: 다른 말로 찾아보세요(영어 단어도 됩니다)")
     elif a.cmd == "data":
         print("\n\n".join(data.summary(f) for f in a.files))
+    elif a.cmd == "survey":
+        from . import survey
+        try:
+            if a.emit:
+                if not a.q:
+                    raise ValueError("--emit에는 --q 문항 번호가 필요합니다(pptkit survey 파일로 번호 확인).")
+                print(survey.emit(a.file, a.q, a.emit, a.top if a.top != 8 else 4, a.since, a.until, a.names, a.left, a.y,
+                                  a.width, a.row, a.highlight, a.deck, a.color, a.count, a.labels))
+            else:
+                print(survey.survey(a.file, a.names, a.since, a.until, a.quotes, a.top))
+        except (ValueError, FileNotFoundError) as exc:
+            print(f"SURVEY ERROR: {exc}", file=sys.stderr)
+            return 1
     elif a.cmd == "kpi":
         from .kpi import kpi
         print(kpi(a.file, a.val, a.time, a.top))

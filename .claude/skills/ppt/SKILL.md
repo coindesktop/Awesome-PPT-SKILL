@@ -25,7 +25,12 @@ description: >-
   바뀐 숫자가 자료(`pivot` 결과)와 다르거나 `↳ 바뀌기 전 숫자가 그대로 있는 곳` 줄이 나오면, 옮기기 전에 사용자에게 확인한다.
 - **발표 노트·대본·말투 조정(딜리버리):** [딜리버리](references/delivery.md)를 읽고 톤(`report`·`talk`·`lecture`·`pitch`·`review`·`meeting`)을
   정한다. `pptkit html delivery deck.html|deck.pptx --tone …`의 지적을 고치고, `pptkit html prompter deck.html --pdf`로 리허설 자료를 만든다.
+  청중이 처음 듣는 말이 많으면 `pptkit html plain deck.html --level 0|1|2`로 장표와 노트의 어려운 말을 찾아 쉬운 말로 바꾼다.
   장표 디자인은 바꾸지 않는다.
+- **받은 피드백 반영(v2, v3…):** 기관·고객·상사의 피드백 대화를 붙여 주면 [피드백 반영](references/feedback.md)을 읽는다.
+  이전 버전을 두고 새 판을 만들고, 붙어 온 설문은 `pptkit survey`로 집계한다.
+  "쉬운 말로" 요청은 `pptkit html plain deck.html --level 0`으로, "모션 빼 주세요"는 `pptkit html still`로 처리한다.
+  수정 내역·확인할 것·답장 초안을 함께 전달한다.
 - **외부 PPT 일부 수정:** `pptkit map` → `pptkit read` → `pptkit patch`. [편집 문법](references/editing.md).
   기존 구도를 보존하고 수정한 장표를 렌더해 확인한다.
 
@@ -54,6 +59,8 @@ PPT 렌더에는 Windows PowerPoint 또는 LibreOffice가 필요하다.
 고르고 숫자는 후보마다 붙은 `pivot` 명령의 결과로 쓴다. 지표를 지어내지 않고, `확인할 것` 줄은 사용자에게 묻는다.
 고른 후보는 `pptkit html story 파일 --pick 1,3,5 [--deck deck.html]`로 바로 장표가 된다(주장 제목·바인딩된 차트·강조·큰 숫자·노트).
 원인과 제안은 자료에 없으니 확인해서 덧붙인다.
+설문 응답 파일(Typeform·구글 폼 등)이면 `pptkit survey 응답.csv`로 문항별 집계(개인 정보 열 제외, 공동 순위)를 먼저 보고,
+청중 자신의 응답은 `--q 번호 --emit bars`로 장표에 넣는다.
 결과를 바꿀 만큼 중요한 정보만 묻는다. 샘플 요청이나 위임받은 작업은 가정을 짧게 밝히고 진행한다.
 `pptkit profile`의 기존 선호와 `pptkit plan <purpose>`의 구성안을 참고한다.
 사용자가 정한 구조를 우선한다. 임시로 추정한 직무·취향을 영구 프로필에 저장하지 않는다.

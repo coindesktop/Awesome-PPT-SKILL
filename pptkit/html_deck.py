@@ -2316,6 +2316,12 @@ def _run(args):
     if action=='stat':
         from .html_spark import stat
         return stat(args.items,args.data,args.val,args.time,args.left,args.top,args.width,args.height,args.color,args.deck,args.down_good)
+    if action=='plain':
+        from .html_plain import apply, report
+        return apply(args.input,args.apply,args.out) if args.apply else report(args.input,args.level,args.out)
+    if action=='still':
+        from .html_still import still
+        return still(args.input,args.out)
     if action=='story':
         from .html_story import story
         return story(args.source,args.deck,args.out,args.pick,args.val,args.time,args.design,args.count)
@@ -2505,6 +2511,9 @@ def _run(args):
     force=getattr(args,'force',False)
     state=guard(out,force)  # PowerPoint edits since the last build, checked against the new result below
     data=_measure(source)
+    if getattr(args,'no_motion',False):  # a still deck from the same HTML
+        from .html_still import still_data
+        still_data(data)
     out.parent.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(dir=out.parent) as td:
         draft=Path(td)/out.name

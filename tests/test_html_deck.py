@@ -3266,3 +3266,96 @@ def test_a_logo_theme_saved_once_starts_every_new_deck(tmp_path, monkeypatch):
     story('sales.csv')
     assert 'brand.css' in (tmp_path / 'sales-story.html').read_text(encoding='utf-8')
     assert '지웠습니다' in forget() and saved() is None
+
+
+def _typeform_csv(path):
+    """A Typeform-style export (가상 응답 10명): a name, a single choice with Other, a multi-select spread over columns,
+    a 1-5 scale, free text and the UTC submit time."""
+    import csv
+    head = ['#', '이름을 입력해주세요.', '*어디서 알게 되었나요?*', 'Other', '경험 기회 얻기', '포트폴리오 만들기', '직무 찾기', 'Other.1',
+            '만족도', '*하고 싶은 말*', 'Submit Date (UTC)']
+    rows = []
+    for k in range(10):
+        rows.append([f'id{k}', f'가상{k}', ['광고', '광고', '지인', '지인', '홈페이지', '광고', '', '지인', '광고', '홈페이지'][k],
+                     '블로그' if k == 6 else '', '경험 기회 얻기' if k < 7 else '', '포트폴리오 만들기' if k % 2 else '',
+                     '직무 찾기' if k % 2 else '', '', str([5, 4, 5, 3, 4, 5, 2, 4, 5, 4][k]),
+                     ['떨리지만 설렙니다', '프로젝트 경험이 기대됩니다', '설렙니다', '', '팀 프로젝트가 기대됩니다', '', '', '', '', ''][k],
+                     f'2026-12-0{8 + k // 5} 0{k}:00:00'])
+    with open(path, 'w', encoding='utf-8', newline='') as f:
+        w = csv.writer(f)
+        w.writerow(head)
+        w.writerows(rows)
+
+
+def test_survey_reads_each_question_as_what_it_is_and_leaves_people_out(tmp_path):
+    from pptkit.survey import emit, read_survey, survey
+    _typeform_csv(tmp_path / 'r.csv')
+    qs, info = read_survey(tmp_path / 'r.csv')
+    assert info['pii'] == ['이름을 입력해주세요.'] and info['n'] == 10
+    kinds = [q['kind'] for q in qs]
+    assert kinds == ['single', 'multi', 'scale', 'text']
+    single, multi, scale, text = qs
+    assert single['title'] == '어디서 알게 되었나요?' and single['counts']['기타(직접 입력)'] == 1
+    assert multi['counts'] == {'경험 기회 얻기': 7, '포트폴리오 만들기': 5, '직무 찾기': 5} and multi['n'] == 9
+    assert scale['mean'] == 4.1 and scale['top2'] == 80.0
+    out = survey(tmp_path / 'r.csv', names='경로,어려움')
+    assert '공동 2위 포트폴리오 만들기 5 (56%)' in out and '가상' not in out and 'Q2 어려움 (복수 선택 · 9명' in out
+    assert '프로젝트 2' in out and '설렙니' not in out  # free text: topics (no verbs), never quotes
+    early = survey(tmp_path / 'r.csv', until='2026-12-08')
+    assert '응답 5명 (2026-12-08 09:00 ~ 2026-12-08 13:00 KST)' in early  # UTC에 9시간을 더한 한국 시간으로 자름
+    late = survey(tmp_path / 'r.csv', since='2026-12-09')
+    assert 'Q1 어디서 알게 되었나요? (하나 선택 · 5명)' in late  # still a choice on five answers
+    assert '전체 응답(9명)에서는 순서가 다릅니다: 경험 기회 얻기 > 포트폴리오 만들기 > 직무 찾기' in late
+    bars = emit(tmp_path / 'r.csv', 2, labels='경험 기회,포트폴리오', color='#1F4E9C')
+    assert '>경험 기회<' in bars and '>포트폴리오<' in bars and '78%' in bars and '공동' not in bars
+    chart = json.loads(re.search(r'>(\{.*\})</script>', emit(tmp_path / 'r.csv', 2, 'chart', color='#1F4E9C')).group(1))
+    assert chart['series'][0]['values'] == [78.0, 56.0, 56.0] and chart['highlight'] == ['경험 기회 얻기']
+
+
+def test_survey_splits_google_forms_multi_select_cells(tmp_path):
+    from pptkit.survey import read_survey
+    rows = ['타임스탬프,이메일 주소,관심 분야(복수 선택),한 줄 소감']
+    picks = ['디자인, 개발', '개발', '기획, 개발', '디자인', '기획, 디자인, 개발', '개발']
+    rows += [f'2026/12/0{1 + i} 10:00:00,가상{i}@example.com,"{p}",좋아요 {i}' for i, p in enumerate(picks)]
+    (tmp_path / 'g.csv').write_text('\n'.join(rows) + '\n', encoding='utf-8')
+    qs, info = read_survey(tmp_path / 'g.csv')
+    assert info['pii'] == ['이메일 주소']
+    assert qs[0]['kind'] == 'multi' and qs[0]['counts'] == {'디자인': 3, '개발': 5, '기획': 2}
+
+
+def test_plain_finds_words_above_the_audience_and_applies_plain_ones(tmp_path):
+    from pptkit.html_plain import apply, find, report
+    deck = _part_deck(tmp_path, '<h2 data-pptx="text" class="title" style="left:64px;top:70px;width:1152px">MVP를 만들고 구현을 마쳤습니다</h2>'
+                      '<p data-pptx="text" style="left:64px;top:200px;width:900px">파싱이 핵심이었고, 첫 버전(PoC)도 했습니다</p>'
+                      '<aside data-notes>구현은 [클릭] 2주 걸렸습니다. LTV도 봤습니다.</aside>')
+    terms = {x['term'] for x in find(deck, 0)[0]}
+    assert {'MVP', '구현', '파싱', 'LTV'} <= terms and 'PoC' not in terms  # PoC is explained where it first appears
+    assert {x['term'] for x in find(deck, 1)[0]} >= {'MVP', '파싱'} and '구현' not in {x['term'] for x in find(deck, 1)[0]}
+    out = report(deck, 0)
+    tsv = deck.with_name(deck.stem + '.plain.tsv')
+    assert 'MVP' in out and tsv.is_file()
+    tsv.write_text('MVP\t첫 버전\tall\n구현\t만들기\tall\nLTV\t\tall\n', encoding='utf-8')
+    before = deck.read_text(encoding='utf-8')
+    done = apply(deck, tsv)
+    after = deck.read_text(encoding='utf-8')
+    assert '첫 버전을 만들고 만들기를 마쳤습니다' in after and '만들기는 [클릭] 2주' in after  # particles follow the new words
+    assert re.findall(r'<[^>]+>', before) == re.findall(r'<[^>]+>', after) and 'LTV도' in after
+    assert '3곳 바꿈' in done and deck.with_suffix('.html.bak').is_file()
+
+
+def test_still_takes_every_motion_out(tmp_path):
+    from pptkit.html_still import still
+    deck = _part_deck(tmp_path, '<p data-pptx="text" data-anim="rise" data-step="1" style="left:64px;top:100px;width:600px">하나</p>'
+                      '<p data-pptx="text" data-anim="fade" data-step="2" data-delay="300" data-emph="pulse" data-emph-step="3" '
+                      'style="left:64px;top:200px;width:600px">둘</p><aside data-notes>[클릭] 하나를 보고 [클릭] 둘을 봅니다.</aside>')
+    page = deck.read_text(encoding='utf-8').replace('<section class="slide strategy">', '<section class="slide strategy" data-transition="push" data-dir="left">', 1)
+    deck.write_text(page, encoding='utf-8')
+    html_deck.run(SimpleNamespace(html_action='build', input=str(deck), out=str(tmp_path / 'm.pptx'), template=None, force=False, no_motion=True))
+    import zipfile
+    xml = zipfile.ZipFile(tmp_path / 'm.pptx').read('ppt/slides/slide1.xml').decode('utf-8')
+    assert '<p:timing' not in xml and '<p:transition' not in xml
+    assert 'data-anim' in deck.read_text(encoding='utf-8')  # --no-motion leaves the HTML as it is
+    out = still(deck)
+    page = deck.read_text(encoding='utf-8')
+    assert not re.search(r'data-(anim|step|delay|emph|transition|dir)=', page) and '[클릭]' not in page
+    assert '하나를 보고 둘을 봅니다.' in page and '움직임 설정 9개' in out and '[클릭] 2개' in out
