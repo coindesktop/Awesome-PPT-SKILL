@@ -31,6 +31,9 @@ description: >-
   이전 버전을 두고 새 판을 만들고, 붙어 온 설문은 `pptkit survey`로 집계한다.
   "쉬운 말로" 요청은 `pptkit html plain deck.html --level 0`으로, "모션 빼 주세요"는 `pptkit html still`로 처리한다.
   수정 내역·확인할 것·답장 초안을 함께 전달한다.
+  - 상대가 .pptx에 메모를 달아 보냈으면 `pptkit html comments 검토본.pptx`로 장별 목록을 먼저 뽑는다.
+  - 수정 내역은 `pptkit html diff 이전.html 새.html -o 수정내역.md --images`로 만들고 다듬는다.
+  - 행사장·고객에게 보낼 때는 `pptkit html pack deck.html --minutes N`으로 PPT·PDF·대본·글꼴을 묶고, 점검 줄을 확인한다.
 - **외부 PPT 일부 수정:** `pptkit map` → `pptkit read` → `pptkit patch`. [편집 문법](references/editing.md).
   기존 구도를 보존하고 수정한 장표를 렌더해 확인한다.
 

@@ -2316,6 +2316,15 @@ def _run(args):
     if action=='stat':
         from .html_spark import stat
         return stat(args.items,args.data,args.val,args.time,args.left,args.top,args.width,args.height,args.color,args.deck,args.down_good)
+    if action=='comments':
+        from .pptx_comments import report, strip
+        return strip(args.input,args.out) if args.strip else report(args.input,args.out,args.all)
+    if action=='pack':
+        from .html_pack import pack
+        return pack(args.input,args.out,args.minutes,not args.no_zip,not args.no_pdf)
+    if action=='diff':
+        from .html_diff import diff
+        return diff(args.input,args.new,args.out,args.images)
     if action=='plain':
         from .html_plain import apply, report
         return apply(args.input,args.apply,args.out) if args.apply else report(args.input,args.level,args.out)

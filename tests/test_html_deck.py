@@ -3359,3 +3359,103 @@ def test_still_takes_every_motion_out(tmp_path):
     page = deck.read_text(encoding='utf-8')
     assert not re.search(r'data-(anim|step|delay|emph|transition|dir)=', page) and '[클릭]' not in page
     assert '하나를 보고 둘을 봅니다.' in page and '움직임 설정 9개' in out and '[클릭] 2개' in out
+
+
+def test_diff_lines_up_versions_and_lists_what_changed(tmp_path):
+    from pptkit.html_diff import diff
+    def deck(name, slides):  # parts.html, then parts1.html
+        return _part_deck(tmp_path, *slides)
+    title = lambda t: f'<h2 data-pptx="text" class="title" style="left:64px;top:70px;width:1152px">{t}</h2>'
+    text = lambda t, y=200: f'<p data-pptx="text" style="left:64px;top:{y}px;width:900px">{t}</p>'
+    old = deck('v1.html', [title('가상 서비스 소개') + text('첫 버전을 만들었습니다') + '<aside data-notes>소개합니다.</aside>',
+                           title('문제') + text('기록이 흩어져 있습니다') + text('3', 600),
+                           title('뺄 장') + text('곧 사라집니다'),
+                           title('마무리') + text('감사합니다')])
+    new = deck('v2.html', [title('가상 서비스 소개') + text('첫 버전을 빠르게 만들었습니다') + '<aside data-notes>소개합니다.</aside>',
+                           title('문제가 무엇인가') + text('기록이 여러 곳에 흩어져 있습니다') + text('2', 600),
+                           title('새 장: 협업') + text('역할을 먼저 나눕니다'),
+                           title('마무리') + text('감사합니다') + '<aside data-notes>질문 받겠습니다.</aside>'])
+    md = diff(old, new)
+    assert '4장 → 4장 · 바뀐 장 2 · 노트만 바뀐 장 1 · 새 장 1 · 뺀 장 1' in md
+    assert '- S3 "새 장: 협업"' in md and '(이전 S3) "뺄 장"' in md
+    assert '바꿈: "첫 버전을 만들었습니다" → "첫 버전을 빠르게 만들었습니다"' in md
+    assert '제목: "문제" → "문제가 무엇인가"' in md and '"3"' not in md  # a page-number-like change is not a line
+    assert '- S4 "마무리": 새로 씀' in md
+    assert md.startswith('# 판 비교 · parts.html → parts1.html')
+    out = diff(old, new, tmp_path / '수정내역.md')
+    assert '수정내역.md' in out and (tmp_path / '수정내역.md').read_text(encoding='utf-8').startswith('# 판 비교')
+
+
+def _with_comments(src, dst):
+    """A copy of a deck with a classic comment on slide 1 and a Microsoft 365 thread (with a reply) on slide 2."""
+    import zipfile
+    P = 'http://schemas.openxmlformats.org/presentationml/2006/main'
+    A = 'http://schemas.openxmlformats.org/drawingml/2006/main'
+    M = 'http://schemas.microsoft.com/office/powerpoint/2018/8/main'
+    R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+    parts = {
+        'ppt/commentAuthors.xml': f'<p:cmAuthorLst xmlns:p="{P}"><p:cmAuthor id="0" name="가상 검토자" initials="검" lastIdx="1" clrIdx="0"/></p:cmAuthorLst>',
+        'ppt/comments/comment1.xml': f'<p:cmLst xmlns:p="{P}"><p:cm authorId="0" dt="2026-12-14T10:00:00.000" idx="1"><p:pos x="10" y="10"/><p:text>이 단어가 어려워요</p:text></p:cm></p:cmLst>',
+        'ppt/authors.xml': f'<p188:authorLst xmlns:p188="{M}"><p188:author id="{{A1}}" name="가상 담당자" initials="담" userId="x" providerId="None"/></p188:authorLst>',
+        'ppt/comments/modernComment_101_0.xml': (f'<p188:cmLst xmlns:p188="{M}" xmlns:a="{A}"><p188:cm id="{{C1}}" authorId="{{A1}}" created="2026-12-14T11:00:00.000">'
+                                                 '<p188:replyLst><p188:reply id="{R1}" authorId="{A1}" created="2026-12-14T12:00:00.000"><p188:txBody><a:bodyPr/><a:p><a:r><a:t>반영했습니다</a:t></a:r></a:p></p188:txBody></p188:reply></p188:replyLst>'
+                                                 '<p188:txBody><a:bodyPr/><a:p><a:r><a:t>숫자 출처를 적어 주세요</a:t></a:r></a:p></p188:txBody></p188:cm></p188:cmLst>'),
+    }
+    rels = {'ppt/_rels/presentation.xml.rels': [('http://schemas.openxmlformats.org/officeDocument/2006/relationships/commentAuthors', 'commentAuthors.xml'),
+                                                 ('http://schemas.microsoft.com/office/2018/10/relationships/authors', 'authors.xml')],
+            'ppt/slides/_rels/slide1.xml.rels': [('http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments', '../comments/comment1.xml')],
+            'ppt/slides/_rels/slide2.xml.rels': [('http://schemas.microsoft.com/office/2018/10/relationships/comments', '../comments/modernComment_101_0.xml')]}
+    types = {'/ppt/commentAuthors.xml': 'application/vnd.openxmlformats-officedocument.presentationml.commentAuthors+xml',
+             '/ppt/comments/comment1.xml': 'application/vnd.openxmlformats-officedocument.presentationml.comments+xml',
+             '/ppt/authors.xml': 'application/vnd.ms-powerpoint.authors+xml',
+             '/ppt/comments/modernComment_101_0.xml': 'application/vnd.ms-powerpoint.comments+xml'}
+    with zipfile.ZipFile(src) as z, zipfile.ZipFile(dst, 'w', zipfile.ZIP_DEFLATED) as w:
+        for item in z.infolist():
+            data = z.read(item.filename).decode('utf-8') if item.filename.endswith(('.xml', '.rels')) else z.read(item.filename)
+            if item.filename in rels:
+                for k, (kind, target) in enumerate(rels[item.filename]):
+                    data = data.replace('</Relationships>', f'<Relationship Id="rIdC{k}" Type="{kind}" Target="{target}"/></Relationships>')
+            if item.filename == '[Content_Types].xml':
+                data = data.replace('</Types>', ''.join(f'<Override PartName="{n}" ContentType="{t}"/>' for n, t in types.items()) + '</Types>')
+            w.writestr(item, data)
+        for name, xml in parts.items():
+            w.writestr(name, '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' + xml)
+
+
+def test_comments_from_powerpoint_are_listed_and_stripped(tmp_path):
+    from pptkit.pptx_comments import read, report, strip
+    deck = _part_deck(tmp_path, '<h2 data-pptx="text" class="title" style="left:64px;top:70px;width:1152px">가상 표지</h2>',
+                      '<h2 data-pptx="text" class="title" style="left:64px;top:70px;width:1152px">가상 숫자</h2>')
+    html_deck._assemble(html_deck._measure(deck), tmp_path / 'a.pptx')
+    _with_comments(tmp_path / 'a.pptx', tmp_path / '검토본.pptx')
+    items = read(tmp_path / '검토본.pptx')
+    assert [(c['slide'], c['title'], c['author'], c['text']) for c in items] == [
+        (1, '가상 표지', '가상 검토자', '이 단어가 어려워요'), (2, '가상 숫자', '가상 담당자', '숫자 출처를 적어 주세요')]
+    assert items[1]['replies'] == [('가상 담당자', '반영했습니다')]
+    md = report(tmp_path / '검토본.pptx')
+    assert '- [ ] S1 "가상 표지" (가상 검토자, 2026-12-14 10:00): 이 단어가 어려워요' in md and '답글 가상 담당자: 반영했습니다' in md
+    out = strip(tmp_path / '검토본.pptx')
+    clean = tmp_path / '검토본.메모없음.pptx'
+    assert '메모 2개' in out and read(clean) == [] and len(Presentation(clean).slides) == 2
+    import zipfile
+    names = zipfile.ZipFile(clean).namelist()
+    assert not any('comment' in n.lower() or n.endswith('authors.xml') for n in names)
+    assert _schema_problems(clean) == []
+
+
+def test_pack_gathers_what_goes_to_the_venue(tmp_path):
+    from pptkit.html_pack import pack
+    deck = _part_deck(tmp_path, '<h2 data-pptx="text" class="title" style="left:64px;top:70px;width:1152px">가상 강연</h2>'
+                      '<p data-pptx="text" data-href="https://example.com" style="left:64px;top:200px;width:600px">링크</p>'
+                      '<aside data-notes>(약 1분) 반갑습니다.</aside>',
+                      '<h2 data-pptx="text" class="title" style="left:64px;top:70px;width:1152px">두 번째</h2>')
+    out = pack(deck, tmp_path / '보낼것', minutes=10, pdf=False)
+    folder = tmp_path / '보낼것'
+    names = {p.name for p in folder.iterdir()}
+    assert {'parts.pptx', '발표대본.md', '읽어보기.txt', '글꼴'} <= names and (tmp_path / '보낼것.zip').is_file()
+    assert {'Pretendard-Regular.otf', 'OFL-Pretendard.txt'} <= {p.name for p in (folder / '글꼴').iterdir()}
+    readme = (folder / '읽어보기.txt').read_text(encoding='utf-8-sig')
+    assert '인터넷이 있어야 열리는 링크 1개' in readme and '노트가 없는 장: S2' in readme and '주어진 10분' in readme
+    assert '\r\n' in (folder / '읽어보기.txt').read_bytes().decode('utf-8-sig')  # Notepad on Windows
+    with pytest.raises(ValueError):
+        pack(deck, tmp_path / '보낼것', pdf=False)

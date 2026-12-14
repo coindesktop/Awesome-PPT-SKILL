@@ -77,6 +77,12 @@ pptkit plan talk/experience          # 장마다 물을 인터뷰 질문
 
 ## 5. 행사장 점검
 
+`pptkit html pack deck.html --minutes 25`가 보낼 것을 한 폴더와 zip으로 묶는다. 묶음에는 다음이 들어간다.
+- PPT: HTML이 더 새것이면 다시 만든다.
+- PDF, 발표대본.md, 장표가 쓰는 글꼴 파일과 라이선스, 영상 파일, 읽어보기.txt(Windows 메모장용)
+
+점검 줄(빠진 글꼴, 100MB 초과, 인터넷이 필요한 링크, PDF에 안 나오는 애니메이션, 노트 없는 장, 시간 차이)을 읽고 고칠 것은 고친다.
+
 - 발표를 다른 노트북에서 하면 PPTX와 PDF를 함께 보낸다. PDF는 글꼴과 줄바꿈이 고정된다.
   그 노트북에 Pretendard가 없으면 PPTX의 줄바꿈이 바뀐다. 이때는 그 PC에서 `pptkit html fonts --install`을 실행하거나 PDF로 발표한다.
   PDF에는 영상이 재생되지 않으니, 영상은 따로 파일로도 보낸다.
