@@ -71,3 +71,34 @@ pptkit html build deck.html           # "애니메이션 클릭 N번"과 모션 
   등장·강조·경로·타이머·장 전환과 노트의 `[클릭]` 표시를 지운다(`.bak`을 남긴다). HTML은 그대로 두고 PPT만 멈춘 판을 만들려면 `pptkit html build deck.html --no-motion`.
   클릭마다 바뀌던 장(사라지는 효과로 같은 자리를 바꾸던 장)은 `preview`에서 겹침이 없는지 본다.
 - 새 PC에서는 `pptkit html selftest`의 16장(모션)을 슬라이드 쇼로 넘겨 보며 효과 이름과 동작이 맞는지 확인한다.
+
+## 5. 표기: 애니메이션·화면 전환
+
+```html
+<section class="slide" data-transition="fade" data-dir="left" data-advance="4">  <!-- fade · push · wipe · cover · split · zoom · morph -->
+<p data-pptx="text" data-anim="fade" data-step="1">…</p>          <!-- appear · fade · wipe · rise · fly · zoom · type -->
+<p data-pptx="text" data-anim="fade" data-step="1+" data-delay="200">…</p>   <!-- 1+: 클릭 1의 앞 효과 뒤에 -->
+<div data-pptx="shape" data-emph="pulse" data-emph-step="2" …>     <!-- pulse · grow · spin · teeter · dim -->
+<div data-pptx="shape" data-path="M0 0 L300 0" data-path-step="3" …>  <!-- 서 있는 자리 기준 px 경로 -->
+<div data-pptx="shape" data-exit="fade" data-exit-step="4" …>       <!-- fade · fly · zoom · wipe · disappear -->
+<div data-pptx="shape" data-morph="photo" …>                        <!-- 다음 장의 같은 이름과 모프로 이어짐 -->
+```
+
+요소마다 등장·강조·경로·퇴장을 하나씩 달 수 있고, 각각 자기 클릭(`data-step`·`data-emph-step`·`data-path-step`·`data-exit-step`)에서
+움직인다. 같은 숫자는 함께, `2+`는 클릭 2의 앞 효과가 끝난 뒤, `0`은 장이 열릴 때다. 숫자가 없으면 DOM 순서대로 하나씩이다.
+`data-dir`(left · right · up · down)은 들어오는 쪽(퇴장은 나가는 쪽), `data-by="word|letter"`는 글을 단어·글자 단위로,
+`data-dur`·`data-delay`는 등장의 길이·지연(ms)이다. 도형 안 글(`data-in`)은 그 도형과 한 효과로 묶인다.
+효과는 PowerPoint의 프리셋 번호로 기록되어 애니메이션 창에 제 이름으로 보인다(LibreOffice로 다시 읽어 확인).
+모프는 두 장의 같은 `data-morph` 이름을 잇는다(PowerPoint 2019·365, 이전 버전은 서서히 전환).
+PNG 미리보기에는 움직임이 없으니 `pptkit html motion deck.html`의 GIF와 클릭별 장면으로 확인한다.
+언제 무엇을 쓰는지와 지킬 것은 [모션](motion.md). 발표·교육 장표에만 쓰고, 배포용 자료에는 쓰지 않는다.
+
+## 6. 표기: 활동 타이머
+
+```bash
+pptkit html timer 10 --top 600 --label "활동 10분 · 둘씩 짝" --done "시간이 끝났습니다" [--start open]
+```
+
+슬라이드 쇼에서 첫 클릭(또는 장이 열릴 때)부터 10분 동안 막대가 오른쪽부터 줄어들고, 다 줄면 `--done` 문구가 나타난다.
+PowerPoint의 닦아내기 나가기 효과라 편집기에서 시간을 바꿀 수 있다. `data-timer`를 단 요소만 효과 길이를 60분까지 받고,
+모션 미리보기(GIF)에서는 3초로 줄여 보여 준다.

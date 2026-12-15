@@ -30,11 +30,11 @@ def _deck(path):
                     if sh.shape_type == MSO_SHAPE_TYPE.GROUP:
                         walk(sh.shapes)
                         continue
-                    if sh.has_text_frame and _clean(sh.text_frame.text):
-                        units.append(_clean(sh.text_frame.text))
+                    if sh.has_text_frame:  # a paragraph is what people add, drop or retype in PowerPoint
+                        units.extend(_clean(p.text) for p in sh.text_frame.paragraphs if _clean(p.text))
                     if getattr(sh, 'has_table', False) and sh.has_table:
                         media['table'] += 1
-                        units += [_clean(c.text) for r in sh.table.rows for c in r.cells if _clean(c.text)]
+                        units.extend(_clean(c.text) for r in sh.table.rows for c in r.cells if _clean(c.text))
                     if getattr(sh, 'has_chart', False) and sh.has_chart:
                         media['chart'] += 1
                     if sh.shape_type == MSO_SHAPE_TYPE.PICTURE:

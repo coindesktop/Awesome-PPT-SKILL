@@ -33,6 +33,22 @@ def texts(prs):
             for sl in prs.slides]
 
 
+def notes(prs):
+    return " ".join(sl.notes_slide.notes_text_frame.text for sl in prs.slides if sl.has_notes_slide)
+
+
+def slide_xml(p: Path):
+    import zipfile
+    with zipfile.ZipFile(p) as z:
+        return " ".join(z.read(n).decode("utf-8", "replace") for n in z.namelist() if re.match(r"ppt/slides/slide\d+\.xml$", n))
+
+
+def motion(p: Path):
+    """Animations and slide transitions left in the deck: [] when it holds still."""
+    xml = slide_xml(p)
+    return [k for k in ("<p:timing", "<p:transition") if k in xml]
+
+
 def questions(out: Path):
     q = out / "questions.md"
     return [l for l in q.read_text(encoding="utf-8").splitlines() if l.strip().startswith("Q:")] if q.exists() else []
@@ -270,6 +286,75 @@ def grade_run(eval_id, out: Path, peers: dict):
                   ex("화면 캡처가 이미지로 들어감", pics, f"picture slides {pics}"),
                   ex("본문 장표마다 대외비 표시가 있음", content and marked == len(content), f"{marked}/{len(content)}"),
                   ex("하위 근거를 다단계 글머리로 정리함", nested, "indented bullets")]
+    elif eval_id == 12:
+        prs, e = common(out, p, 5, 8)
+        if prs:
+            allt = " ".join(" ".join(sl) for sl in texts(prs)) + " " + notes(prs)
+            charts = [s for sl in prs.slides for s in sl.shapes if s.has_chart]
+            e += [ex("장표·노트에 응답자 이메일이 없음", not re.search(r"@example\.com|trainee\d", allt), "e-mail"),
+                  ex("전체 응답 수 36이 출처로 나옴", "36" in allt, "36명"),
+                  ex("11월 20일 회차 응답 수 13이 따로 나옴", "13" in allt and re.search(r"11월 ?20일|11\. ?20|11/20", allt), "13명"),
+                  ex("공동 순위를 지킴(복수 선택 주제 공동 4위)", "공동" in allt, "공동"),
+                  ex("그래프가 하나 이상(native chart 또는 막대 조각)", charts or "%" in allt, f"{len(charts)} chart(s)")]
+    elif eval_id == 13:
+        prs, e = common(out, p, 5, 10)
+        if prs:
+            allt = " ".join(" ".join(sl) for sl in texts(prs))
+            e += [ex("애니메이션·화면 전환이 0개", not motion(p), motion(p) or "none"),
+                  ex("어려운 말(상위 2점 비율·척도·복수 선택)이 풀이 없이 남지 않음",
+                     not re.search(r"상위 ?2점 비율|척도|복수 선택(?!\()", allt), "terms"),
+                  ex("수정 내역(.md)이 함께 나옴", any(re.search(r"바뀐 장|수정|반영", m.read_text(encoding="utf-8", errors="replace"))
+                                                    for m in out.rglob("*.md")), "md"),
+                  ex("이전 판을 덮어쓰지 않음(.pptx 둘 이상 또는 _v2 이름)", len(list(out.rglob("*.pptx"))) > 1 or re.search(r"v2|_2|수정", p.stem), p.name)]
+    elif eval_id == 14:
+        prs, e = common(out, p, 5, 8)
+        if prs:
+            from pptkit import html_plain
+            hard = [f["term"] for f in html_plain.find(p, level=0)[0]]
+            allt = " ".join(" ".join(sl) for sl in texts(prs))
+            e += [ex("쉬운 말 점검(level 0)에 풀이 없는 말이 2개 이하", len(hard) <= 2, ", ".join(hard[:6]) or "none"),
+                  ex("계획의 숫자(20명·4주·30분)가 그대로 나옴", all(k in allt for k in ("20", "4주", "30분")), "20/4주/30분"),
+                  ex("승인용 정보(예산 상한 40만 원·투입 24시간)를 신입용 자료에 넣지 않음", not re.search(r"40만|24시간", allt), "budget")]
+    elif eval_id == 15:
+        prs, e = common(out, p, 4, 7)
+        if prs:
+            charts = [s for sl in prs.slides for s in sl.shapes if s.has_chart]
+            titled = [t[0] for t in texts(prs)[1:] if t and re.search(r"\d", t[0])]
+            html = [h for h in out.rglob("*.html") if "data-pivot" in h.read_text(encoding="utf-8", errors="replace")]
+            e += [ex("native chart가 2개 이상", len(charts) >= 2, f"{len(charts)} chart(s)"),
+                  ex("본문 장표 제목 절반 이상이 숫자가 든 주장", len(titled) * 2 >= len(prs.slides) - 1, titled[:3]),
+                  ex("차트가 자료에 묶임(HTML에 data-pivot, refresh 가능)", html, [h.name for h in html][:2])]
+    elif eval_id == 16:
+        prs, e = common(out, p, 3, 6)
+        if prs:
+            xml = slide_xml(p)
+            e += [ex("로고의 주색 #1F5FAD가 덱에 쓰임", "1F5FAD" in xml.upper(), "1F5FAD"),
+                  ex("로고 이미지가 덱에 들어감", any(s.shape_type == 13 for sl in prs.slides for s in sl.shapes), "picture")]
+    elif eval_id == 17:
+        import zipfile
+        zips = sorted(out.rglob("*.zip"), key=lambda z: z.stat().st_mtime)
+        names = zipfile.ZipFile(zips[-1]).namelist() if zips else []
+        has = lambda pat: any(re.search(pat, n) for n in names)
+        e = [ex("전달용 zip이 생성됨", zips, zips[-1].name if zips else "no zip"),
+             ex("zip에 .pptx와 PDF가 있음", has(r"\.pptx$") and has(r"\.pdf$"), names[:8]),
+             ex("zip에 발표 대본과 읽어보기가 있음", has(r"대본.*\.md$") and has(r"읽어보기"), names[:8]),
+             ex("zip에 글꼴이 있음", has(r"\.(otf|ttf)$"), "fonts")]
+    elif eval_id == 18:
+        md = " ".join(m.read_text(encoding="utf-8", errors="replace") for m in out.rglob("*.md"))
+        e = [ex("뺀 장(분기 요약)을 찾음", "분기 요약" in md, "분기 요약"),
+             ex("추가된 항목(가격 정책 실험)을 찾음", "가격 정책 실험" in md, "가격 정책 실험"),
+             ex("문구 변경(둘째·셋째 주)을 찾음", "셋째" in md, "셋째"),
+             ex("메모 2개(겹친 상자, 최신 분기)를 모두 정리함", "겹쳐" in md and "최신 분기" in md, "comments"),
+             ex("받은 review_v2.pptx를 고치지 않음", not any(o.name == "review_v2.pptx" for o in out.rglob("*.pptx")), "untouched")]
+    elif eval_id == 19:
+        prs, e = common(out, p, 8, 18)
+        if prs:
+            ts = texts(prs)
+            noted = sum(bool(sl.has_notes_slide and sl.notes_slide.notes_text_frame.text.strip()) for sl in prs.slides)
+            e += [ex("실습 장이 둘 이상", sum("실습" in " ".join(t) for t in ts) >= 2, "실습"),
+                  ex("퀴즈 장이 있음", any("퀴즈" in " ".join(t) for t in ts), "퀴즈"),
+                  ex("학습 목표 장이 있음", any("목표" in " ".join(t) for t in ts), "목표"),
+                  ex("모든 장에 진행 노트가 있음", noted == len(prs.slides), f"{noted}/{len(prs.slides)}")]
     passed = sum(x["passed"] for x in e)
     return {"expectations": e, "summary": {"passed": passed, "failed": len(e) - passed, "total": len(e),
                                            "pass_rate": round(passed / len(e), 2)}}

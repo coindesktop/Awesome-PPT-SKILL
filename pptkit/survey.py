@@ -22,10 +22,13 @@ META = re.compile(r'^(#|response type|start date|stage date|submit date|network 
 PII = re.compile(r'(이름|성명|성함|닉네임|\bname\b|e-?mail|이메일|메일 ?주소|전화|연락처|휴대폰|핸드폰|phone|mobile|학번|사번|'
                  r'주민|주소|address|생년월일|birth|계좌|카카오톡 ?id|instagram|인스타 ?(id|아이디))', re.I)
 WHEN = re.compile(r'(submit date|submitted|타임스탬프|timestamp|제출 (시간|일시)|응답 (일시|시간)|완료 시간|end date)', re.I)
+# a question that asks for words: repeated sentences there (a few people typing the same thing) are still free text
+OPEN = re.compile(r'(자유롭게|자유 ?의견|적어 ?주세요|써 ?주세요|의견|이유|건의|하고 싶은 말|좋았던 점|아쉬운 점|comments?|feedback|'
+                  r'suggestions?|anything else|\bwhy\b)', re.I)
 OTHER = re.compile(r'^(other|기타|기타 \(직접 입력\)|기타\(직접 입력\))(\.\d+)?$', re.I)
 STOP = set('그리고 그래서 하지만 그런데 너무 정말 진짜 조금 많이 많은 있는 있습니다 있어요 합니다 해요 하는 하고 해서 했습니다 '
            '같아요 같습니다 것 수 등 저는 제가 저도 나는 내가 이번 대한 위해 통해 그냥 약간 좀 더 잘 다른 어떤 이런 저런 '
-           '생각 생각합니다 생각이 들어 들어요 됩니다 되는 되고 싶습니다 싶어요 싶은 것을 것이 것도 거 때문에 때'.split())
+           '특히 생각 생각합니다 생각이 들어 들어요 됩니다 되는 되고 싶습니다 싶어요 싶은 것을 것이 것도 거 때문에 때'.split())
 
 
 def _read(path):
@@ -106,6 +109,8 @@ def _shape(df, when):
             kind = 'scale'
         elif _joined(s) is not None:
             kind = 'multi'
+        elif OPEN.search(_title(c)) and vals.str.len().mean() >= 12:
+            kind = 'text'
         elif vals.nunique() <= 15 and vals.nunique() <= max(2, len(vals) * 0.5) and vals.str.len().mean() < 60:
             kind = 'single'
         else:
@@ -158,6 +163,30 @@ def _count(spec, df):
     return q
 
 
+# Google Forms in Korean writes "2026. 11. 20 오후 4:12:33" (and "2026/11/20 4:12:33 오후 GMT+9"); pandas reads neither
+KO_TIME = re.compile(r'^\s*(\d{4})\s*[./-]\s*(\d{1,2})\s*[./-]\s*(\d{1,2})\.?\s*(오전|오후)?\s*(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(오전|오후)?')
+
+
+def _ko_time(text):
+    m = KO_TIME.match(str(text))
+    if not m:
+        return pd.NaT
+    y, mo, d, ap, h, mi, sec, ap2 = m.groups()
+    h, ap = int(h), ap or ap2
+    if ap:
+        h = h % 12 + (12 if ap == '오후' else 0)
+    return pd.Timestamp(int(y), int(mo), int(d), h, int(mi), int(sec or 0))
+
+
+def _times(col):
+    t = pd.to_datetime(col, errors='coerce', format='mixed')
+    bad = t.isna() & col.notna()
+    if bad.any():
+        t = t.astype('datetime64[ns]')
+        t[bad] = pd.to_datetime(col[bad].map(_ko_time), errors='coerce')
+    return t
+
+
 def read_survey(path, since=None, until=None, tz=9):
     """(questions, info): questions in form order, each {no, kind, title, n, ...}; info: n, dates, left out columns."""
     df = _read(path)
@@ -165,7 +194,9 @@ def read_survey(path, since=None, until=None, tz=9):
     when = next((c for c in df.columns if WHEN.search(str(c))), None)
     specs, info['pii'], info['meta'] = _shape(df, when)
     if when is not None:
-        t = pd.to_datetime(df[when], errors='coerce')
+        t = _times(df[when])
+        if (since or until) and t.isna().all():
+            raise ValueError(f'제출 시각({when})을 날짜로 읽지 못해 --since/--until을 쓸 수 없습니다. 예: {df[when].iloc[0]!s}')
         if 'utc' in str(when).lower():
             t = t + pd.to_timedelta(tz, unit='h')  # read in Korean time
         keep = pd.Series(True, index=df.index)
@@ -255,8 +286,10 @@ def survey(path, names=None, since=None, until=None, quotes=False, top=8):
         else:
             lines.append(f'   평균 {q["chars"]}자 · 자주 나온 말: ' + (' · '.join(f'{w} {c}' for w, c in words(q['answers'])) or '없음'))
             if quotes:
-                for a in [x for x in q['answers'] if 8 <= len(x) <= 80][:5]:
-                    lines.append(f'   “{_mask(a)}”')
+                from collections import Counter
+                same = Counter(x for x in q['answers'] if 8 <= len(x) <= 80)  # the same sentence once, with how many wrote it
+                for a, k in sorted(same.items(), key=lambda kv: -kv[1])[:5]:
+                    lines.append(f'   “{_mask(a)}”' + (f' ×{k}' if k > 1 else ''))
     lines.append('\n장표로: pptkit survey 파일 --q 번호 --emit bars [--top 4] [--deck deck.html]  ·  차트: --emit chart')
     lines.append('비율은 그 문항에 답한 사람 기준입니다. 서술형 원문을 장표에 옮길 때는 이름·연락처를 빼고 짧게, 동의가 필요한지 확인하세요.')
     return '\n'.join(lines)

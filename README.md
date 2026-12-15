@@ -22,6 +22,7 @@ pptkit html setup                                                     # Chromium
 pptkit html fonts --install                                           # 동봉 Pretendard(OFL)를 내 계정에 설치, 관리자 권한 불필요
 pptkit html selftest                                                  # 모든 부품을 담은 점검용 덱(16장) → 이 PC의 PowerPoint로 렌더
 pptkit install-skill                                                  # ~/.claude/skills/ppt
+pptkit doctor                                                         # Chromium·PowerPoint/LibreOffice·글꼴·설치된 스킬 버전 점검과 고칠 명령
 # Codex: pptkit install-skill --dest ~/.codex/skills/ppt
 ```
 
@@ -65,7 +66,7 @@ HTML 구조 검사는 시각적 품질을 평가하지 않습니다. 실제 렌�
 텍스트 보존 결과와 편집형 요소 수는 `deck.editable.json`에 기록됩니다.
 
 배포 스킬에 [Studio 사용법](.claude/skills/ppt/references/studio-system.md), [디자인 방법](.claude/skills/ppt/references/html-first-design.md)과
-[지원 HTML 규칙](.claude/skills/ppt/references/html-contract.md)을 포함합니다.
+[지원 HTML 규칙](.claude/skills/ppt/references/html-contract.md)(차트·도식·프레임워크·시각 부품은 주제별 문서로 나뉨)을 포함합니다.
 [사용물 중심 에셋](.claude/skills/ppt/references/working-artifacts.md)과 [실행 기획 기준](.claude/skills/ppt/references/practical-proposals.md)은 해당 자료를 만들 때 읽습니다.
 v1은 1280×720px, 명시적인 `data-pptx` 요소를 받습니다. 임의 웹페이지의 완전한 변환은 지원하지 않습니다.
 로컬 개발은 `uv pip install -e ".[html]"`. HTML 없이 기존 보고 기능만 쓰려면 `[html]` 없이 설치할 수 있습니다.
@@ -176,7 +177,7 @@ Claude Code에서 "이 CSV로 본부장 보고용 PPT 8장 만들어줘"처럼 �
 - 테스트: `python tests/test_pptkit.py`
 - HTML 변환·편집성: `python -m pytest tests/test_html_deck.py -q`
 - 디자인 전이 평가 시나리오: [`evals/html-first.json`](evals/html-first.json). 같은 대화의 사용자 선호 기록과 독립 평가를 구분합니다.
-- 평가: [`evals/evals.json`](evals/evals.json) 5개 시나리오, 채점 [`evals/grade.py`](evals/grade.py), 결과 [`docs/evals/`](docs/evals/)
+- 평가: [`evals/evals.json`](evals/evals.json) 19개 시나리오(가상 자료는 [`evals/make_route_fixtures.py`](evals/make_route_fixtures.py) 등이 만듭니다), 채점 [`evals/grade.py`](evals/grade.py), 결과 [`docs/evals/`](docs/evals/)
 
 ## 문서
 

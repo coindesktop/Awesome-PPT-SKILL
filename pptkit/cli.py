@@ -1,7 +1,6 @@
 """pptkit: every command prints a short result meant to be read by a model, not a human dashboard."""
 import argparse
 import re
-import shutil
 import sys
 from pathlib import Path
 
@@ -140,11 +139,8 @@ def run_pivot(a, say=print):
     return pv, bool(a.pct in ("growth", "row", "col") or a.percent), df.attrs
 
 
-def main(argv=None):
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8")  # Windows consoles default to cp949
-    if hasattr(sys.stderr, "reconfigure"):
-        sys.stderr.reconfigure(encoding="utf-8")
+def build_parser():
+    """The whole command line (the skill's documents are checked against it in tests/test_skill_docs.py)."""
     ap = argparse.ArgumentParser(prog="pptkit")
     from . import __version__
     ap.add_argument("--version", action="version", version=f"pptkit {__version__}")  # what CHANGELOG.md calls it
@@ -716,6 +712,18 @@ def main(argv=None):
     p = sub.add_parser("install-skill", help="copy the Claude skill to ~/.claude/skills/ppt")
     p.add_argument("--dest", default=str(Path.home() / ".claude" / "skills" / "ppt"))
 
+    p = sub.add_parser("doctor", help="check this PC (Chromium, PowerPoint/LibreOffice, fonts) and the installed skill version")
+    p.add_argument("--dest", default=str(Path.home() / ".claude" / "skills" / "ppt"), help="installed skill folder to compare")
+
+    return ap
+
+
+def main(argv=None):
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")  # Windows consoles default to cp949
+    if hasattr(sys.stderr, "reconfigure"):
+        sys.stderr.reconfigure(encoding="utf-8")
+    ap = build_parser()
     a = ap.parse_args(argv)
     from . import data, edit, persona, qa, render  # lazy: keep `pptkit -h` fast
 
@@ -848,11 +856,13 @@ def main(argv=None):
         from . import spec
         print(spec.report(a.names))
     elif a.cmd == "install-skill":
-        src = Path(__file__).with_name("skill")
-        if not src.exists():  # running from a source checkout
-            src = Path(__file__).resolve().parents[1] / ".claude" / "skills" / "ppt"
-        shutil.copytree(src, a.dest, dirs_exist_ok=True)
-        print(f"skill -> {a.dest}")
+        from . import doctor
+        print(doctor.install_skill(a.dest))
+    elif a.cmd == "doctor":
+        from . import doctor
+        text, ok = doctor.report(a.dest)
+        print(text)
+        return 0 if ok else 1
     return 0
 
 

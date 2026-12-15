@@ -1,6 +1,6 @@
 # HTML 우선 디자인 방법
 
-새 장표를 디자인할 때 읽는다. 변환 문법은 [html-contract.md](html-contract.md)에 있다.
+새 장표를 디자인할 때 읽는다. 변환 문법은 [html-contract.md](html-contract.md)에 있고, 차트·부품의 세부는 그 문서의 "주제별 규칙" 표가 가리키는 문서에 있다.
 
 ## 방향을 구체적으로 정한다
 
