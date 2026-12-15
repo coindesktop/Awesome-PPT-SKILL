@@ -125,6 +125,9 @@ Claude Code에서 "이 CSV로 본부장 보고용 PPT 8장 만들어줘"처럼 �
 | 쉬운 말 | `pptkit html plain deck.html --level 0\|1\|2` → `--apply deck.plain.tsv` | 청중 수준보다 어려운 말·풀이 없는 약어·영어 표현을 장표와 노트에서 찾고 쉬운 말 표, 글에만 바꿔 넣고 조사 맞춤 |
 | 모션 빼기 | `pptkit html still deck.html` · `build --no-motion` | 등장·강조·경로·타이머·장 전환과 노트의 [클릭] 표시 제거 |
 | 판 비교 | `pptkit html diff v3.html v4.html -o 수정내역.md --images` | 두 판의 장 맞춤(새·뺀·옮긴 장), 장별 바꾼·더한·뺀 글과 노트·그림·차트·표 변화, 장 번호 무시, 바뀐 장 전후 그림 |
+| 덱 한눈에 | `pptkit html outline deck.html [--slide 3] [--text] [--find "문구"]` | 장별 제목·부품 수·자료 바인딩·모션·노트·크기와 줄 번호, 한 장만 보기(SVG 경로·data: 그림 생략), 글만 보기, 문구 위치 찾기. 덱 전체를 읽지 않고 고칠 곳만 읽음 |
+| 장 순서 | `pptkit html slides deck.html --order 1,3,2,4- \| --drop 5 \| --dup 3 \| --move 5:2` | 장을 통째로 옮기고 쪽 번호 다시 매김, 복제한 장과 그 차트 자료에 새 id, 쪽을 가리키는 말·뺀 장으로 가는 링크 알림, 이전 판 .bak |
+| 고친 습관 | `pptkit html learn deck.pptx [--save]` | 빌드 뒤 PowerPoint에서 두 곳 이상 되풀이한 수정(본문 키움·제목 줄임·문장 줄임·장식 지움·색 바꿈·굵게)을 습관으로, 저장하면 다음 덱의 init·preview·profile이 알림(`--forget`) |
 | PPT 메모 | `pptkit html comments 검토본.pptx [-o 피드백.md] [--strip]` | 일반 메모와 Microsoft 365 스레드 메모(답글·해결됨)를 장 제목과 함께 확인 목록으로, 메모 뺀 사본 |
 | 전달 묶음 | `pptkit html pack deck.html --minutes 25` | PPT(필요하면 다시 빌드)·PDF·발표대본·글꼴·영상·읽어보기.txt를 폴더와 zip으로, 글꼴·용량·링크·애니메이션·노트·시간 점검 |
 | 산점도·버블·레이더·원형 | 차트 JSON `"type":"scatter\|bubble\|radar\|pie"`, `pivot --val x열,y열[,크기열] --emit chart --type scatter` | PowerPoint 네이티브(데이터 편집 가능), 점 이름표, `"cross":[x,y]` 사분면 축, 축 범위·간격을 미리보기와 똑같이 계산, `html refresh`로 점 갱신 |

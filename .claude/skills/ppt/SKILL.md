@@ -33,7 +33,7 @@ description: >-
 | 실행 기획안·운영 제안서 | [practical-proposals](references/practical-proposals.md) | 대상·일정·물량·예산·담당·예외를 맞춘다 |
 | 한 장에 여러 메시지 | [multi-intent](references/multi-intent.md) | `pptkit html panels` |
 | 회사 디자인 시스템·로고·템플릿 | studio-system의 "이미 있는 디자인 시스템", [templates](references/templates.md) | `pptkit html theme 원본 --deck deck.html [--save]` / `build --template corp.pptx` |
-| 기존 HTML 덱 고치기 | 아래 "기존 덱을 고칠 때" | `pptkit html changes deck.pptx` |
+| 기존 HTML 덱 고치기 | 아래 "기존 덱을 고칠 때" | `pptkit html changes deck.pptx` → `pptkit html outline deck.html` |
 | 수치만 바뀌는 반복 보고 | [markdown-workflow](references/markdown-workflow.md) | HTML 덱이면 `pptkit html refresh deck.html --data 옛=새` |
 | 남이 만든 .pptx 일부 수정 | [editing](references/editing.md) | `pptkit map` → `pptkit read` → `pptkit patch` |
 | 발표 노트·대본·말투, 쉬운 말 | [delivery](references/delivery.md) | `pptkit html delivery deck.html --tone …`, `pptkit html plain deck.html --level 0` |
@@ -69,7 +69,7 @@ pptkit doctor          # 빠진 것과 고칠 명령
 ```
 
 새 PC에서는 한 번 `pptkit html fonts --install`과 `pptkit html selftest`로 서체와 PowerPoint 변환 결과를 확인한다.
-개발 중에는 저장소에서 `uv pip install -e ".[html]"`로 설치한다. PPT 렌더에는 Windows PowerPoint나 LibreOffice가 필요하다.
+PPT 렌더에는 Windows PowerPoint나 LibreOffice가 필요하다.
 
 ## 새 자료를 만드는 순서
 
@@ -141,6 +141,9 @@ Windows에서는 `pptkit qa deck.pptx --com`으로 실제 글자 높이를 확�
 ## 기존 덱을 고칠 때
 
 사용자가 PowerPoint에서 직접 고쳤을 수 있으니 먼저 `pptkit html changes deck.pptx`를 실행하고, 나온 변경을 HTML에 옮긴 뒤 다시 빌드한다.
+HTML은 통째로 읽지 않는다. `pptkit html outline deck.html`로 장 목록을 보고 `--slide 3`이나 `--find "문구"`로 고칠 곳만 읽는다.
+장 순서·빼기·복제는 `pptkit html slides deck.html --order …|--drop …|--dup …`로 한다.
+같은 수정이 여러 곳에서 되풀이되면 `pptkit html learn deck.pptx --save`로 습관을 저장하고, 다음 덱에서 `습관` 줄을 따른다.
 `build`는 새 결과에 그 변경이 모두 들어 있을 때만 기존 PPT를 덮어쓰고, 빠진 것이 있으면 그것만 보여 주고 멈춘다.
 사용자가 버려도 된다고 한 경우에만 `--force`를 쓴다. 바뀐 숫자가 자료와 다르거나 `↳ 바뀌기 전 숫자가 그대로 있는 곳` 줄이 나오면 옮기기 전에 묻는다.
 판을 새로 낼 때는 이전 판을 남기고 [피드백 반영](references/feedback.md)의 순서를 따른다.

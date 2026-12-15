@@ -2228,6 +2228,11 @@ def run(args):
     return out
 
 
+def _habit_notes(data):
+    from .html_learn import preview_notes
+    return preview_notes(data)
+
+
 def _run(args):
     action=args.html_action
     if action=='designs':
@@ -2262,6 +2267,9 @@ def _run(args):
         if not getattr(args,'no_brand',False):
             from .html_theme import apply_saved
             branded=apply_saved(out)
+        from .html_learn import line as habit_line
+        if habit_line():
+            branded=(branded+'\n' if branded else '')+habit_line()
         return ((branded+'\n' if branded else '')+f'Studio {design} 시작 파일 → {out}\n토큰·서체·에셋 → {assets}\n'
                 f'편집형 안내지·검토지·조건표 예제 → {assets / "components" / "working-artifacts.html"}\n'
                 '견본의 문구·이미지·가상 데이터를 실제 자료에 맞게 바꾸세요. PPT PC에는 Pretendard 설치가 필요합니다.')
@@ -2328,6 +2336,19 @@ def _run(args):
     if action=='plain':
         from .html_plain import apply, report
         return apply(args.input,args.apply,args.out) if args.apply else report(args.input,args.level,args.out)
+    if action=='outline':
+        from .html_outline import report
+        return report(args.input,args.slide,args.text,args.find)
+    if action=='slides':
+        from .html_slides import rearrange
+        return rearrange(args.input,args.out,args.order,args.drop,args.dup,args.move)
+    if action=='learn':
+        from .html_learn import forget, report
+        if args.forget:
+            return forget()
+        if not args.input:
+            raise ValueError('고친 .pptx를 주세요: pptkit html learn deck.pptx [--save]')
+        return report(args.input,args.save)
     if action=='still':
         from .html_still import still
         return still(args.input,args.out)
@@ -2514,6 +2535,7 @@ def _run(args):
                 + ''.join(f'일관성 {n}\n' for n in consistency_notes(data))
                 + ''.join(f'의도 {n}\n' for n in intent_notes(data,source))
                 + ''.join(f'모션 점검 {n}\n' for n in _motion_notes(data))
+                + ''.join(f'습관 {n}\n' for n in _habit_notes(data))
                 + 'contact-sheet.png와 개별 장표를 열어 디자인을 검수하세요.')
     out=Path(args.out or source.with_suffix('.pptx'))
     from .html_guard import guard, settle

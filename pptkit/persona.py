@@ -57,6 +57,9 @@ def profile_report() -> str:
            if prof.get("template") else [])
     if isinstance(prof.get("theme"), dict):
         tpl.append(f"BRAND {prof['theme'].get('source', '')}: html init·story의 새 덱에 자동 적용(끄기 --no-brand, 지우기 pptkit html theme --forget)")
+    if prof.get("habits"):
+        from .html_learn import line
+        tpl.append("HABITS " + line().removeprefix("기억한 습관: "))
     if not missing and not assumed:
         return "\n".join(["PROFILE OK " + " | ".join(f"{k}={_fmt(prof[k])}" for k in [*PROFILE_ASK, *PROFILE_DEFAULTS])]
                          + tpl)
